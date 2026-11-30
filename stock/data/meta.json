@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-11-27T19:36:33Z",
+  "fetchedAt": "2026-11-30T23:36:12Z",
   "sources": {
     "daily": {
       "label": "個股日成交資訊",
@@ -41,7 +41,7 @@
       "path": "www.twse.com.tw/rwd/zh/fund/T86",
       "status": "stale",
       "count": 18107,
-      "http": "200"
+      "http": "000"
     }
   }
 }
