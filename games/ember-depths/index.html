@@ -53,6 +53,7 @@
     #sk-ember.burning { filter: none; border-color: #ffd84a; }
     @keyframes pulse { to { transform: scale(1.12); } }
     #emberBar { height: 6px; } #emberBar i { background: linear-gradient(90deg, #a03010, #ff8a3a); }
+    #modeBar { height: 16px; margin-top: 4px; position: relative; overflow: visible; } #modeBar i { background: linear-gradient(90deg, #6a2a90, #d080ff); } #modeBar.low i { background: #ff4020; animation: tblink 0.6s infinite alternate; } #modeBar span { position: absolute; left: 6px; top: 0; font-size: 11px; line-height: 16px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
     #torchBar { height: 5px; margin-top: 2px; } #torchBar i { background: linear-gradient(90deg, #6a4a20, #ffe0a0); } #torchBar.low i { background: #8060ff; animation: tblink 0.8s infinite alternate; } @keyframes tblink { to { opacity: 0.35; } }
     .card { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px; border-radius: 14px; border: 2px solid; background: #221a2e; color: #eee; font-family: inherit; cursor: pointer; text-align: center; }
     .card:active { transform: scale(.96); } .card i { font-style: normal; font-size: 40px; } .card b { font-size: 17px; } .card span { font-size: 13px; color: #cbb; line-height: 1.5; } .card small { font-size: 12px; letter-spacing: 2px; }
@@ -210,6 +211,7 @@
     <div class="bar" id="xpBar"><i></i></div>
     <div class="bar" id="emberBar"><i></i></div>
     <div class="bar" id="torchBar" title="火光"><i></i></div>
+    <div class="bar" id="modeBar" style="display:none"><i></i><span></span></div>
   </div>
 
   <div id="skills" class="hud">
@@ -287,7 +289,7 @@
         <div class="grid" id="inv"></div>
         <div id="detail"></div>
         <div style="margin-top:8px">
-          <button class="btn" id="talBtn">🌳 天賦</button><button class="btn" id="recBtn">📖 紀錄</button><button class="btn" id="expBtn">📋 回報／匯出</button><button class="btn" id="saveIoBtn2">💾 存檔備份</button><button class="btn" id="camBtn">🎥 視角</button><button class="btn" id="pickBtn">🧲 自動撿：全部</button><button class="btn" id="sellJunk">賣掉用不到的</button><button class="btn" id="sellAll">全部賣掉</button><button class="btn" id="sacJunk">🔥 獻祭用不到的傳說</button>
+          <button class="btn" id="petBtn">🐾 寵物</button><button class="btn" id="talBtn">🌳 天賦</button><button class="btn" id="recBtn">📖 紀錄</button><button class="btn" id="expBtn">📋 回報／匯出</button><button class="btn" id="saveIoBtn2">💾 存檔備份</button><button class="btn" id="camBtn">🎥 視角</button><button class="btn" id="pickBtn">🧲 自動撿：全部</button><button class="btn" id="sellJunk">賣掉用不到的</button><button class="btn" id="sellAll">全部賣掉</button><button class="btn" id="sacJunk">🔥 獻祭用不到的傳說</button>
           <button class="btn" id="quitRun">🔥 放棄遠征</button><button class="btn" id="closeBtn" style="float:right">關閉</button><span class="dim" id="panelVer" style="float:right;font-size:11px;margin:12px 8px 0 0"></span>
         </div>
       </div>
@@ -391,6 +393,6 @@
     <button class="btn big" id="reviveBtn">重新點燃</button>
   </div></div>
 
-  <script type="module" src="game.js?v=0.9.3&d=2026-11-28"></script>
+  <script type="module" src="game.js?v=0.10.0&d=2026-11-30"></script>
 </body>
 </html>

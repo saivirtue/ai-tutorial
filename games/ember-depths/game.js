@@ -35,14 +35,8 @@ function audioInit() {
     // 音樂走一條帶回音的支線，聽起來像在石室裡
     musicBus = actx.createGain(); musicBus.gain.value = 0.6;
     const dl = actx.createDelay(1), fb = actx.createGain(), lp = actx.createBiquadFilter();
-    dl.delayTime.value = 0.37; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 1700;
+    dl.delayTime.value = 0.37; fb.gain.value = 0.22; lp.type = 'lowpass'; lp.frequency.value = 1700;
     musicBus.connect(master); musicBus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master);
-    // 低沉的長音
-    const f = actx.createBiquadFilter(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
-    f.type = 'lowpass'; f.frequency.value = 170; g.gain.value = 0.11; lfo.frequency.value = 0.07; lg.gain.value = 70;
-    lfo.connect(lg).connect(f.frequency); lfo.start();
-    drone = [0, 1].map(i => { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = musicRoot / 2 * (1 + i * 0.007); o.connect(f); o.start(); return o; });
-    f.connect(g).connect(musicBus);
     musicT = actx.currentTime + 0.1; setInterval(tickMusic, 100);
   } catch (e) { actx = null; /* 沒有聲音也能玩 */ }
 }
@@ -133,28 +127,98 @@ function tickBossMusic() { // 首領戰專屬：D 小調，太鼓、弦樂頓音
     musicT += step; beat++;
   }
 }
+// ---------- 配樂引擎：每區一首主題，和弦進行＋低音＋琶音＋旋律＋鼓，戰鬥越激烈疊越多層 ----------
+const MODES = { aeo: [0, 2, 3, 5, 7, 8, 10], dor: [0, 2, 3, 5, 7, 9, 10], phr: [0, 1, 3, 5, 7, 8, 10], hm: [0, 2, 3, 5, 7, 8, 11], ion: [0, 2, 4, 5, 7, 9, 11], mix: [0, 2, 4, 5, 7, 9, 10] };
+const THEMES = {
+  camp: { root: 98, mode: 'mix', prog: [0, 4, 5, 3], tempo: 70, lead: 'flute', arp: 'harp', seed: 7 }, // 篝火旁：溫暖、慢
+  z0: { root: 73.42, mode: 'aeo', prog: [0, 5, 2, 6], tempo: 84, lead: 'horn', arp: 'pluck', seed: 11 }, // 灰燼迴廊：D 小調，史詩
+  z1: { root: 82.41, mode: 'phr', prog: [0, 1, 0, 6], tempo: 74, lead: 'flute', arp: 'pluck', seed: 23 }, // 沼澤：E 弗里吉亞，詭異
+  z2: { root: 65.41, mode: 'hm', prog: [0, 5, 3, 4], tempo: 96, lead: 'horn', arp: 'pluck', seed: 31 }, // 熔岩礦坑：C 和聲小調，推進
+  z3: { root: 61.74, mode: 'aeo', prog: [0, 3, 5, 4], tempo: 68, lead: 'bell', arp: 'harp', seed: 43 }, // 霜封墓穴：B 小調，冰冷鐘聲
+  z4: { root: 92.5, mode: 'phr', prog: [0, 1, 5, 1], tempo: 78, lead: 'bell', arp: 'pluck', seed: 59 }, // 虛空：F# 弗里吉亞，不安
+};
+const RHY = [[0, 2, 3, 4, 6], [0, 3, 4, 6], [0, 2, 4, 6, 7], [0, 4, 6], [0, 1, 2, 4], [0, 6], [0, 2, 4]];
+function makeMelody(th) { // 用種子生出一段 A、B 兩句的旋律：強拍落在和弦音上，其他一步一步走
+  let s = th.seed * 9301 + 49297; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  const phrase = end => { const out = []; let deg = th.prog[0] + 7;
+    for (let bar = 0; bar < 4; bar++) { const rh = RHY[Math.floor(r() * RHY.length)], cd = th.prog[bar];
+      rh.forEach((st, i) => { const strong = st % 4 === 0; if (strong) { const tones = [cd, cd + 2, cd + 4].map(x => x + 7); deg = tones.reduce((a, b) => Math.abs(b - deg) < Math.abs(a - deg) ? b : a); if (r() < 0.3) deg = tones[Math.floor(r() * 3)]; } else deg += r() < 0.5 ? 1 : -1 - (r() < 0.25 ? 1 : 0);
+        deg = Math.max(4, Math.min(13, deg)); const len = (i + 1 < rh.length ? rh[i + 1] : 8) - st; out.push([bar * 8 + st, deg, len]); }); }
+    if (end) { const l = out[out.length - 1]; l[1] = 7; } return out; };
+  return { A: phrase(false), B: phrase(true) };
+}
+for (const k in THEMES) THEMES[k].mel = makeMelody(THEMES[k]);
+const degF = (th, d) => { const sc = MODES[th.mode], o = Math.floor(d / 7); return th.root * semi(sc[((d % 7) + 7) % 7] + 12 * o); };
+let reverb = null;
+function musicFx() { // 石室般的殘響：用衰減的雜訊當脈衝響應
+  try { const sr = actx.sampleRate, len = Math.floor(sr * 2.6), b = actx.createBuffer(2, len, sr);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    reverb = actx.createConvolver(); reverb.buffer = b; const send = actx.createGain(); send.gain.value = 0.55; musicBus.connect(send).connect(reverb).connect(master); } catch (e) { /* 沒有殘響也沒差 */ }
+}
+function env(g, t, a, peak, dur, rel = 0.3) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.linearRampToValueAtTime(0.0001, t + dur); }
+function vPad(fs, dur, vol, when, bright = 900) { // 鋪底：每個音兩支微微走音的鋸齒波，濾波器慢慢打開
+  try { const t = actx.currentTime + when, g = actx.createGain(), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.8;
+    lp.frequency.setValueAtTime(bright * 0.35, t); lp.frequency.linearRampToValueAtTime(bright, t + dur * 0.5); lp.frequency.linearRampToValueAtTime(bright * 0.5, t + dur);
+    env(g, t, dur * 0.3, vol, dur, dur * 0.3);
+    for (const f of fs) for (const dt2 of [-8, 7]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt2; o.connect(lp); o.start(t); o.stop(t + dur + 0.05); }
+    lp.connect(g).connect(musicBus); } catch (e) { /* 沒差 */ }
+}
+function vPluck(f, vol, when, dec = 0.6, kind = 'pluck') { // 撥弦／豎琴：明亮的起音很快變暗
+  try { const t = actx.currentTime + when, g = actx.createGain(), lp = actx.createBiquadFilter(), o = actx.createOscillator(); lp.type = 'lowpass';
+    o.type = kind === 'harp' ? 'triangle' : 'sawtooth'; o.frequency.value = f; lp.frequency.setValueAtTime(kind === 'harp' ? 3500 : 2600, t); lp.frequency.exponentialRampToValueAtTime(300, t + dec);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+    o.connect(lp).connect(g).connect(musicBus); o.start(t); o.stop(t + dec + 0.05); } catch (e) { /* 沒差 */ }
+}
+function vBass(f, dur, vol, when) {
+  try { const t = actx.currentTime + when, g = actx.createGain(), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+    env(g, t, 0.012, vol, dur, Math.min(0.15, dur * 0.4));
+    for (const [ty, m] of [['sine', 1], ['sawtooth', 0.5]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = ty; o.frequency.value = f; og.gain.value = m; o.connect(og).connect(lp); o.start(t); o.stop(t + dur + 0.05); }
+    lp.connect(g).connect(musicBus); } catch (e) { /* 沒差 */ }
+}
+function vLead(f, dur, vol, when, kind) { // 旋律：長笛（顫音）、號角（銅管）、鐘
+  try { const t = actx.currentTime + when, g = actx.createGain();
+    if (kind === 'bell') { for (const [m, v2, d2] of [[1, 1, dur + 1.2], [2.76, 0.35, 0.8], [5.4, 0.12, 0.4]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = 'sine'; o.frequency.value = f * m; og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(vol * v2, t + 0.004); og.gain.exponentialRampToValueAtTime(0.0001, t + d2); o.connect(og).connect(musicBus); o.start(t); o.stop(t + d2 + 0.05); } return; }
+    const lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(kind === 'flute' ? 7 : 4, t + Math.min(0.4, dur * 0.6)); lfo.connect(lg); lfo.start(t); lfo.stop(t + dur + 0.1);
+    const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(kind === 'horn' ? 500 : 2600, t); if (kind === 'horn') lp.frequency.linearRampToValueAtTime(1500, t + 0.09);
+    env(g, t, kind === 'horn' ? 0.06 : 0.05, vol, dur + 0.15, 0.18);
+    for (const [ty, m, v2] of kind === 'horn' ? [['sawtooth', 1, 0.7], ['sawtooth', 1.003, 0.6], ['square', 0.5, 0.25]] : [['sine', 1, 1], ['triangle', 2, 0.18]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = ty; o.frequency.value = f * m; lg.connect(o.detune); og.gain.value = v2; o.connect(og).connect(lp); o.start(t); o.stop(t + dur + 0.2); }
+    lp.connect(g).connect(musicBus); } catch (e) { /* 沒差 */ }
+}
+const DRUM = {
+  kick: (w, v) => { try { const t = actx.currentTime + w, o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.connect(g).connect(musicBus); o.start(t); o.stop(t + 0.4); } catch (e) { /* 沒差 */ } },
+  snare: (w, v) => { noise(0.18, 0.11 * v, 4200, 900, w); sfx(190, 0.09, 'triangle', 0.08 * v, -60, w, musicBus); },
+  hat: (w, v) => noise(0.035, 0.035 * v, 11000, 6500, w),
+  tom: (w, v, f) => sfx(f, 0.3, 'sine', 0.22 * v, -f * 0.45, w, musicBus),
+  taiko: (w, v) => { sfx(68, 0.55, 'sine', 0.35 * v, -26, w, musicBus); noise(0.09, 0.06 * v, 1600, 0, w); },
+};
+let curTheme = null, mBar = 0, mStep = 0;
 function tickMusic() {
   if (!actx || actx.state !== 'running') return;
+  if (!reverb) musicFx();
   if (musicT < actx.currentTime) musicT = actx.currentTime + 0.05;
-  if (boss && boss.awake && !boss.dead && state === 'play') { if (!musicBossOn) { musicBossOn = true; beat = 0; } return tickBossMusic(); } else if (musicBossOn) { musicBossOn = false; beat = 0; }
-  const step = 60 / (78 + intensity * 44) / 2; // 八分音符
-  const prog = semi([0, -4, 3, -2][(beat >> 5) % 4]); // 每四小節換一個和弦
-  while (musicT < actx.currentTime + 0.25) {
-    const t = musicT - actx.currentTime, b = beat % 16, calm = state !== 'play' ? 1 : 1 - intensity;
-    // 平靜層：稀疏的鐘聲
-    if (b % 2 === 0 && Math.random() < 0.18 + calm * 0.3) { const n = musicRoot * 2 * prog * semi(pick(SCALE)); sfx(n, 1.4, 'sine', 0.035, 0, t, musicBus); sfx(n * 2, 0.5, 'sine', 0.01, 0, t, musicBus); }
-    if (b === 0) { sfx(musicRoot * prog, step * 15, 'triangle', 0.03, 0, t, musicBus); sfx(musicRoot * prog * semi(beat % 32 ? 7 : 3), step * 15, 'triangle', 0.022, 0, t, musicBus); }
-    // 戰鬥層：鼓與低音，依附近敵人多寡淡入
-    if (intensity > 0.06 && state === 'play') {
-      const v = intensity;
-      if (b % 4 === 0) sfx(120, 0.2, 'sine', 0.3 * v, -85, t);
-      if (b % 4 === 2) noise(0.07, 0.045 * v, 8000, 4000, t);
-      if (b % 8 === 4) noise(0.16, 0.1 * v, 3200, 700, t);
-      if (v > 0.7 && b % 2 === 1) noise(0.04, 0.03 * v, 9000, 5000, t);
-      sfx(musicRoot / 2 * prog * semi([0, 0, 3, 0, 5, 0, 3, 7][b % 8]), step * 0.85, 'triangle', 0.1 * v, 0, t, musicBus);
-      if (v > 0.9 && b % 4 === 0) sfx(musicRoot * 2 * prog * semi([0, 3, 7, 10][(beat >> 2) % 4]), step * 1.8, 'sawtooth', 0.025, 0, t, musicBus);
+  if (boss && boss.awake && !boss.dead && state === 'play') { if (!musicBossOn) { musicBossOn = true; beat = 0; } return tickBossMusic(); } else if (musicBossOn) { musicBossOn = false; beat = 0; mStep = 0; }
+  const want = state === 'play' && p && p.run ? 'z' + (zoneI % 5) : 'camp';
+  while (musicT < actx.currentTime + 0.3) {
+    if (mStep % 8 === 0 && curTheme !== THEMES[want]) { curTheme = THEMES[want]; mBar = 0; } // 換區時從小節頭開始
+    const th = curTheme, v = state === 'play' && p && p.run ? intensity : 0, camp = th === THEMES.camp;
+    const step = 60 / (th.tempo + v * 26) / 2, t = musicT - actx.currentTime, s8 = mStep % 8, ci = mBar % 4, cd = th.prog[ci];
+    const chord = [0, 2, 4].map(k => degF(th, cd + k)), phrase = Math.floor(mBar / 4) % 4;
+    if (s8 === 0) { vPad(chord.map(f => f * 2), step * 8.6, camp ? 0.022 : 0.018 + v * 0.008, t, 700 + v * 900); if (!camp || mBar % 2 === 0) vBass(chord[0] / (v > 0.25 ? 1 : 2), v > 0.25 ? step * 0.9 : step * 7.5, v > 0.25 ? 0.1 : 0.06, t); }
+    // 琶音：營地一直有，地城裡戰鬥起來才出現
+    if (camp ? s8 % 2 === 0 : v > 0.15) { const pat = [0, 1, 2, 3, 2, 1, 2, 1][s8], f = pat === 3 ? chord[0] * 2 : chord[pat]; vPluck(f * (camp ? 4 : 2), camp ? 0.05 : 0.035 + v * 0.03, t, camp ? 1.1 : 0.45, th.arp); }
+    if (v > 0.25 && s8 % 2 === 1) vBass(chord[0] * (s8 === 7 ? semi(7) : 1), step * 0.8, 0.07 * v, t); // 低音推進
+    if (v > 0.45) { // 鼓
+      if (s8 === 0 || s8 === 3 || (s8 === 4 && v > 0.7)) DRUM.kick(t, 0.45 * v);
+      if (s8 === 2 || s8 === 6) DRUM.snare(t, v);
+      if (v > 0.6) DRUM.hat(t, s8 % 2 ? 0.6 : 1);
+      if (th.lead === 'horn' && s8 === 0 && ci === 0) DRUM.taiko(t, v);
+      if (ci === 3 && s8 >= 5) DRUM.tom(t, v, [0, 0, 0, 0, 0, 160, 130, 100][s8]);
     }
-    musicT += step; beat++;
+    // 旋律：平靜時偶爾吹一句，戰鬥時號角整段吹
+    const playMel = v > 0.6 || (camp ? phrase !== 3 : phrase % 2 === 0);
+    if (playMel) { const M = phrase === 2 ? th.mel.B : th.mel.A, pos = (mBar % 4) * 8 + s8; for (const [st, d, len] of M) if (st === pos) vLead(degF(th, d) * (v > 0.6 && phrase === 3 ? 4 : 2), step * len * 0.95, (v > 0.6 ? 0.045 : 0.035), t, v > 0.6 && th.lead !== 'bell' ? 'horn' : th.lead); }
+    else if (s8 % 4 === 0 && Math.random() < 0.35) vLead(degF(th, cd + pick([7, 9, 11, 14])) * 2, step * 3, 0.02, t, 'bell'); // 空檔裡的鐘聲
+    musicT += step; mStep++; if (mStep % 8 === 0) mBar++;
   }
 }
 
@@ -431,7 +495,7 @@ function checkAch() {
 function addCodex(it) { if (it && it.set) { const ck = 'set:' + it.set + ':' + it.slot; if (!p.codex[ck]) { p.codex[ck] = 1; p.mats.cry += 3; floatText(p.x, p.y, `📖 套裝收藏：${SETS[it.set].n}・${SLOTS[it.slot].n}（💎 +3）`, SETS[it.set].c, 15); } return; }
   if (!it || !it.fx || p.codex[it.fx]) return; p.codex[it.fx] = 1; p.mats.cry += 1; floatText(p.x, p.y, '📖 圖鑑新增：' + LEGFX[it.fx].n, '#ff8a3a', 15); }
 const emberNeed = t => 8 + Math.min(10, t * 2);
-const goalName = (g, who) => g === 'boss' ? '獵首領' : g === 'rescue' ? '救人：' + who : g === 'ember' ? '收集餘燼' : g === 'endless' ? '每週挑戰' : g;
+const goalName = (g, who) => g === 'rift' ? '深淵裂隙' : g === 'guard' ? '守護篝火' : g === 'boss' ? '獵首領' : g === 'rescue' ? '救人：' + who : g === 'ember' ? '收集餘燼' : g === 'endless' ? '每週挑戰' : g;
 function rollBoard() {
   const b = [], lo = Math.max(1, p.tier - 2), nn = RESCUE_ORDER.find(n => !p.rescued.includes(n)), next = nn && RESCUE.find(r => r.n === nn);
   for (let t = p.tier; t >= lo; t--) {
@@ -445,15 +509,16 @@ function rollBoard() {
 function startRun(i) {
   const o = p.board[i]; if (!o) return; if (newVer) $('upd').style.display = 'none';
   $('board').classList.remove('on'); paused = false;
-  if (o.goal === 'endless') p.board.pop();
-  p.run = { daily: !!o.daily, need: o.goal === 'ember' ? emberNeed(o.tier) : 0, shards: 0, torch: 100, danger: p.danger || 0, glass: o.glass, pots: 0, tier: o.tier, goal: o.goal, who: o.who, mod: o.mod, len: o.goal === 'endless' ? 999 : runLen(o.tier), depth: 1, kills: 0, gold0: p.gold, items: 0, t0: Date.now(), first: o.goal === 'boss' && o.tier === p.tier };
-  dailyCheck(); refresh(); p.hp = p.st.hp; p.mp = p.st.mp; p.ember = [0, 0, 40, 70][bl('altar')]; genFloor();
+  if (o.goal === 'endless' || o.goal === 'rift' || o.goal === 'guard') p.board.pop();
+  p.run = { daily: !!o.daily, need: o.goal === 'ember' ? emberNeed(o.tier) : 0, shards: 0, torch: 100, danger: p.danger || 0, glass: o.glass, pots: 0, tier: o.tier, goal: o.goal, who: o.who, mod: o.mod, len: o.goal === 'endless' ? 999 : o.goal === 'rift' || o.goal === 'guard' ? 1 : runLen(o.tier), depth: 1, kills: 0, gold0: p.gold, items: 0, t0: Date.now(), first: o.goal === 'boss' && o.tier === p.tier };
+  dailyCheck(); refresh(); p.hp = p.st.hp; p.mp = p.st.mp; p.ember = [0, 0, 40, 70][bl('altar')]; if (o.goal === 'rift') Object.assign(p.run, { riftP: 0, riftT: RIFT_T }); genFloor();
 }
 const rmod = k => p.run && p.run.mod === k;
 
 
 function genFloor() {
   if (!p.run) return genCamp();
+  if (p.run.goal === 'guard') return genGuard();
   const R = p.run, last = R.depth === R.len, bossF = last && R.goal === 'boss', rescueF = last && R.goal === 'rescue';
   const f = p.floor = effFloor(R); p.best = Math.max(p.best, f);
   clearEntities(); prisoner = null; campFire = null; range = null; campBlds = [];
@@ -569,7 +634,8 @@ function genFloor() {
   explore(); miniT = 0; flowT = 0;
   if (R.goal === 'endless') { weekCheck(); if (R.depth - 1 > p.weekly.best) p.weekly.best = R.depth - 1; while (p.weekly.paid + 3 <= p.weekly.best) { p.weekly.paid += 3; p.mats.cry += 2; floatText(p.x, p.y, '每週挑戰 💎 +2', '#ff8a3a', 16); } }
   banner(R.goal === 'endless' ? `每週挑戰 第 ${R.depth} 層` : `${pal.name} ${R.depth}/${R.len}`, bossF ? '⚠️ 首領就在這一層' : rescueF ? `⛓️ 救出被囚禁的${prisoner.who.n}` : (RUNMOD[R.mod][0] ? '◆ ' + RUNMOD[R.mod][0] : '打倒 🔑 鑰匙守衛，打開往下的樓梯'));
-  if (bossF) warmBoss();
+  if (bossF || R.goal === 'rift') warmBoss();
+  if (R.goal === 'rift') setTimeout(() => banner('🌀 深淵裂隙', `${Math.floor(RIFT_T / 60)} 分鐘內殺怪填滿進度條，召喚裂隙守衛`), 1800);
   if (prisoner) addChar(prisoner.who.cls ? CLS[prisoner.who.cls].model : 'npc', prisoner.x, prisoner.y, prisoner.who.cls ? null : prisoner.who.tint, prisoner);
   save();
 }
@@ -944,7 +1010,7 @@ function gainXp(v) {
 let noSave = false; // 還原存檔、重新載入前不要再寫回舊進度
 function save() {
   if (!p || noSave) return;
-  const o = {}; for (const k of ['sens', 'pendingChest', 'weekHist', 'dailyRun', 'insc', 'lvl', 'xp', 'gold', 'floor', 'best', 'hpPot', 'mpPot', 'sp', 'skl', 'equip', 'inv', 'kills', 'deaths', 'won', 'train', 'slots', 'mods', 'pas', 'picks', 'diff', 'tier', 'run', 'rescued', 'clears', 'board', 'mats', 'bld', 'cls', 'heroes', 'daily', 'weekly', 'codex', 'ach', 'stat', 'danger', 'cos', 'cosU', 'hist', 'pick', 'tal', 'setPity']) o[k] = p[k];
+  const o = {}; for (const k of ['sens', 'pendingChest', 'weekHist', 'dailyRun', 'insc', 'lvl', 'xp', 'gold', 'floor', 'best', 'hpPot', 'mpPot', 'sp', 'skl', 'equip', 'inv', 'kills', 'deaths', 'won', 'train', 'slots', 'mods', 'pas', 'picks', 'diff', 'tier', 'run', 'rescued', 'clears', 'board', 'mats', 'bld', 'cls', 'heroes', 'daily', 'weekly', 'codex', 'ach', 'stat', 'danger', 'cos', 'cosU', 'hist', 'pick', 'tal', 'setPity', 'pets', 'pet', 'petPity']) o[k] = p[k];
   if (o.run && o.run.settled) o.run = null;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(o)); } catch (e) { /* 無痕模式存不了就算了 */ }
 }
@@ -982,6 +1048,171 @@ const ET = {
 };
 const TRAITN = { split: '分裂', bomb: '自爆', haste: '疾走', ward: '護盾', mirror: '反射', molten: '熔地' };
 const dgLv = () => (p.run && p.run.danger) || 0;
+
+// ---------- 寵物：首領和菁英掉蛋，重複拿到會升星；跟著你打怪、殺敵會升級 ----------
+const PETS = {
+  imp: { n: '小骨魔', e: '💀', model: 'skel_minion', clips: 'skel', tint: 0x8fe07a, sc: 0.5, src: 0, m: 0.4, atk: 'melee', d: '咬最近的敵人；附近的金幣會被牠叼過來（磁吸範圍 +80%）' },
+  orc: { n: '迷你獸人', e: '👹', model: 'm_orc', clips: 'm_orc', sc: 0.3, src: 1, m: 0.75, atk: 'melee', heavy: 1, d: '慢但很痛的重擊，打中的敵人會踉蹌' },
+  demon: { n: '小惡魔', e: '😈', model: 'm_demon', clips: 'm_demon', sc: 0.3, src: 2, m: 0.55, atk: 'nova', d: '衝進怪堆，每 3.5 秒放一圈火焰新星' },
+  frost: { n: '冰魔寶寶', e: '🥶', model: 'm_bluedemon', clips: 'm_bluedemon', sc: 0.3, src: 3, m: 0.35, atk: 'frost', d: '吐冰彈，打中會把敵人凍住一下' },
+  void: { n: '虛空幼魔', e: '👾', model: 'm_bluedemon', clips: 'm_bluedemon', tint: 0xd890ff, sc: 0.3, src: 4, m: 0.35, atk: 'melee', d: '每 10 秒替你擋下一次傷害' },
+  spark: { n: '餘燼火靈', e: '🔥', model: null, src: -1, m: 0.3, atk: 'shoot', d: '飄在你身邊，自動朝敵人射追蹤火球' },
+};
+const petSrc = k => PETS[k].src < 0 ? '任何菁英怪（很稀有）、深淵裂隙、守護篝火' : `${BOSSN[PETS[k].src]}（區域 ${PETS[k].src + 1} 首領，每次沒掉保底 +10%）、深淵裂隙、守護篝火`;
+let pet = null;
+const petNeed = l => 15 + l * 8;
+const petMult = () => { const D = PETS[p.pet], s = p.pets[p.pet]; return D.m * (1 + 0.25 * (s.star - 1)) * (1 + 0.03 * (s.lvl - 1)); };
+function petGive(id, quiet) {
+  p.pets = p.pets || {}; const D = PETS[id], ps = p.pets[id]; let msg;
+  if (!ps) { p.pets[id] = { star: 1, lvl: 1, xp: 0 }; if (!p.pet) p.pet = id; msg = [`🐾 新寵物：${D.e} ${D.n}`, `${D.d}・到 🎒 背包的「🐾 寵物」帶牠出門`]; }
+  else if (ps.star < 5) { ps.star++; msg = [`🐾 ${D.e} ${D.n} 升到 ${'★'.repeat(ps.star)}`, '重複拿到同一隻寵物會升星：每顆星傷害 +25%']; }
+  else { p.mats.cry += 15; msg = [`🐾 ${D.e} ${D.n} 已經 5★`, '多的蛋換成 💎 15']; }
+  ev(`寵物蛋：${D.n}`); SND.legend(); if (state === 'play') burst(p.x, p.y, '#ffe080', 40, 180, 1, 1, 7);
+  if (!quiet) banner(msg[0], msg[1]); save(); return msg;
+}
+const randPet = () => { const ok = Object.keys(PETS).filter(k => PETS[k].src < Math.max(1, p.tier - 1)); return pick(ok.length ? ok : ['spark']); };
+function petTick(dt) {
+  if (!p.pet || !p.pets || !p.pets[p.pet]) { if (pet) { if (pet.v) pet.v.dispose(); pet = null; } return; }
+  if (!pet || pet.id !== p.pet) { if (pet && pet.v) pet.v.dispose(); pet = { id: p.pet, x: p.x - 30, y: p.y + 20, r: 8, cd: 1, face: 0, mv: false, v: null }; }
+  const D = PETS[pet.id], fly = !D.model, ps = p.pets[pet.id];
+  let tg = null, td = 1e9;
+  if (state === 'play') for (const e of enemies) { if (e.dead || (!e.awake && e.type !== 'dummy') || e.type === 'thief' && !e.awake) continue; const d = dist(e, p); if (d < 300 && d < td) { td = d; tg = e; } }
+  pet.cd -= dt;
+  const near = D.atk === 'melee' || D.atk === 'nova', ma = p.moving ? p.moveA : Math.atan2(pet.y - p.y, pet.x - p.x);
+  let gx = p.x - Math.cos(ma) * 34, gy = p.y - Math.sin(ma) * 34;
+  if (tg && near) { gx = tg.x; gy = tg.y; }
+  const dx = gx - pet.x, dy = gy - pet.y, dd = Math.hypot(dx, dy), sp = 240 * (1 + p.st.move / 100) * 1.15;
+  if (dist(pet, p) > 420) { pet.x = p.x - 20; pet.y = p.y + 20; }
+  pet.mv = dd > (tg && near ? tg.r + 12 : 18);
+  if (pet.mv) { const k = Math.min(dd, sp * dt) / dd; if (fly) { pet.x += dx * k; pet.y += dy * k; } else moveEnt(pet, dx * k, dy * k); pet.face = Math.atan2(dy, dx); }
+  if (fly && Math.random() < dt * 18) parts.push(mkPart(pet.x + rand(-6, 6), pet.y + rand(-6, 6), rand(1.8, 2.6), rand(-12, 12), rand(-12, 12), 18, Math.random() < 0.5 ? '#ffb040' : '#ff6a20', 0.45, rand(3, 5)));
+  if (tg) { const a = Math.atan2(tg.y - pet.y, tg.x - pet.x), d2 = dist(pet, tg), m = petMult();
+    if (D.atk === 'melee' && d2 < tg.r + 22 && pet.cd <= 0) { pet.cd = D.heavy ? 1.3 : 0.85; pet.face = a; hitEnemy(tg, m, D.heavy ? 160 : 50, pet, { noProc: true, heavy: !!D.heavy }); if (pet.v && pet.v.once) pet.v.once('1H_Melee_Attack_Chop', 1.8, 0.35); }
+    else if (D.atk === 'nova' && d2 < 110 && pet.cd <= 0) { pet.cd = 3.5; blast(pet.x, pet.y, 115, m * 1.4, 0xff6a20, 0.25, true); if (pet.v && pet.v.once) pet.v.once('Spellcast_Shoot', 1.5, 0.4); }
+    else if ((D.atk === 'shoot' || D.atk === 'frost') && d2 < 330 && pet.cd <= 0) { pet.cd = D.atk === 'frost' ? 1.4 : 0.9; pet.face = a; const fr = D.atk === 'frost';
+      shots.push({ x: pet.x, y: pet.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 6, from: 'p', life: 1.2, ps: true, hit: new Set(), mult: m, kb: 30, pierce: 0, col: fr ? '#9fe8ff' : '#ffa040', homing: true, frz: fr ? 0.9 : 0 }); sfx(fr ? 1100 : 700, 0.08, 'sine', 0.025, fr ? -400 : 300); if (pet.v && pet.v.once) pet.v.once('Spellcast_Shoot', 1.6, 0.3); } }
+  if (pet.id === 'void') { if (!p.petSh && (p.petShT = (p.petShT || 0) - dt) <= 0) { p.petSh = true; floatText(pet.x, pet.y - 10, '🛡️', '#d890ff', 14); } }
+  void ps;
+}
+function petVis(dt) {
+  if (!pet) return; const D = PETS[pet.id];
+  if (!pet.v) {
+    if (!D.model) { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd080 })), h = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff6a20, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false })); g.add(m, h); ents.add(g); pet.v = { root: g, fly: true, lock: 0, mixer: { update() {} }, play() {}, once() {}, dispose() { g.removeFromParent(); } }; }
+    else { const c = new Char(D.model, CLIPS[D.clips], D.tint); c.root.scale.setScalar(D.sc * (D.model.startsWith('m_') ? monS(D.model) : 1)); ents.add(c.root); c.play('Idle'); pet.v = c; }
+  }
+  const v = pet.v; v.mixer.update(dt); v.lock -= dt;
+  v.root.position.set(pet.x * U, v.fly ? 2.3 + Math.sin(time * 3) * 0.25 : 0, pet.y * U);
+  if (!v.fly) { v.root.rotation.y += angDiff(Math.PI / 2 - pet.face, v.root.rotation.y) * Math.min(1, dt * 12); if (v.lock <= 0) v.play(pet.mv ? 'Run' : 'Idle'); } else { const s = 1 + Math.sin(time * 9) * 0.08; v.root.children[1].scale.setScalar(s); }
+}
+function petGain(e) {
+  if (!p.pet || !p.pets || !p.pets[p.pet] || e.summoned) return; const s = p.pets[p.pet];
+  if (s.lvl >= 30) return; s.xp += e.type === 'boss' ? 30 : e.elite ? 5 : e.horde ? 0.5 : 1;
+  if (s.xp >= petNeed(s.lvl)) { s.xp -= petNeed(s.lvl); s.lvl++; if (pet) { floatText(pet.x, pet.y - 16, `${PETS[p.pet].e} Lv ${s.lvl}`, '#ffe080', 15); burst(pet.x, pet.y, '#ffe080', 14, 100, 0.5, 1, 4); } }
+}
+function petDrop(e) { // 掉蛋：首領（各自的寵物＋保底）、菁英（火靈，很稀有）
+  if (e.type === 'boss') { p.petPity = p.petPity || {}; const id = Object.keys(PETS).find(k => PETS[k].src === e.bi); if (!id) return; const pv = p.petPity[id] || 0;
+    if (Math.random() < 0.2 + pv * 0.1) { p.petPity[id] = 0; setTimeout(() => petGive(id), 3200); } else { p.petPity[id] = pv + 1; setTimeout(() => floatText(p.x, p.y - 30, `🥚 這次沒掉寵物蛋（下次機率 ${Math.round((0.2 + (pv + 1) * 0.1) * 100)}%）`, '#c9b8a0', 14), 3400); } }
+  else if (e.elite && !e.summoned && Math.random() < 0.005 * (dgLv() >= 5 ? 1.5 : 1)) petGive('spark');
+}
+function openPets() {
+  togglePanel(false); p.pets = p.pets || {};
+  const h = Object.keys(PETS).map(k => { const D = PETS[k], s = p.pets[k];
+    if (!s) return `<div class="row" style="opacity:0.6"><span>❔ <b>？？？</b><br><span class="dim">來源：${petSrc(k)}</span></span></div>`;
+    return `<div class="row"><span>${D.e} <b>${D.n}</b> <span style="color:#ffd84a">${'★'.repeat(s.star)}</span>${'☆'.repeat(5 - s.star)}・Lv ${s.lvl}${s.lvl < 30 ? ` <span class="dim">(${Math.floor(s.xp)}/${petNeed(s.lvl)})</span>` : ''}<br><span class="dim">${D.d}・傷害 ${Math.round(D.m * (1 + 0.25 * (s.star - 1)) * (1 + 0.03 * (s.lvl - 1)) * 100)}% 攻擊</span></span>${p.pet === k ? '<button class="btn" disabled>出戰中</button>' : `<button class="btn" data-pet="${k}">帶出門</button>`}</div>`; }).join('');
+  info('🐾 寵物', `<p class="dim" style="margin:0 0 6px">首領有機率掉自己的寵物蛋（沒掉會累積保底）。重複拿到同一隻會升星，最多 5★；跟著你殺敵會升級，最高 Lv 30。</p>${h}${p.pet ? '<div class="row"><span class="dim">不帶寵物</span><button class="btn" data-pet="">收起來</button></div>' : ''}`);
+}
+$('infoBody').addEventListener('click', ev2 => {
+  const pb = ev2.target.closest('[data-pet]'); if (pb) { p.pet = pb.dataset.pet || null; SND.card(); save(); return openPets(); }
+  const bb = ev2.target.closest('[data-boon]'); if (bb) return takeBoon(bb.dataset.boon);
+});
+
+// ---------- 深淵裂隙：限時殺怪填進度條 → 裂隙守衛 ----------
+const RIFT_T = 300;
+function makeAncient(it) { // 遠古：數值 ×1.3
+  if (!it || it.anc) return it; it.anc = true; it.name = '遠古・' + it.name;
+  for (const k in it.base) it.base[k] = Math.round(it.base[k] * 1.3 * 10) / 10; for (const a of it.aff) a.v = Math.round(a.v * 1.3 * 10) / 10; it.val = Math.round(it.val * 1.5); return it;
+}
+function spotNear(r, rad) { for (let i = 0; i < 20; i++) { const x = (r.x + rand(0.7, r.w - 0.7)) * T, y = (r.y + rand(0.7, r.h - 0.7)) * T; if (!circleHits(x, y, rad)) return { x, y }; } return null; }
+function riftTick(dt) {
+  const R = p.run; if (R.done || R.gs) return;
+  R.riftT -= dt; if (R.riftT <= 0 && !R.late) { R.late = true; banner('⌛ 裂隙時間到', '還是可以打完，但準時獎勵沒了'); }
+  if ((R.spT = (R.spT || 0) - dt) <= 0) { R.spT = 1.5;
+    if (enemies.filter(e => !e.dead && e.type !== 'crystal' && e.type !== 'thief').length < 26) { const rs = rooms.filter(r => Math.hypot((r.cx + 0.5) * T - p.x, (r.cy + 0.5) * T - p.y) > 360), r = pick(rs.length ? rs : rooms);
+      for (let i = irand(4, 7); i > 0; i--) { const sp = spotNear(r, 16); if (!sp) continue; const el = Math.random() < 0.05 + dgLv() * 0.005, e = spawnEnemy(rollType(p.floor), sp.x, sp.y, el); e.awake = true; e.riseT = 0.5; if (!el) e.horde = true; } } }
+  if (R.riftP >= 100) { R.gs = true; let sp = null; for (let i = 0; i < 30 && !sp; i++) { const a = rand(0, 6.283), d = rand(150, 260), x = p.x + Math.cos(a) * d, y = p.y + Math.sin(a) * d; if (!circleHits(x, y, 32)) sp = { x, y }; }
+    sp = sp || { x: p.x + 60, y: p.y }; const b = spawnEnemy('boss', sp.x, sp.y); b.name = '裂隙守衛・' + b.name; fxRing(sp.x, sp.y, 160, 0xa040ff, 0.8); burst(sp.x, sp.y, '#b060ff', 50, 220, 1, 1, 8); shake = 10; SND.bossIntro(); banner('🌀 裂隙守衛現身', '打倒牠完成裂隙'); ev('裂隙守衛出現'); }
+}
+
+// ---------- 守護篝火：撐過 10 波，每波之後選強化 ----------
+const BOONS = { fire: ['🔥 篝火之怒', '篝火每 3 秒朝附近的敵人噴火（可疊加）'], wall: ['🛡️ 加固篝火', '篝火補滿，之後受到的傷害 −30%'], dmg: ['⚔️ 戰意', '這次守護傷害 +15%'], aspd: ['💨 疾風', '這次守護攻擊速度 +15%'], heal: ['❤️ 篝火庇護', '站在篝火旁每秒回 3% 生命'], gold: ['💰 貪婪', '掉下來的金幣 ×2'], slow: ['❄️ 寒霜結界', '靠近篝火的敵人變慢'], pot: ['🧪 補給', '生命、魔力藥水各 +2'] };
+const gb = k => (p.run && p.run.gb && p.run.gb[k]) || 0;
+function makeFire() {
+  const fx = campFire.x * U, fz = campFire.y * U, g = new THREE.Group(); g.position.set(fx, 0, fz);
+  const stone = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.9 }), wood = new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 0.9 });
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 5), stone), a = i / 9 * 6.283; m.position.set(Math.cos(a) * 1.5, 0.2, Math.sin(a) * 1.5); m.scale.y = 0.7; m.castShadow = true; g.add(m); }
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 2.2, 6), wood); m.rotation.z = Math.PI / 2 - 0.35; m.rotation.y = i * Math.PI / 4; m.position.y = 0.45; g.add(m); }
+  g.traverse(o => { if (o.isMesh) o.userData.own = true; }); lvl.add(g);
+  const fl = new THREE.PointLight(0xff9040, 110, 40, 1.4); fl.position.set(fx, 2.2, fz); lvl.add(fl); campFire.light = fl;
+}
+function genGuard() {
+  const R = p.run, f = p.floor = effFloor(R); p.best = Math.max(p.best, f);
+  clearEntities(); prisoner = null; range = null; campBlds = []; board = null; merchant = null;
+  map = new Uint8Array(MW * MH).fill(1); explored = new Uint8Array(MW * MH); flow = new Int16Array(MW * MH); gate = new Uint8Array(MW * MH); lockRoom = null;
+  enemies = []; shots = []; drops = []; props = []; parts = []; texts = []; boss = null; pools = []; dangers = []; holes = []; curse = null; tornados = []; rains = []; orbs = []; p.bladeT = p.stormT = p.roarT = 0; p.charge = null;
+  zoneI = (R.tier - 1) % PALS.length; pal = PALS[zoneI];
+  const r = { x: 15, y: 10, w: 26, h: 20, cx: 28, cy: 20 }; rooms = [r];
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) { map[y * MW + x] = 0; explored[y * MW + x] = 1; }
+  stairs = { x: (r.x + 2.5) * T, y: (r.y + 2.5) * T, tx: r.x + 2, ty: r.y + 2, open: false };
+  blk = new Array(MW * MH).fill(null); decos = []; fluff = []; traps = []; shrine = null; booms = []; braziers = []; p.phoenixUsed = false; p.barbUsed = false;
+  const put = (tx, ty, model, rr, sc = 1) => { const d = { x: (tx + 0.5) * T, y: (ty + 0.5) * T, r: rr, model, s: sc, rot: 0 }; blk[ty * MW + tx] = d; decos.push(d); return d; };
+  campFire = put(r.cx, r.cy, null, 22);
+  for (const [dx, dy] of [[-7, -5], [7, -5], [-7, 5], [7, 5]]) put(r.cx + dx, r.cy + dy, 'pillar', 9, 0.85);
+  R.spawns = [[r.x + 1, r.cy], [r.x + r.w - 2, r.cy], [r.cx, r.y + 1], [r.cx, r.y + r.h - 2], [r.x + 2, r.y + r.h - 3], [r.x + r.w - 3, r.y + 2]].map(([tx, ty]) => ({ x: (tx + 0.5) * T, y: (ty + 0.5) * T }));
+  if (R.fire === undefined) Object.assign(R, { fire: 100, wave: 0, waveT: 6, q: 0, gb: {}, inWave: false, picking: false });
+  R.inWave = false; R.q = 0; R.picking = false; R.waveT = Math.max(R.waveT, 4); // 重新整理：從這一波重來
+  if (R.wave > 0 && !R.done) R.wave--;
+  p.x = (r.cx + 0.5) * T; p.y = (r.cy + 2.5) * T;
+  actMode = null; $('act').style.display = 'none';
+  buildLevel3D(); makeFire(); explore(); miniT = 0; flowT = 0;
+  banner('🔥 守護篝火', '撐過 10 波怪；紅圈標記的怪會直衝篝火'); tip('guard', '腳下有紅圈的怪會直接去打篝火：優先處理牠們。篝火熄滅就失敗（不扣金幣）');
+  save();
+}
+function startWave() {
+  const R = p.run; R.wave++; R.inWave = true; R.q = 8 + R.wave * 3 + Math.floor(dgLv() / 3); R.eliteQ = R.wave % 3 === 0 ? 2 : R.wave >= 7 ? 1 : 0; R.spT = 0;
+  banner(`第 ${R.wave} / 10 波`, R.wave === 10 ? '⚠️ 最後一波：守關者來了' : R.eliteQ ? '這一波有菁英' : ''); SND.bossIntro();
+  if (R.wave === 10) { const s = pick(R.spawns), b = spawnEnemy('boss', s.x, s.y); b.awake = true; b.act = 2; bossIntro(b); }
+}
+function takeBoon(k) {
+  const R = p.run; if (!R || !R.picking) return; R.picking = false; R.gb[k] = (R.gb[k] || 0) + 1;
+  if (k === 'wall') R.fire = 100; if (k === 'pot') { p.hpPot += 2; p.mpPot += 2; }
+  $('infoBox').classList.remove('on'); $('infoOk').style.display = ''; paused = false; R.waveT = 3; SND.card(); banner(BOONS[k][0], BOONS[k][1]); save();
+}
+function guardBoon() {
+  const R = p.run; R.picking = true; const ks = Object.keys(BOONS).sort(() => Math.random() - 0.5).slice(0, 3); R.boonKs = ks;
+  info(`第 ${R.wave} 波守住了！選一個強化`, ks.map(k => `<button class="btn" data-boon="${k}" style="display:block;width:100%;text-align:left;margin:6px 0"><b>${BOONS[k][0]}</b>${R.gb[k] ? ` <span class="dim">（已有 ${R.gb[k]}）</span>` : ''}<br><span class="dim">${BOONS[k][1]}</span></button>`).join('') + `<p class="dim">篝火 ${Math.ceil(R.fire)}%</p>`);
+  $('infoOk').style.display = 'none';
+}
+function guardTick(dt) {
+  const R = p.run; if (R.done || !campFire) return; R.torch = 100;
+  if (R.picking && !$('infoBox').classList.contains('on')) takeBoon(pick(R.boonKs || ['dmg']));
+  const alive = enemies.filter(e => !e.dead && e.type !== 'crystal').length;
+  if (R.q > 0) { if ((R.spT -= dt) <= 0) { R.spT = 0.5; const s = pick(R.spawns);
+      for (let i = Math.min(R.q, irand(2, 3)); i > 0; i--) { const x = s.x + rand(-34, 34), y = s.y + rand(-34, 34); if (circleHits(x, y, 14)) continue; const el = R.eliteQ > 0 && Math.random() < 0.35; if (el) R.eliteQ--;
+        const e = spawnEnemy(rollType(p.floor), x, y, el); e.awake = true; e.riseT = 0.5; if (!el) e.horde = true; e.sap = Math.random() < 0.3 && e.type !== 'archer' && e.type !== 'shaman'; R.q--; fxRing(x, y, 40, 0xa040ff, 0.4); } } }
+  else if (R.inWave && alive === 0) { R.inWave = false; if (R.wave >= 10) return goalDone('守住了篝火！'); R.fire = Math.min(100, R.fire + 15); floatText(campFire.x, campFire.y - 30, '🔥 篝火 +15%', '#ffb060', 16); guardBoon(); return; }
+  else if (!R.inWave && !R.picking && (R.waveT -= dt) <= 0) startWave();
+  if (gb('fire') && (R.gfT = (R.gfT || 0) - dt) <= 0) { R.gfT = 3; if (enemies.some(e => !e.dead && dist(e, campFire) < 170)) blast(campFire.x, campFire.y, 170, 0.8 + 0.5 * gb('fire'), 0xff7a20, 0.3, true); }
+  if (gb('heal') && dist(p, campFire) < 140) p.hp = Math.min(p.st.hp, p.hp + p.st.hp * 0.03 * gb('heal') * dt);
+  if (gb('slow')) for (const e of enemies) if (!e.dead && e.type !== 'boss' && dist(e, campFire) < 170) e.slow = Math.max(e.slow, 0.2);
+}
+function sapFire(e, dt, sm) { // 衝篝火的怪：不理你，直接去燒篝火
+  const R = p.run, fd = Math.hypot(campFire.x - e.x, campFire.y - e.y);
+  if (fd > campFire.r + e.r + 6) { moveEnt(e, (campFire.x - e.x) / fd * e.spd * sm * dt, (campFire.y - e.y) / fd * e.spd * sm * dt); e.face = Math.atan2(campFire.y - e.y, campFire.x - e.x); return; }
+  if (e.atkCd <= 0) { e.atkCd = 1.1; R.fire -= (e.elite ? 5 : 2.5) * Math.pow(0.7, gb('wall')); charOnce(e, '1H_Melee_Attack_Chop', 1.7); burst(campFire.x, campFire.y, '#ff6a20', 8, 90, 0.4, 1, 3); sfx(160, 0.15, 'sawtooth', 0.04, -60);
+    if (R.fire < 30 && !R.warn30) { R.warn30 = true; banner('🔥 篝火快熄了！', '先處理腳下有紅圈的怪'); }
+    if (R.fire <= 0) { R.fire = 0; banner('篝火熄滅了⋯', ''); ev('篝火熄滅'); die(); } }
+}
+
 const healK = (dg = dgLv()) => Math.max(0.4, 1 - Math.max(0, dg - 5) * 0.05); // 危險度 6 起：生命回復和吸血打折
 function curseAt(x, y, R, t, dmg, col) { if (dangers.length < 14) dangers.push({ x, y, t, R, dmg, col }); }
 const BOSSN = ['灰燼守衛', '沼澤骨王', '熔核督軍', '霜冠亡王', '虛空之主'];
@@ -1062,6 +1293,7 @@ function updateEnemy(e, dt) {
     if (e.atkT <= 0 && d < e.r + p.r + 20) hurtPlayer(e.dmg);
     return;
   }
+  if (e.sap && campFire && p.run && p.run.goal === 'guard') return sapFire(e, dt, sm);
   const see = d < 700 && los(e, p);
   let ax = 0, ay = 0;
   if (see) { ax = (p.x - e.x) / (d || 1); ay = (p.y - e.y) / (d || 1); }
@@ -1209,7 +1441,7 @@ function hitEnemy(e, mult, kb = 120, src, o = {}) {
   if (e.wardT > 0) { floatText(e.x, e.y, '格擋', '#7fe8ff', 13); e.awake = true; return; }
   if (e.mirT > 0) { if (!o.noProc && time > (e.mirHurt || 0)) { e.mirHurt = time + 0.4; floatText(e.x, e.y, '反射！', '#e8f4ff', 14); hurtPlayer(e.dmg * 0.35, true); } return; }
   if (e.shield) { if (Math.random() < 0.4) { floatText(e.x, e.y, '屏障', '#7fe8ff', 13); sfx(1600, 0.05, 'triangle', 0.03); } return; }
-  let dmg = p.st.dmg * mult * rand(0.88, 1.12) * (p.burnT > 0 ? 1.3 : 1 + p.ember / 100 * 0.2) * (p.ctrT > 0 ? 1.6 : 1); const crit = Math.random() * 100 < p.st.crit + (p.ctrT > 0 ? 30 : 0) || (p.nextCrit && !o.noProc && !(p.nextCrit = false));
+  let dmg = p.st.dmg * mult * rand(0.88, 1.12) * (p.burnT > 0 ? 1.3 : 1 + p.ember / 100 * 0.2) * (p.ctrT > 0 ? 1.6 : 1) * (1 + 0.15 * gb('dmg')); const crit = Math.random() * 100 < p.st.crit + (p.ctrT > 0 ? 30 : 0) || (p.nextCrit && !o.noProc && !(p.nextCrit = false));
   { const hf = p.hp / p.st.hp; if (tl('kA4') && hf < 0.3) dmg *= 1.3; if (tl('bA2') && hf < 0.5) dmg *= 1.25; if (tl('mB3') && e.freeze > 0) dmg *= 1.3; if (setN('frost') >= 3 && e.freeze > 0) dmg *= 1.4; if (tl('mC4') && p.mp > p.st.mp * 0.8) dmg *= 1.3; } // 火越旺打得越痛
   if (crit && !o.noProc && setN('void') >= 3 && holes.length < 2 && Math.random() < 0.15) { holes.push({ x: e.x, y: e.y, t: 2, tick: 0.2 }); sfx(90, 0.8, 'sine', 0.08, -50); fxRing(e.x, e.y, 170, 0xa060ff, 0.5); }
   if (crit) dmg *= 1 + (p.st.critDmg || 0) / 100;
@@ -1245,7 +1477,8 @@ function killEnemy(e) {
   if (e.type === 'crystal' && e.variant === 3 && boss && boss.shield) { if (!(boss.iceClock > 0)) { boss.iceClock = 6; floatText(boss.x, boss.y - 30, '6 秒內打碎全部冰晶！', '#9fe8ff', 16); } boss.iceDead.push({ x: e.x, y: e.y }); }
   if (chainCtx) { p.chainN = (p.chainN || 0) + 1; p.chainT = 0.9; if ([4, 8, 15, 25].includes(p.chainN)) { floatText(p.x, p.y - 34, `連鎖 ×${p.chainN}！`, '#ffb040', 18 + Math.min(10, p.chainN / 2)); SND.level(); shake = Math.max(shake, 7); } }
   if (!e.summoned && e.type !== 'boss' && booms.length < 10 && Math.random() < (p.burnT > 0 ? 0.32 : 0.13) * (chainCtx ? 0.8 : 1)) booms.push({ x: e.x, y: e.y, t: 0.13, R: 72, mult: 0.7, color: 0xff9a3a, chain: true }); if (e.elite || e.type === 'boss') ev(`擊殺${e.type === 'boss' ? '首領 ' + e.name : '菁英 ' + (ET[e.type] ? e.type : '')}`);
-  e.dead = true; gainXp(Math.round(e.xp * (1 + Math.min(p.streak, 25) * 0.02)));
+  e.dead = true; gainXp(Math.round(e.xp * (1 + Math.min(p.streak, 25) * 0.02))); petGain(e); petDrop(e);
+  if (p.run && p.run.goal === 'rift' && !p.run.gs && !e.summoned && e.type !== 'crystal') { const R = p.run, was = R.riftP; R.riftP = Math.min(100, R.riftP + (e.elite ? 1.5 : e.horde ? 0.1 : 0.18)); for (const m of [25, 50, 75]) if (was < m && R.riftP >= m) floatText(p.x, p.y - 34, `🌀 裂隙 ${m}%`, '#c080ff', 18); }
   if (!e.summoned) { let hu = null; for (const k in p.equip) if (heatUp(p.equip[k], e.type === 'boss' ? 15 : e.elite ? 3 : e.horde && Math.random() < 0.45 ? 0 : 1)) hu = p.equip[k]; if (hu) { refresh(); heroLook(); floatText(p.x, p.y, `🔥 ${hu.name} → ${HEAT[hu.heat]}`, '#' + HEATC[hu.heat].toString(16).padStart(6, '0'), 17); sfx(330, 0.4, 'sawtooth', 0.05, 330); burst(p.x, p.y, '#ffa040', 24, 120, 0.7, 1.2, 6); tip('heat', '裝備穿著戰鬥會越燒越熱：熱度越高數值越強、外觀越亮，燒到白熾會多一條詞綴'); } }
   if (setN('bog') >= 3 && e.type !== 'boss' && pools.length < 14) pools.push({ x: e.x, y: e.y, t: 3, tick: 0.2, R: 58, l: 2, bog: true });
   if (p.fx.boom && e.type !== 'boss') booms.push({ x: e.x, y: e.y, t: 0.16, mult: p.fx.boom }); SND.bones();
@@ -1294,7 +1527,7 @@ function killEnemy(e) {
 }
 const mk = (kind, x, y, extra) => Object.assign({ kind, x: x + rand(-14, 14), y: y + rand(-14, 14), t: 0, v: null }, extra);
 function dropMat(kind, x, y) { drops.push(mk(kind, x, y, { amt: kind === 'bone' ? irand(1, 2) : 1 })); }
-function dropGold(x, y, v) { drops.push(mk('gold', x, y, { amt: Math.max(1, Math.round(v * diff().gold * (rmod('dark') ? 1.5 : 1) * (1 + darkK() * 0.5) * (p.run && p.run.door === 'gold' ? 2 : 1))) })); }
+function dropGold(x, y, v) { drops.push(mk('gold', x, y, { amt: Math.max(1, Math.round(v * diff().gold * (rmod('dark') ? 1.5 : 1) * (1 + darkK() * 0.5) * (p.run && p.run.door === 'gold' ? 2 : 1) * (gb('gold') ? 2 : 1))) })); }
 function dropItem(x, y, it) {
   drops.push(mk('item', x, y, { it }));
   if (it.rarity >= 4) { floatText(x, y + 10, '🔥 餘燼裝備', '#ff4a3a', 22); fxRing(x, y, 170, 0xff3a20, 1); }
@@ -1307,6 +1540,7 @@ function dropItem(x, y, it) {
 function hurtPlayer(d, noPD) {
   if (!noPD && p.dashT > 0 && state === 'play' && time > (p.pdAt || 0)) { p.pdAt = time + 1; p.ctrT = 3; hitStop = Math.max(hitStop, 0.09); floatText(p.x, p.y - 24, '完美閃避！', '#ffe060', 19); texts[texts.length - 1].pop = 1; SND.legend(); burst(p.x, p.y, '#ffe060', 26, 180, 0.6, 1, 6); fxRing(p.x, p.y, 80, 0xffe060, 0.35); ev('完美閃避'); tip('perfect', '完美閃避：在攻擊打到的瞬間閃避，3 秒內傷害 +60%、暴擊 +30%'); }
   if (p.inv_t > 0 || p.dashT > 0 || state !== 'play') return;
+  if (p.petSh && pet && pet.id === 'void') { p.petSh = false; p.petShT = 10; p.inv_t = 0.3; floatText(p.x, p.y - 20, '👾 虛空幼魔擋下了', '#d890ff', 15); fxRing(p.x, p.y, 50, 0xb060ff, 0.3); sfx(500, 0.2, 'sine', 0.05, 300); return; }
   if (tl('kA3') && Math.random() < 0.2) { d *= 0.5; floatText(p.x, p.y, '格擋', '#cfe0ff', 13); sfx(1800, 0.1, 'triangle', 0.04); }
   if ((tl('kA4') && p.hp < p.st.hp * 0.3) || p.iceT > 0) d *= 0.5;
   d *= 1 + darkK() * 0.35;
@@ -1358,7 +1592,7 @@ const torchF = () => p.run && p.run.torch !== undefined ? p.run.torch / 100 : 1;
 const darkK = () => p.run ? 1 - torchF() : 0; // 越暗：掉寶越好、怪越兇
 function torchAdd(n, x, y) { if (!p.run || p.run.torch === undefined) return; const was = p.run.torch; p.run.torch = clamp(was + n, 0, 100); if (n >= 10 && p.run.torch - was >= 1) { floatText(x || p.x, (y || p.y) - 20, `🔥 火光 +${Math.round(p.run.torch - was)}`, '#ffb060', 14); } }
 function torchTick(dt) {
-  if (p.run.torch === undefined) p.run.torch = 100;
+  if (p.run.torch === undefined) p.run.torch = 100; if (p.run.goal === 'guard') { p.run.torch = 100; return; }
   const was = p.run.torch; p.run.torch = Math.max(0, was - 0.55 * dt * (rmod('dark') ? 1.3 : 1));
   for (const [th, msg] of [[50, '火光變暗了：掉寶變好，怪也更兇'], [20, '快看不見了⋯點亮火盆或殺敵補火'], [0, '黑暗侵蝕：持續掉血！']]) if (was > th && p.run.torch <= th) { floatText(p.x, p.y - 30, msg, th ? '#ffb060' : '#ff5a5a', 15); sfx(th ? 300 : 160, 0.5, 'sawtooth', 0.05, -120); }
   if (p.run.torch <= 0 && p.hp > 1) { p.darkT = (p.darkT || 0) + dt; if (p.darkT >= 1) { p.darkT = 0; const d = Math.max(1, Math.round(p.st.hp * 0.04)); p.hp = Math.max(1, p.hp - d); floatText(p.x, p.y, '-' + d, '#a070ff', 14); } }
@@ -1380,7 +1614,8 @@ function weekSummary(d) { // 每週挑戰結算：跟自己本週、上週比
 }
 function die() {
   p.hp = 0; state = 'dead'; intensity = 0; ev('倒下'); logRun('倒下');
-  const endless = p.run && p.run.goal === 'endless', lost = endless ? 0 : Math.floor(p.gold * 0.3); p.gold -= lost;
+  const endless = p.run && p.run.goal === 'endless', soft = p.run && (p.run.goal === 'guard' || p.run.goal === 'rift'), lost = endless || soft ? 0 : Math.floor(p.gold * 0.3); p.gold -= lost;
+  if (p.run && p.run.goal === 'guard') { const w = Math.max(0, p.run.wave - 1); p.mats.bone += w * 6; p.mats.cry += Math.floor(w / 2); if (w) setTimeout(() => banner('守護篝火', `守住 ${w} 波：🦴 +${w * 6}・💎 +${Math.floor(w / 2)}`), 1400); }
   if (endless) { weekCheck(); const dd = p.run.depth - 1; (p.weekly.runs = p.weekly.runs || []).push(dd); p.weekly.best = Math.max(p.weekly.best, dd); p.weekHist = p.weekHist || {}; p.weekHist[p.weekly.wk] = p.weekly.best; }
   if (hero) hero.once('Death_A', 1, 99);
   p.deaths++; setTimeout(() => { if (state === 'dead') endScreen(false, lost); }, 1300); sfx(200, 0.7, 'sawtooth', 0.08, -170);
@@ -1418,13 +1653,16 @@ function finishRun() {
   const dk = 1 + (R.danger || 0) * 0.15, mb = Math.round((8 + R.tier * 4) * dk), mc = Math.round((1 + Math.floor(R.tier / 2)) * dk); p.mats.bone += mb; p.mats.cry += mc;
   chestItems = [];
   for (let i = 0; i < n; i++) chestItems.push(makeItem(p.floor + 1, i === 0 && (firstEver || (unlock && Math.random() < 0.2)) ? 3 : Math.max(1, rollRarity(i === 0 ? 2 : 1))));
+  let petMsg = '';
+  if (R.goal === 'rift' || R.goal === 'guard') { const good = R.goal === 'guard' || !R.late, it = makeItem(p.floor + 1, 3); if (good && Math.random() < 0.5) makeAncient(it); chestItems.unshift(it);
+    if (good && Math.random() < (R.goal === 'rift' ? 0.5 : 0.35)) { const m = petGive(randPet(), true); petMsg = `<br><b style="color:#ffe080">${m[0]}</b>`; } else petMsg = good ? '<br><span class="dim">🥚 這次沒有寵物蛋</span>' : '<br><span class="dim">⌛ 超時：沒有準時獎勵</span>'; }
   const g = Math.round((40 + p.floor * 10) * diff().gold * (bl('guild') >= 2 ? 1.25 : 1)); p.gold += g;
   $('sumTitle').textContent = R.tier >= 7 && unlock && !p.won ? (p.won = true, '你征服了餘燼地城') : '遠征完成';
   if (R.daily && p.dailyRun !== today()) { p.dailyRun = today(); p.mats.cry += 5; }
   $('sumTxt').innerHTML = `${R.daily ? '📅 每日遠征・' : ''}${mapName(R.tier)}・${goalName(R.goal, R.who)}${RUNMOD[R.mod][0] ? '・◆' + RUNMOD[R.mod][0] : ''}<br>`
     + `用時 ${Math.floor(sec / 60)} 分 ${sec % 60} 秒・擊殺 ${R.kills}・撿到 ${R.items} 件裝備・賺了 ${p.gold - R.gold0 - g} 金<br>`
     + `帶回 🦴 ${(R.bone || 0) + mb}・💎 ${(R.cry || 0) + mc}（含完成獎勵 🦴 ${mb}・💎 ${mc}）<br>`
-    + `<b style="color:#ffcf6b">完成獎勵 +${g} 金</b>` + (unlock ? `<br><b class="good">解鎖了新區域：${mapName(p.tier)}（等級 ${p.tier}）</b>` : '');
+    + `<b style="color:#ffcf6b">完成獎勵 +${g} 金</b>` + (unlock ? `<br><b class="good">解鎖了新區域：${mapName(p.tier)}（等級 ${p.tier}）</b>` : '') + petMsg;
   $('chestBtn').style.display = 'inline-block'; $('chestOut').innerHTML = ''; $('sumBack').style.display = 'none';
   R.settled = true; p.pendingChest = chestItems.slice(); save(); /* 存成「已回營地」：重新整理不會回到最後一層 */
   $('summary').classList.add('on'); SND.level();
@@ -1469,7 +1707,7 @@ function weaponFx(hits) { // 傳說武器與爆燃的命中效果
 function attack() {
   if (p.atkCd > 0 || p.whirlT > 0 || p.dashT > 0 || p.leap) return;
   const w = wtOf(p.equip.weapon), mast = p.pas.mastery || 0;
-  p.aim = aimAngle(); p.atkCd = w.cd / (1 + p.st.aspd / 100) / (p.burnT > 0 ? 1.4 : 1) / (tl('rB3') && p.hasteT > 0 ? 1.4 : 1) / (tl('bA4') && p.streak >= 10 ? 1.4 : 1); p.slashT = 0.18; p.slashA = p.aim;
+  p.aim = aimAngle(); p.atkCd = w.cd / (1 + p.st.aspd / 100) / (p.burnT > 0 ? 1.4 : 1) / (tl('rB3') && p.hasteT > 0 ? 1.4 : 1) / (tl('bA4') && p.streak >= 10 ? 1.4 : 1) / (1 + 0.15 * gb('aspd')); p.slashT = 0.18; p.slashA = p.aim;
   p.combo = (p.combo + 1) % 3; const fin = p.combo === 2;
   if (setN('frost') >= 3 && (p.frN = (p.frN || 0) + 1) % 4 === 0) { fxRing(p.x, p.y, 125, 0x88ddff, 0.4); burst(p.x, p.y, '#bfefff', 26, 170, 0.6, 1, 5); sfx(1500, 0.25, 'triangle', 0.05, -900); for (const e of enemies) if (!e.dead && dist(e, p) < 125 + e.r) { e.freeze = Math.max(e.freeze, e.type === 'boss' ? 0.4 : 1.2); e.slow = Math.max(e.slow || 0, e.freeze + 1.5); hitEnemy(e, 0.5, 60, null, { noProc: true }); } }
   if (w.ranged) {
@@ -1642,6 +1880,7 @@ function update(dt) {
       for (const o of props) if (o.kind === 'barrel' && !o.dead && dist(o, p) < 88) breakBarrel(o);
     }
   }
+  petTick(dt); if (p.run && p.run.goal === 'rift') riftTick(dt); if (p.run && p.run.goal === 'guard') guardTick(dt);
   if ((flowT -= dt) <= 0) { flowT = 0.3; bfs(Math.floor(p.x / T), Math.floor(p.y / T), flow); }
   if ((miniT -= dt) <= 0) { miniT = 0.25; explore(); drawMini(); }
 
@@ -1672,7 +1911,7 @@ function update(dt) {
       else {
         for (const e of enemies) if (!e.dead && !s.hit.has(e) && dist(e, s) < e.r + s.r + 3) {
           if (e.mirT > 0) { const a = Math.atan2(p.y - e.y, p.x - e.x); Object.assign(s, { from: 'e', ps: false, dmg: e.dmg * 0.45, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, life: 2, col: '#e8f4ff', r: 6 }); sfx(2000, 0.04, 'triangle', 0.03); break; }
-          s.hit.add(e); hitEnemy(e, s.mult * (s.weapon && tl('rA3') && dist(e, p) > 200 ? 1.3 : 1), s.kb, s);
+          s.hit.add(e); hitEnemy(e, s.mult * (s.weapon && tl('rA3') && dist(e, p) > 200 ? 1.3 : 1), s.kb, s); if (s.frz && !e.dead && e.type !== 'boss') e.freeze = Math.max(e.freeze, s.frz);
           if (s.weapon) { weaponFx([e]); p.mp = Math.min(p.st.mp, p.mp + 1.5); p.hitChain++; p.hitChainT = 1.3; SND.hit(null, p.hitChain); }
           if (s.aoe) blast(s.x, s.y, s.aoe, s.mult * 0.6, 0xb98cff, 0.15, true);
           if (s.pierce-- <= 0) { s.dead = true; break; }
@@ -1710,7 +1949,7 @@ function update(dt) {
     d.t += dt; if (d.t < 0.3) continue;
     const ds = dist(d, p);
     if (skipPick(d)) { if (ds < 46 && (!pickNear || ds < dist(pickNear, p))) pickNear = d; continue; }
-    if ((d.kind === 'gold' || d.kind === 'bone' || d.kind === 'cry' || (ncv('magnet') && d.t > 0.8)) && ds < 110 * (1 + ncv('magnet') / 100)) { d.x += (p.x - d.x) / ds * 420 * dt; d.y += (p.y - d.y) / ds * 420 * dt; }
+    if ((d.kind === 'gold' || d.kind === 'bone' || d.kind === 'cry' || (ncv('magnet') && d.t > 0.8)) && ds < 110 * (1 + ncv('magnet') / 100 + (pet && pet.id === 'imp' ? 0.8 : 0))) { d.x += (p.x - d.x) / ds * 420 * dt; d.y += (p.y - d.y) / ds * 420 * dt; }
     if (ds > p.r + 12) continue;
     if (d.kind === 'gold') { p.gold += d.amt; d.dead = true; SND.coin(); if (p.gold >= 150 && p.run) tip('gold', '金幣先存著：完成遠征回到營地，可以找商人買東西、強化裝備'); floatText(p.x, p.y, '+' + d.amt, '#ffd84a', 12); }
     else if (d.kind === 'bone' || d.kind === 'cry') { p.mats[d.kind] += d.amt; if (p.run) p.run[d.kind] = (p.run[d.kind] || 0) + d.amt; d.dead = true; sfx(d.kind === 'cry' ? 1500 : 700, 0.06, 'triangle', 0.03); floatText(p.x, p.y, `+${d.amt} ${d.kind === 'cry' ? '💎' : '🦴'}`, d.kind === 'cry' ? '#ff9a5a' : '#e8e2d0', 13); if (d.kind === 'cry') tip('mats', '💎 餘燼結晶和 🦴 骨片是蓋營地建築的材料'); }
@@ -1981,7 +2220,7 @@ function ensureVis(e) {
   c.emissive(c.base, c.baseK);
   c.root.position.set(e.x * U, 0, e.y * U); c.root.rotation.y = Math.PI / 2 - e.face; c.px = e.x; c.py = e.y;
   if (e.summoned || e.rise) c.once('Spawn_Ground_Skeletons', e.rise ? 1.5 : 2.2); else c.play('Idle');
-  const rc = e.key ? 0xff50e0 : e.elite ? 0xffc040 : e.type === 'archer' ? 0xff6a40 : e.type === 'shaman' ? 0xb070ff : 0; // 腳下的圈：遠程怪一眼認得出來
+  const rc = e.sap ? 0xff2a10 : e.key ? 0xff50e0 : e.elite ? 0xffc040 : e.type === 'archer' ? 0xff6a40 : e.type === 'shaman' ? 0xb070ff : 0; // 腳下的圈：遠程怪一眼認得出來
   if (rc) { const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: rc, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); ring.scale.setScalar(e.r * U * 1.2 / c.root.scale.x); ring.position.y = 0.08; c.root.add(ring); c.ring = ring; }
   ents.add(c.root); e.v = c; return c;
 }
@@ -2037,7 +2276,7 @@ function toCorpse(e) {
 }
 function killVis(o) { if (o.v) { if (o.v.dispose) o.v.dispose(); else o.v.removeFromParent(); o.v = null; } if (o.light) { o.light.intensity = 0; o.light.userData.used = false; o.light = null; } }
 function clearEntities() {
-  if (cine) endCine();
+  if (cine) endCine(); if (pet && pet.v) { pet.v.dispose(); pet.v = null; } if (pet) { pet.x = p.x; pet.y = p.y; }
   for (const t of totems) killVis(t); totems = [];
   for (const e of enemies) killVis(e); for (const s of shots) killVis(s); for (const d of drops) killVis(d); for (const o of props) killVis(o);
   for (const c of corpses) c.c.dispose(); corpses = [];
@@ -2311,6 +2550,7 @@ function render3d(dt) {
   if (hero.glow && hero.hand && dt > 0 && !fps) for (let i = 0; i < hero.glowN; i++) { v3.set(0, rand(0.3, 1.2), 0); hero.hand.localToWorld(v3); parts.push(mkPart(v3.x / U, v3.z / U, v3.y, rand(-10, 10), rand(-10, 10), rand(0.4, 1.5), hero.glow, 0.4, rand(3.5, 6), -0.5)); } // 高熱度的武器拖火尾
   if (dt > 0 && !fps && p.st.mpr > 3.5 && Math.random() < (p.st.mpr - 3) * 0.06) { const a = rand(0, 6.28); parts.push(mkPart(p.x + Math.cos(a) * 18, p.y + Math.sin(a) * 18, rand(0.5, 2), -Math.sin(a) * 40, Math.cos(a) * 40, 0.8, '#6ab8ff', 0.7, 3.5)); } // 回魔：藍色光點
   if (campFire && campFire.light) { campFire.light.intensity = 100 + Math.sin(time * 9) * 14 + Math.sin(time * 23) * 8; if (dt > 0) for (let i = 0; i < 2; i++) parts.push(mkPart(campFire.x + rand(-14, 14), campFire.y + rand(-14, 14), rand(0.3, 1), rand(-8, 8), rand(-8, 8), rand(3, 6), Math.random() < 0.5 ? '#ffb040' : '#ff5a20', rand(0.4, 0.8), rand(5, 10), -2)); }
+  petVis(dt);
   for (const c of extraChars) { c.mixer.update(dt); if (c.ref && !c.ref.freed) { const a = Math.atan2(p.y - c.y, p.x - c.x); c.root.rotation.y += angDiff(Math.PI / 2 - a, c.root.rotation.y) * Math.min(1, dt * 3); } }
   if (npc) { const a = Math.atan2(p.y - merchant.y, p.x - merchant.x); npc.root.rotation.y += angDiff(Math.PI / 2 - a, npc.root.rotation.y) * Math.min(1, dt * 4); npc.mixer.update(dt); }
   whirlFx.forEach((w, i) => { w.visible = p.whirlT > 0; if (w.visible) { w.position.set(p.x * U, 1.2, p.y * U); w.rotation.y = -time * 20 + i * Math.PI; w.material.uniforms.k.value = 0.5; } });
@@ -2495,6 +2735,10 @@ function hud() {
   }
   const eb = $('sk-ember'), full = p.ember >= 100 && p.burnT <= 0;
   eb.lastElementChild.style.height = (p.burnT > 0 ? 100 - Math.min(100, p.burnT / 8 * 100) : 100 - p.ember) + '%'; eb.classList.toggle('ready', full); eb.classList.toggle('burning', p.burnT > 0);
+  { const R = p.run, mb = $('modeBar'), on = R && (R.goal === 'rift' || R.goal === 'guard') && !R.done; mb.style.display = on ? '' : 'none';
+    if (on) { let w, t; if (R.goal === 'rift') { w = R.riftP; const s = Math.max(0, Math.ceil(R.riftT)); t = R.gs ? '🌀 打倒裂隙守衛！' : `🌀 裂隙 ${Math.floor(R.riftP)}%・${R.late ? '超時' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`}`; }
+      else { w = R.fire; t = `🔥 篝火 ${Math.ceil(R.fire)}%・第 ${Math.max(1, R.wave)}/10 波${R.inWave ? `（還有 ${R.q + enemies.filter(e => !e.dead && e.type !== 'crystal').length} 隻）` : R.picking ? '' : `・${Math.ceil(Math.max(0, R.waveT))} 秒後下一波`}`; }
+      mb.firstElementChild.style.width = w + '%'; if (mb.lastElementChild.textContent !== t) mb.lastElementChild.textContent = t; mb.classList.toggle('low', R.goal === 'guard' && R.fire < 30); } }
   $('torchBar').style.display = p.run ? '' : 'none'; if (p.run) { const tf = torchF(); $('torchBar').firstElementChild.style.width = tf * 100 + '%'; $('torchBar').classList.toggle('low', tf < 0.2); }
   $('emberBar').firstElementChild.style.width = (p.burnT > 0 ? Math.min(100, p.burnT / 8 * 100) : p.ember) + '%'; $('emberBar').style.opacity = p.spentT > 0 ? 0.35 : 1;
   const bb = $('boss');
@@ -2545,6 +2789,7 @@ function drawPanel() {
   $('skl').innerHTML = SKILLS.filter(k => p.skl[k]).map(k => `<div class="row"><span>${SK[k].i} <b>${SK[k].n}</b> Lv ${p.skl[k]}　<span class="dim">${SK[k].d(p.skl[k])}</span></span>${['Q', 'E', 'R'].map((q, i2) => `<button class="btn mini${p.slots[i2] === k ? ' on' : ''}" data-slot="${k}:${i2}">${q}</button>`).join('')}</div>`).join('')
     + `<div class="dim" style="font-size:13px;line-height:1.7;margin-top:4px">${Object.keys(p.mods).map(m => `<span style="color:#ff8a3a">◆${MODS[m][1]}</span>`).concat(Object.keys(p.pas).map(k => `<span style="color:#ffd84a">✨${PAS[k][0]}${p.pas[k] > 1 ? '×' + p.pas[k] : ''}</span>`)).join('　') || '升級時可以選卡片：新技能、變體、被動'}</div>`;
   $('panelGold').textContent = `💰 ${p.gold}`;
+  $('petBtn').textContent = `🐾 寵物（${Object.keys(p.pets || {}).length}/${Object.keys(PETS).length}）`;
   $('talBtn').textContent = `🌳 天賦${talPts() > 0 ? `（${talPts()} 點可用）` : ''}`;
   $('pickBtn').textContent = `🧲 自動撿：${PICKN[p.pick || 0]}`;
   $('camBtn').textContent = `🎥 視角：${CAMS[camMode].name}`;
@@ -2602,7 +2847,8 @@ function openBoard() {
   const R0 = bountyReward(), wr = weekRule(), dg = p.danger || 0, easy = p.lvl >= recLv(p.tier, dg) + 4;
   const dh = `<div class="row" style="background:#2a1a12;border-radius:10px;padding:6px 10px"><span>⚠️ <b>危險度 ${dg}${dg > 10 ? ' <span style="color:#ff4a3a">煉獄</span>' : ''}</b>　<span class="dim">${dg ? `敵人 +${dg * 2} 級、傷害 +${dg * 10}%${dg > 5 ? `、生命再 +${(dg - 5) * 6}%` : ''}${dg > 10 ? `、速度 +${Math.round((dg - 10) * 2.5)}%、傷害再 +${(dg - 10) * 12}%` : ''}${dg > 5 ? `、<b style="color:#ff8a6a">回復 −${Math.round((1 - healK(dg)) * 100)}%</b>` : ''}；傳說機率 ×${(1 + dg * 0.25).toFixed(2)}、材料 +${dg * 15}%` : '想更刺激就往上調'}${dg >= 5 ? '；<b style="color:#ff4a3a">會掉 🔥餘燼裝備</b>' : '；危險度 5 起會掉 🔥餘燼裝備'}</span>${easy ? '<br><span class="good">你比建議等級高很多，試試提高危險度</span>' : ''}</span><button class="btn mini" data-dg="-1" ${dg > 0 ? '' : 'disabled'}>－</button><button class="btn mini" data-dg="1" ${dg < 20 ? '' : 'disabled'}>＋</button></div>`;
   const bh = `<h2 style="margin-top:4px">📜 今日懸賞 <span class="dim">每天換一批・獎勵 💎 ${R0.cry}、🦴 ${R0.bone}、💰 ${R0.gold}</span></h2>` + p.daily.list.map((b, i) => `<div class="row"><span>${b.claimed ? '✅' : b.done ? '🎁' : '▫️'} ${BOUNTY[b.k].d(b)}　<span class="dim">${b.n} / ${b.need}</span></span>${b.done && !b.claimed ? `<button class="btn" data-claim="${i}">領獎</button>` : ''}</div>`).join('')
-    + (p.clears ? `<h2>🌀 每週挑戰：${wr.n} <span class="dim">${wr.d}</span></h2><div class="row"><span>無盡往下，能走多深就走多深；倒下不扣金幣。每 3 層 💎 +2<br><span class="dim">本週最佳：完成 ${p.weekly.best} 層</span></span><button class="btn" data-week="1">挑戰</button></div>` : '') + '<h2>遠征</h2>';
+    + (p.clears ? `<h2>🌀 每週挑戰：${wr.n} <span class="dim">${wr.d}</span></h2><div class="row"><span>無盡往下，能走多深就走多深；倒下不扣金幣。每 3 層 💎 +2<br><span class="dim">本週最佳：完成 ${p.weekly.best} 層</span></span><button class="btn" data-week="1">挑戰</button></div>` : '') + (p.clears >= 2 ? `<h2>🌀 深淵裂隙 <span class="dim">限時刷怪</span></h2><div class="row"><span>${Math.floor(RIFT_T / 60)} 分鐘內殺怪填滿進度條，召喚並打倒裂隙守衛。<br><span class="good">準時完成：獎勵箱多一件傳說、可能是 <b style="color:#ff8a3a">遠古</b>（數值 ×1.3）、50% 寵物蛋</span></span><button class="btn" data-mode="rift">挑戰</button></div>`
+    + `<h2>🔥 守護篝火 <span class="dim">守點</span></h2><div class="row"><span>守住篝火撐過 10 波，每波之後選一個強化；第 10 波是首領。<br><span class="good">完成：獎勵箱多一件傳說、35% 寵物蛋</span>・失敗不扣金幣</span><button class="btn" data-mode="guard">挑戰</button></div>` : '') + '<h2>遠征</h2>';
   $('boardList').innerHTML = dh + bh + p.board.map((o, i) => {
     const rec = recLv(o.tier, p.danger || 0), warn = p.lvl + 1 < rec ? ` <span class="bad">（建議 Lv ${rec}）</span>` : p.lvl > rec + 2 ? ` <span style="color:#ffb060">建議 Lv ${rec}・怪會跟你的等級變強</span>` : ` <span class="dim">建議 Lv ${rec}</span>`;
     return `<div class="row"><span><b style="color:#ffcf6b">${mapName(o.tier)}</b> 等級 ${o.tier}${warn}<br>${o.daily ? `<span style="color:#7fe0ff">📅 每日遠征${p.dailyRun === today() ? '（今天已領過額外獎勵）' : '：今天第一次完成，獎勵箱 +2、💎 +5'}</span><br>` : ''}${o.goal === 'ember' ? `🔥 收集餘燼：撿齊散落的 ${emberNeed(o.tier)} 塊餘燼碎片（獎勵箱 +1）` : o.goal === 'boss' ? `💀 獵首領：${BOSSN[(o.tier - 1) % BOSSN.length]}${(st => st ? `<span style="color:${st.c}">（掉◆${st.n}）</span>` : '')(Object.values(SETS).find(q => q.boss === (o.tier - 1) % BOSSN.length))}${o.tier === p.tier ? '　<span class="good">擊敗可解鎖下一區</span>' : ''}` : `⛓️ 救人：${o.who}${(rq => rq ? `<br><span class="good">救回後解鎖：${rq.b ? BLD[rq.b].i + ' ' + BLD[rq.b].n : '🧑 新角色「' + CLS[rq.cls].n + '」'}</span>` : '')(RESCUE.find(q => q.n === o.who))}`}　<span class="dim">${runLen(o.tier)} 層</span>${RUNMOD[o.mod][0] ? `<br><span style="color:#ff8a3a">◆ ${RUNMOD[o.mod][0]}：${RUNMOD[o.mod][1]}</span>` : ''}</span><button class="btn" data-run="${i}">出發</button></div>`;
@@ -2612,6 +2858,7 @@ function openBoard() {
 $('board').addEventListener('click', ev => {
   const dgb = ev.target.closest('[data-dg]'); if (dgb) { if (!dgb.disabled) { p.danger = clamp((p.danger || 0) + +dgb.dataset.dg, 0, 20); SND.card(); save(); } return openBoard(); }
   const cl = ev.target.closest('[data-claim]'); if (cl) { const b = p.daily.list[+cl.dataset.claim], R0 = bountyReward(); if (b && b.done && !b.claimed) { b.claimed = true; p.mats.cry += R0.cry; p.mats.bone += R0.bone; p.gold += R0.gold; p.stat.bounty = (p.stat.bounty || 0) + 1; SND.legend(); checkAch(); save(); } return openBoard(); }
+  { const md = ev.target.closest('[data-mode]'); if (md) { p.board.push({ tier: p.tier, goal: md.dataset.mode, mod: 'none' }); return startRun(p.board.length - 1); } }
   if (ev.target.closest('[data-week]')) { const wr = weekRule(); p.board.push({ tier: p.tier, goal: 'endless', mod: wr.mod, glass: wr.glass }); return startRun(p.board.length - 1); }
   const t = ev.target.closest('[data-run]'), rr = ev.target.closest('[data-reroll]'); if (rr && !rr.disabled && p.rerolls > 0) { p.rerolls--; rollBoard(); SND.card(); openBoard(); } else if (t) startRun(+t.dataset.run); else if (ev.target === $('board') || ev.target.id === 'boardClose') { $('board').classList.remove('on'); paused = false; } });
 let bldK = null;
@@ -2813,7 +3060,7 @@ $('tal').addEventListener('click', ev => {
   const t = ev.target.closest('[data-tal]'); if (!t || !talCan(t.dataset.tal)) return;
   p.tal[t.dataset.tal] = 1; SND.legend(); refresh(); drawTal();
 });
-$('talBtn').onclick = openTal;
+$('talBtn').onclick = openTal; $('petBtn').onclick = openPets;
 $('pickBtn').onclick = () => { p.pick = ((p.pick || 0) + 1) % 4; SND.card(); save(); drawPanel(); };
 $('expFull').onchange = () => { $('expText').value = exportText($('expFull').checked); };
 function copyText(txt, btn, msgEl, okMsg) { // iOS：一定要在點擊當下同步複製，await 之後就不算使用者操作了
@@ -3182,7 +3429,7 @@ loadAssets().then(() => {
 }).catch(err => { $('loadTxt').textContent = '載入失敗：' + err.message + '（請重新整理）'; console.error(err); });
 
 // 測試用
-window.__game = { get dangers() { return dangers; }, get shots() { return shots; }, hurtPlayer, copyText,
+window.__game = { petGive, openPets, get pet() { return pet; }, get campFire() { return campFire; }, takeBoon, makeAncient, get dangers() { return dangers; }, get shots() { return shots; }, hurtPlayer, copyText,
   get p() { return p; }, get enemies() { return enemies; }, get state() { return state; }, get stairs() { return stairs; }, get boss() { return boss; }, get rooms() { return rooms; }, get props() { return props; }, get braziers() { return braziers; }, sacrifice, makeSetItem, SETS, get hero() { return hero; }, switchHero, rollCards, gambleItem, boxCost, hitEnemy, finishRun, startRun, get paused() { return paused; }, openBld, closeBld, startRange, endRange, fpsFire, fpsPitch(v) { if (fps) fps.pitch = v; }, get fpsOn() { return !!fps; }, get joyId() { return joy.id; }, get hitStop() { return hitStop; }, get pools() { return pools; }, get holes() { return holes; }, refresh, heroLook, attack, cast, ignite, get merchant() { return merchant; }, talCan, talPts, openTal, tl, TALENTS, get pickNear() { return pickNear; }, clsOf, inClass, rollRarity, get renderer() { return renderer; }, exportText, openExport, startRange, endRange, fpsFire, updateFps, startSnipe, get fps() { return fps; }, get rangeObj() { return range; }, get cine() { return cine; }, bossShield, heatUp, NC, rollNC, drawPanel, get campFire() { return campFire; }, get scene() { return scene; }, get ents() { return ents; }, get corpses() { return corpses; }, dailyCheck, bounty, checkAch, openRec, weekRule, switchHero, get extraChars() { return extraChars; }, get campBlds() { return campBlds; }, openBld, closeBld, bl, get run() { return p.run; }, get prisoner() { return prisoner; }, get boardObj() { return board; }, startRun, finishRun, openBoard, freePrisoner, genCamp, get lockRoom() { return lockRoom; }, get cards() { return cards; }, takeCard, rollCards, SK, SKILLS, MODS, PAS, openStore, closeStore, get traps() { return traps; }, get shrine() { return shrine; }, heroLook, refresh,
   get quality() { return quality; }, setQuality(v) { autoQ = false; quality = v; applyQuality(); },
   update, isSolid: (x, y) => solid(x, y), smpCount: () => Object.values(SMP).reduce((a, l) => a + l.length, 0), get zoneI() { return zoneI; }, upgradeOf, inheritView, drawPanel, get drops() { return drops; }, dropPot(k) { drops.push(mk(k, p.x, p.y)); }, audioState: () => actx ? actx.state + (musicBossOn ? '+boss' : '') : 'none', isBlk: (x, y) => !!(blk[y * MW + x]), joyWorld(dx, dy) { const c = Math.cos(CAMS[camMode].yaw), n = Math.sin(CAMS[camMode].yaw); joy.id = 99; joy.x = dx * c - dy * n; joy.y = dx * n + dy * c; }, joySet(x, y) { if (x === null) { joy.id = null; joy.x = joy.y = joy.sx = joy.sy = 0; } else { joy.id = 99; joy.x = x; joy.y = y; } }, descend, takeDoor, get doorOpts() { return doorOpts; }, cast, keys, mouse, spawnEnemy, hurtPlayer, dropItem, makeItem, genFloor, setCam(i) { camMode = i; camReady = false; }, info: () => renderer.info.render,
