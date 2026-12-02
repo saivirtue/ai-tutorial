@@ -129,13 +129,13 @@ function tickBossMusic() { // 首領戰專屬：D 小調，太鼓、弦樂頓音
 }
 // ---------- 配樂引擎：每區一首主題，和弦進行＋低音＋琶音＋旋律＋鼓，戰鬥越激烈疊越多層 ----------
 const MODES = { aeo: [0, 2, 3, 5, 7, 8, 10], dor: [0, 2, 3, 5, 7, 9, 10], phr: [0, 1, 3, 5, 7, 8, 10], hm: [0, 2, 3, 5, 7, 8, 11], ion: [0, 2, 4, 5, 7, 9, 11], mix: [0, 2, 4, 5, 7, 9, 10] };
-const THEMES = {
-  camp: { root: 98, mode: 'mix', prog: [0, 4, 5, 3], tempo: 70, lead: 'flute', arp: 'harp', seed: 7 }, // 篝火旁：溫暖、慢
-  z0: { root: 73.42, mode: 'aeo', prog: [0, 5, 2, 6], tempo: 84, lead: 'horn', arp: 'pluck', seed: 11 }, // 灰燼迴廊：D 小調，史詩
-  z1: { root: 82.41, mode: 'phr', prog: [0, 1, 0, 6], tempo: 74, lead: 'flute', arp: 'pluck', seed: 23 }, // 沼澤：E 弗里吉亞，詭異
-  z2: { root: 65.41, mode: 'hm', prog: [0, 5, 3, 4], tempo: 96, lead: 'horn', arp: 'pluck', seed: 31 }, // 熔岩礦坑：C 和聲小調，推進
-  z3: { root: 61.74, mode: 'aeo', prog: [0, 3, 5, 4], tempo: 68, lead: 'bell', arp: 'harp', seed: 43 }, // 霜封墓穴：B 小調，冰冷鐘聲
-  z4: { root: 92.5, mode: 'phr', prog: [0, 1, 5, 1], tempo: 78, lead: 'bell', arp: 'pluck', seed: 59 }, // 虛空：F# 弗里吉亞，不安
+const THEMES = { // 低沉、陰暗：地城是小調和弗里吉亞，營地是悲涼的多利安，加上餘燼劈啪聲
+  camp: { root: 73.42, mode: 'dor', prog: [0, 6, 3, 0], tempo: 60, lead: 'cello', arp: 'harp', seed: 7, crack: 1 }, // 營地篝火：D 多利安，慢、帶點憂傷
+  z0: { root: 69.3, mode: 'hm', prog: [0, 5, 1, 4], tempo: 72, lead: 'choir', arp: 'pluck', seed: 11, crack: 1, diss: 6 }, // 灰燼迴廊：C# 和聲小調
+  z1: { root: 61.74, mode: 'phr', prog: [0, 1, 0, 6], tempo: 64, lead: 'cello', arp: 'pluck', seed: 23, diss: 1 }, // 沼澤：B 弗里吉亞
+  z2: { root: 65.41, mode: 'hm', prog: [0, 5, 3, 4], tempo: 84, lead: 'choir', arp: 'pluck', seed: 31, crack: 2, diss: 6 }, // 熔岩礦坑：C 和聲小調，推進
+  z3: { root: 58.27, mode: 'aeo', prog: [0, 5, 3, 4], tempo: 60, lead: 'bell', arp: 'harp', seed: 43, diss: 1 }, // 霜封墓穴：A# 小調，鐘聲
+  z4: { root: 55, mode: 'phr', prog: [0, 1, 4, 1], tempo: 66, lead: 'choir', arp: 'pluck', seed: 59, diss: 6 }, // 虛空：A 弗里吉亞＋三全音
 };
 const RHY = [[0, 2, 3, 4, 6], [0, 3, 4, 6], [0, 2, 4, 6, 7], [0, 4, 6], [0, 1, 2, 4], [0, 6], [0, 2, 4]];
 function makeMelody(th) { // 用種子生出一段 A、B 兩句的旋律：強拍落在和弦音上，其他一步一步走
@@ -184,7 +184,24 @@ function vLead(f, dur, vol, when, kind) { // 旋律：長笛（顫音）、號�
     for (const [ty, m, v2] of kind === 'horn' ? [['sawtooth', 1, 0.7], ['sawtooth', 1.003, 0.6], ['square', 0.5, 0.25]] : [['sine', 1, 1], ['triangle', 2, 0.18]]) { const o = actx.createOscillator(), og = actx.createGain(); o.type = ty; o.frequency.value = f * m; lg.connect(o.detune); og.gain.value = v2; o.connect(og).connect(lp); o.start(t); o.stop(t + dur + 0.2); }
     lp.connect(g).connect(musicBus); } catch (e) { /* 沒差 */ }
 }
+function vVoice(f, dur, vol, when, kind) { // 大提琴（鋸齒＋慢起音＋顫音）、合唱（兩個母音共振峰）
+  try { const t = actx.currentTime + when, g = actx.createGain(), out = actx.createGain(); out.gain.value = 1;
+    const lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = kind === 'choir' ? 4.6 : 5.4; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(kind === 'choir' ? 9 : 6, t + Math.min(0.6, dur * 0.7)); lfo.connect(lg); lfo.start(t); lfo.stop(t + dur + 0.6);
+    env(g, t, kind === 'choir' ? Math.min(0.5, dur * 0.4) : 0.12, vol, dur + 0.5, 0.45);
+    const src = actx.createGain();
+    for (const dt2 of kind === 'choir' ? [-10, 0, 9] : [-4, 4]) { const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = dt2; lg.connect(o.detune); o.connect(src); o.start(t); o.stop(t + dur + 0.6); }
+    if (kind === 'choir') { for (const [fq, q, gv] of [[650, 6, 1], [1080, 8, 0.6], [2650, 10, 0.25]]) { const bp = actx.createBiquadFilter(), bg = actx.createGain(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q; bg.gain.value = gv * 2.2; src.connect(bp).connect(bg).connect(g); } }
+    else { const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(400, t); lp.frequency.linearRampToValueAtTime(1100, t + 0.25); lp.Q.value = 1.5; src.connect(lp).connect(g); }
+    g.connect(out).connect(musicBus); } catch (e) { /* 沒差 */ }
+}
+function crackle(when, k) { // 餘燼劈啪聲
+  noise(0.012 + Math.random() * 0.02, 0.025 * k * (0.4 + Math.random()), 9000, 2500 + Math.random() * 3000, when);
+  if (Math.random() < 0.15) noise(0.25, 0.012 * k, 900, 200, when); // 木柴低低的呼呼聲
+}
 const DRUM = {
+  anvil: (w, v) => { sfx(1180, 1.6, 'triangle', 0.05 * v, 0, w, musicBus); sfx(1180 * 2.76, 0.6, 'sine', 0.025 * v, 0, w, musicBus); sfx(1180 * 5.1, 0.25, 'sine', 0.012 * v, 0, w, musicBus); noise(0.04, 0.05 * v, 8000, 3000, w); },
+  chain: (w, v) => { for (let i = 0; i < 5; i++) noise(0.02, 0.03 * v, 9000, 4000, w + i * 0.045 + Math.random() * 0.02); },
+  heart: (w, v) => { sfx(52, 0.4, 'sine', 0.3 * v, -14, w, musicBus); sfx(48, 0.35, 'sine', 0.22 * v, -12, w + 0.17, musicBus); },
   kick: (w, v) => { try { const t = actx.currentTime + w, o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.connect(g).connect(musicBus); o.start(t); o.stop(t + 0.4); } catch (e) { /* 沒差 */ } },
   snare: (w, v) => { noise(0.18, 0.11 * v, 4200, 900, w); sfx(190, 0.09, 'triangle', 0.08 * v, -60, w, musicBus); },
   hat: (w, v) => noise(0.035, 0.035 * v, 11000, 6500, w),
@@ -201,27 +218,37 @@ function tickMusic() {
   while (musicT < actx.currentTime + 0.3) {
     if (mStep % 8 === 0 && curTheme !== THEMES[want]) { curTheme = THEMES[want]; mBar = 0; } // 換區時從小節頭開始
     const th = curTheme, v = state === 'play' && p && p.run ? intensity : 0, camp = th === THEMES.camp;
-    const step = 60 / (th.tempo + v * 26) / 2, t = musicT - actx.currentTime, s8 = mStep % 8, ci = mBar % 4, cd = th.prog[ci];
+    const step = 60 / (th.tempo + v * 30) / 2, t = musicT - actx.currentTime, s8 = mStep % 8, ci = mBar % 4, cd = th.prog[ci];
     const chord = [0, 2, 4].map(k => degF(th, cd + k)), phrase = Math.floor(mBar / 4) % 4;
-    if (s8 === 0) { vPad(chord.map(f => f * 2), step * 8.6, camp ? 0.022 : 0.018 + v * 0.008, t, 700 + v * 900); if (!camp || mBar % 2 === 0) vBass(chord[0] / (v > 0.25 ? 1 : 2), v > 0.25 ? step * 0.9 : step * 7.5, v > 0.25 ? 0.1 : 0.06, t); }
-    // 琶音：營地一直有，地城裡戰鬥起來才出現
-    if (camp ? s8 % 2 === 0 : v > 0.15) { const pat = [0, 1, 2, 3, 2, 1, 2, 1][s8], f = pat === 3 ? chord[0] * 2 : chord[pat]; vPluck(f * (camp ? 4 : 2), camp ? 0.05 : 0.035 + v * 0.03, t, camp ? 1.1 : 0.45, th.arp); }
-    if (v > 0.25 && s8 % 2 === 1) vBass(chord[0] * (s8 === 7 ? semi(7) : 1), step * 0.8, 0.07 * v, t); // 低音推進
-    if (v > 0.45) { // 鼓
-      if (s8 === 0 || s8 === 3 || (s8 === 4 && v > 0.7)) DRUM.kick(t, 0.45 * v);
-      if (s8 === 2 || s8 === 6) DRUM.snare(t, v);
-      if (v > 0.6) DRUM.hat(t, s8 % 2 ? 0.6 : 1);
-      if (th.lead === 'horn' && s8 === 0 && ci === 0) DRUM.taiko(t, v);
-      if (ci === 3 && s8 >= 5) DRUM.tom(t, v, [0, 0, 0, 0, 0, 160, 130, 100][s8]);
+    if (s8 === 0) {
+      vPad(chord.map(f => f * 2), step * 8.6, camp ? 0.02 : 0.016 + v * 0.008, t, camp ? 650 : 480 + v * 900); // 暗暗的鋪底
+      if (mBar % 2 === 0) vPad([th.root / 2, th.root / 2 * semi(7)], step * 17, 0.03, t, 220); // 地底的低鳴
+      if (th.diss && ci === 3) vPad([degF(th, cd) * 2 * semi(th.diss)], step * 8, 0.012, t, 700); // 不協和的陰影（三全音／小二度）
+      if (!camp || mBar % 2 === 0) vBass(chord[0] / (v > 0.25 ? 1 : 2), v > 0.25 ? step * 0.9 : step * 7.5, v > 0.25 ? 0.1 : 0.06, t);
+      if (phrase === 0 && ci === 0 && !camp) DRUM.anvil(t, 0.6 + v * 0.6); // 每段開頭一聲鐵砧
     }
-    // 旋律：平靜時偶爾吹一句，戰鬥時號角整段吹
-    const playMel = v > 0.6 || (camp ? phrase !== 3 : phrase % 2 === 0);
-    if (playMel) { const M = phrase === 2 ? th.mel.B : th.mel.A, pos = (mBar % 4) * 8 + s8; for (const [st, d, len] of M) if (st === pos) vLead(degF(th, d) * (v > 0.6 && phrase === 3 ? 4 : 2), step * len * 0.95, (v > 0.6 ? 0.045 : 0.035), t, v > 0.6 && th.lead !== 'bell' ? 'horn' : th.lead); }
-    else if (s8 % 4 === 0 && Math.random() < 0.35) vLead(degF(th, cd + pick([7, 9, 11, 14])) * 2, step * 3, 0.02, t, 'bell'); // 空檔裡的鐘聲
+    if (!camp && v < 0.45 && (s8 === 0 || s8 === 3)) DRUM.heart(t, 0.35 + v); // 平靜時也有低低的心跳
+    if (th.crack) for (let i = 0; i < 2; i++) if (Math.random() < (camp ? 0.5 : 0.22) * th.crack) crackle(t + Math.random() * step, camp ? 1 : 0.7);
+    if (!camp && Math.random() < 0.012) DRUM.chain(t, 0.6);
+    // 琶音：營地一直有，地城裡戰鬥起來才出現
+    if (camp ? s8 % 2 === 0 : v > 0.15) { const pat = [0, 1, 2, 3, 2, 1, 2, 1][s8], f = pat === 3 ? chord[0] * 2 : chord[pat]; vPluck(f * (camp ? 2 : 2), camp ? 0.045 : 0.035 + v * 0.03, t, camp ? 1.2 : 0.45, th.arp); }
+    if (v > 0.25 && s8 % 2 === 1) vBass(chord[0] * (s8 === 7 ? semi(7) : 1), step * 0.8, 0.07 * v, t); // 低音推進
+    if (v > 0.45) { // 鼓：太鼓為主
+      if (s8 === 0 || s8 === 3 || (s8 === 6 && v > 0.7)) DRUM.taiko(t, 0.55 + v * 0.45);
+      if (s8 === 0 || (s8 === 4 && v > 0.7)) DRUM.kick(t, 0.35 * v);
+      if (s8 === 4) DRUM.snare(t, v * 0.9);
+      if (v > 0.65 && s8 % 2) DRUM.hat(t, 0.7);
+      if (ci === 3 && s8 >= 5) DRUM.tom(t, v, [0, 0, 0, 0, 0, 130, 105, 82][s8]);
+    }
+    // 旋律：平靜時大提琴／合唱偶爾一句（低八度），戰鬥時號角整段吹
+    const fight = v > 0.6, playMel = fight || (camp ? phrase % 2 === 0 : phrase === 1 || phrase === 2);
+    if (playMel) { const M = phrase === 2 ? th.mel.B : th.mel.A, pos = (mBar % 4) * 8 + s8; for (const [st, d, len] of M) if (st === pos) {
+      const f = degF(th, d), kind = fight && th.lead !== 'bell' ? 'horn' : th.lead;
+      if (kind === 'cello' || kind === 'choir') vVoice(f * (kind === 'choir' ? 2 : 1), step * len * 0.95, kind === 'choir' ? 0.05 : 0.06, t, kind); else vLead(f * 2, step * len * 0.95, fight ? 0.045 : 0.035, t, kind); } }
+    else if (s8 % 4 === 0 && Math.random() < 0.2) vLead(degF(th, cd + pick([7, 9, 11])) * 2, step * 3, 0.016, t, 'bell'); // 遠處的鐘聲
     musicT += step; mStep++; if (mStep % 8 === 0) mBar++;
   }
 }
-
 // ---------- 狀態 ----------
 let state = 'menu', paused = false, time = 0;
 let map, explored, flow, rooms, stairs, pal;
@@ -1144,7 +1171,7 @@ function riftTick(dt) {
 }
 
 // ---------- 守護篝火：撐過 10 波，每波之後選強化 ----------
-const BOONS = { fire: ['🔥 篝火之怒', '篝火每 3 秒朝附近的敵人噴火（可疊加）'], wall: ['🛡️ 加固篝火', '篝火補滿，之後受到的傷害 −30%'], dmg: ['⚔️ 戰意', '這次守護傷害 +15%'], aspd: ['💨 疾風', '這次守護攻擊速度 +15%'], heal: ['❤️ 篝火庇護', '站在篝火旁每秒回 3% 生命'], gold: ['💰 貪婪', '掉下來的金幣 ×2'], slow: ['❄️ 寒霜結界', '靠近篝火的敵人變慢'], pot: ['🧪 補給', '生命、魔力藥水各 +2'] };
+const BOONS = { fire: ['🔥 篝火之怒', '篝火每 4 秒朝附近的敵人噴火'], wall: ['🛡️ 加固篝火', '篝火回 40%，之後受到的傷害 −20%'], dmg: ['⚔️ 戰意', '這次守護傷害 +8%'], aspd: ['💨 疾風', '這次守護攻擊速度 +8%'], heal: ['❤️ 篝火庇護', '站在篝火旁每秒回 1.5% 生命'], gold: ['💰 貪婪', '掉下來的金幣 ×2'], slow: ['❄️ 寒霜結界', '靠近篝火的敵人變慢'], pot: ['🧪 補給', '生命、魔力藥水各 +2'] };
 const gb = k => (p.run && p.run.gb && p.run.gb[k]) || 0;
 function makeFire() {
   const fx = campFire.x * U, fz = campFire.y * U, g = new THREE.Group(); g.position.set(fx, 0, fz);
@@ -1178,13 +1205,13 @@ function genGuard() {
   save();
 }
 function startWave() {
-  const R = p.run; R.wave++; R.inWave = true; R.q = 8 + R.wave * 3 + Math.floor(dgLv() / 3); R.eliteQ = R.wave % 3 === 0 ? 2 : R.wave >= 7 ? 1 : 0; R.spT = 0;
+  const R = p.run; R.wave++; R.inWave = true; R.q = 10 + R.wave * 4 + Math.floor(dgLv() / 2); R.eliteQ = R.wave % 3 === 0 ? 2 : R.wave >= 7 ? 1 : 0; R.spT = 0;
   banner(`第 ${R.wave} / 10 波`, R.wave === 10 ? '⚠️ 最後一波：守關者來了' : R.eliteQ ? '這一波有菁英' : ''); SND.bossIntro();
   if (R.wave === 10) { const s = pick(R.spawns), b = spawnEnemy('boss', s.x, s.y); b.awake = true; b.act = 2; bossIntro(b); }
 }
 function takeBoon(k) {
   const R = p.run; if (!R || !R.picking) return; R.picking = false; R.gb[k] = (R.gb[k] || 0) + 1;
-  if (k === 'wall') R.fire = 100; if (k === 'pot') { p.hpPot += 2; p.mpPot += 2; }
+  if (k === 'wall') R.fire = Math.min(100, R.fire + 40); if (k === 'pot') { p.hpPot += 2; p.mpPot += 2; }
   $('infoBox').classList.remove('on'); $('infoOk').style.display = ''; paused = false; R.waveT = 3; SND.card(); banner(BOONS[k][0], BOONS[k][1]); save();
 }
 function guardBoon() {
@@ -1198,17 +1225,17 @@ function guardTick(dt) {
   const alive = enemies.filter(e => !e.dead && e.type !== 'crystal').length;
   if (R.q > 0) { if ((R.spT -= dt) <= 0) { R.spT = 0.5; const s = pick(R.spawns);
       for (let i = Math.min(R.q, irand(2, 3)); i > 0; i--) { const x = s.x + rand(-34, 34), y = s.y + rand(-34, 34); if (circleHits(x, y, 14)) continue; const el = R.eliteQ > 0 && Math.random() < 0.35; if (el) R.eliteQ--;
-        const e = spawnEnemy(rollType(p.floor), x, y, el); e.awake = true; e.riseT = 0.5; if (!el) e.horde = true; e.sap = Math.random() < 0.3 && e.type !== 'archer' && e.type !== 'shaman'; R.q--; fxRing(x, y, 40, 0xa040ff, 0.4); } } }
+        const e = spawnEnemy(rollType(p.floor), x, y, el); e.hp = e.maxHp = e.hp * (1 + R.wave * 0.08); e.dmg *= 1 + R.wave * 0.04; e.awake = true; e.riseT = 0.5; if (!el) e.horde = true; e.sap = Math.random() < 0.3 + R.wave * 0.015 && e.type !== 'archer' && e.type !== 'shaman'; R.q--; fxRing(x, y, 40, 0xa040ff, 0.4); } } }
   else if (R.inWave && alive === 0) { R.inWave = false; if (R.wave >= 10) return goalDone('守住了篝火！'); R.fire = Math.min(100, R.fire + 15); floatText(campFire.x, campFire.y - 30, '🔥 篝火 +15%', '#ffb060', 16); guardBoon(); return; }
   else if (!R.inWave && !R.picking && (R.waveT -= dt) <= 0) startWave();
-  if (gb('fire') && (R.gfT = (R.gfT || 0) - dt) <= 0) { R.gfT = 3; if (enemies.some(e => !e.dead && dist(e, campFire) < 170)) blast(campFire.x, campFire.y, 170, 0.8 + 0.5 * gb('fire'), 0xff7a20, 0.3, true); }
-  if (gb('heal') && dist(p, campFire) < 140) p.hp = Math.min(p.st.hp, p.hp + p.st.hp * 0.03 * gb('heal') * dt);
-  if (gb('slow')) for (const e of enemies) if (!e.dead && e.type !== 'boss' && dist(e, campFire) < 170) e.slow = Math.max(e.slow, 0.2);
+  if (gb('fire') && (R.gfT = (R.gfT || 0) - dt) <= 0) { R.gfT = 4; if (enemies.some(e => !e.dead && dist(e, campFire) < 140)) blast(campFire.x, campFire.y, 140, 0.4 + 0.25 * gb('fire'), 0xff7a20, 0.3, true); }
+  if (gb('heal') && dist(p, campFire) < 140) p.hp = Math.min(p.st.hp, p.hp + p.st.hp * 0.015 * gb('heal') * dt);
+  if (gb('slow')) for (const e of enemies) if (!e.dead && e.type !== 'boss' && dist(e, campFire) < 120) e.slow = Math.max(e.slow, 0.2);
 }
 function sapFire(e, dt, sm) { // 衝篝火的怪：不理你，直接去燒篝火
   const R = p.run, fd = Math.hypot(campFire.x - e.x, campFire.y - e.y);
   if (fd > campFire.r + e.r + 6) { moveEnt(e, (campFire.x - e.x) / fd * e.spd * sm * dt, (campFire.y - e.y) / fd * e.spd * sm * dt); e.face = Math.atan2(campFire.y - e.y, campFire.x - e.x); return; }
-  if (e.atkCd <= 0) { e.atkCd = 1.1; R.fire -= (e.elite ? 5 : 2.5) * Math.pow(0.7, gb('wall')); charOnce(e, '1H_Melee_Attack_Chop', 1.7); burst(campFire.x, campFire.y, '#ff6a20', 8, 90, 0.4, 1, 3); sfx(160, 0.15, 'sawtooth', 0.04, -60);
+  if (e.atkCd <= 0) { e.atkCd = 1.1; R.fire -= (e.elite ? 5 : 2.5) * Math.pow(0.8, gb('wall')); charOnce(e, '1H_Melee_Attack_Chop', 1.7); burst(campFire.x, campFire.y, '#ff6a20', 8, 90, 0.4, 1, 3); sfx(160, 0.15, 'sawtooth', 0.04, -60);
     if (R.fire < 30 && !R.warn30) { R.warn30 = true; banner('🔥 篝火快熄了！', '先處理腳下有紅圈的怪'); }
     if (R.fire <= 0) { R.fire = 0; banner('篝火熄滅了⋯', ''); ev('篝火熄滅'); die(); } }
 }
@@ -1441,7 +1468,7 @@ function hitEnemy(e, mult, kb = 120, src, o = {}) {
   if (e.wardT > 0) { floatText(e.x, e.y, '格擋', '#7fe8ff', 13); e.awake = true; return; }
   if (e.mirT > 0) { if (!o.noProc && time > (e.mirHurt || 0)) { e.mirHurt = time + 0.4; floatText(e.x, e.y, '反射！', '#e8f4ff', 14); hurtPlayer(e.dmg * 0.35, true); } return; }
   if (e.shield) { if (Math.random() < 0.4) { floatText(e.x, e.y, '屏障', '#7fe8ff', 13); sfx(1600, 0.05, 'triangle', 0.03); } return; }
-  let dmg = p.st.dmg * mult * rand(0.88, 1.12) * (p.burnT > 0 ? 1.3 : 1 + p.ember / 100 * 0.2) * (p.ctrT > 0 ? 1.6 : 1) * (1 + 0.15 * gb('dmg')); const crit = Math.random() * 100 < p.st.crit + (p.ctrT > 0 ? 30 : 0) || (p.nextCrit && !o.noProc && !(p.nextCrit = false));
+  let dmg = p.st.dmg * mult * rand(0.88, 1.12) * (p.burnT > 0 ? 1.3 : 1 + p.ember / 100 * 0.2) * (p.ctrT > 0 ? 1.6 : 1) * (1 + 0.08 * gb('dmg')); const crit = Math.random() * 100 < p.st.crit + (p.ctrT > 0 ? 30 : 0) || (p.nextCrit && !o.noProc && !(p.nextCrit = false));
   { const hf = p.hp / p.st.hp; if (tl('kA4') && hf < 0.3) dmg *= 1.3; if (tl('bA2') && hf < 0.5) dmg *= 1.25; if (tl('mB3') && e.freeze > 0) dmg *= 1.3; if (setN('frost') >= 3 && e.freeze > 0) dmg *= 1.4; if (tl('mC4') && p.mp > p.st.mp * 0.8) dmg *= 1.3; } // 火越旺打得越痛
   if (crit && !o.noProc && setN('void') >= 3 && holes.length < 2 && Math.random() < 0.15) { holes.push({ x: e.x, y: e.y, t: 2, tick: 0.2 }); sfx(90, 0.8, 'sine', 0.08, -50); fxRing(e.x, e.y, 170, 0xa060ff, 0.5); }
   if (crit) dmg *= 1 + (p.st.critDmg || 0) / 100;
@@ -1707,7 +1734,7 @@ function weaponFx(hits) { // 傳說武器與爆燃的命中效果
 function attack() {
   if (p.atkCd > 0 || p.whirlT > 0 || p.dashT > 0 || p.leap) return;
   const w = wtOf(p.equip.weapon), mast = p.pas.mastery || 0;
-  p.aim = aimAngle(); p.atkCd = w.cd / (1 + p.st.aspd / 100) / (p.burnT > 0 ? 1.4 : 1) / (tl('rB3') && p.hasteT > 0 ? 1.4 : 1) / (tl('bA4') && p.streak >= 10 ? 1.4 : 1) / (1 + 0.15 * gb('aspd')); p.slashT = 0.18; p.slashA = p.aim;
+  p.aim = aimAngle(); p.atkCd = w.cd / (1 + p.st.aspd / 100) / (p.burnT > 0 ? 1.4 : 1) / (tl('rB3') && p.hasteT > 0 ? 1.4 : 1) / (tl('bA4') && p.streak >= 10 ? 1.4 : 1) / (1 + 0.08 * gb('aspd')); p.slashT = 0.18; p.slashA = p.aim;
   p.combo = (p.combo + 1) % 3; const fin = p.combo === 2;
   if (setN('frost') >= 3 && (p.frN = (p.frN || 0) + 1) % 4 === 0) { fxRing(p.x, p.y, 125, 0x88ddff, 0.4); burst(p.x, p.y, '#bfefff', 26, 170, 0.6, 1, 5); sfx(1500, 0.25, 'triangle', 0.05, -900); for (const e of enemies) if (!e.dead && dist(e, p) < 125 + e.r) { e.freeze = Math.max(e.freeze, e.type === 'boss' ? 0.4 : 1.2); e.slow = Math.max(e.slow || 0, e.freeze + 1.5); hitEnemy(e, 0.5, 60, null, { noProc: true }); } }
   if (w.ranged) {
@@ -1893,7 +1920,7 @@ function update(dt) {
       if (d < min && d > 0.01) { const o = (min - d) / 2, ux = dx / d, uy = dy / d; moveEnt(a, -ux * o, -uy * o); if (b.type !== 'boss') moveEnt(b, ux * o, uy * o); }
     }
   }
-  enemies = enemies.filter(e => !e.dead);
+  enemies = enemies.filter(e => { if (e.dead && e.v) killVis(e); return !e.dead; });
 
   for (const s of shots) {
     s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
@@ -2558,6 +2585,7 @@ function render3d(dt) {
   // --- 敵人 ---
   const heavy = visN > 24; visN = 0;
   for (const e of enemies) {
+    if (e.dead) continue; // 同一幀剛死的怪：不要再幫牠建模型，不然會留下殘影
     const d = Math.hypot(e.x - camTgt.x / U, e.y - camTgt.z / U);
     if (d > 420) { if (e.v) e.v.root.visible = false; continue; }
     const c = ensureVis(e); c.root.visible = true; visN++;
