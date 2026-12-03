@@ -1396,9 +1396,10 @@ function bossShield(e) {
   banner(PHASE[v][0], PHASE[v][1]); SND.bossIntro(); shake = 6;
   const easy = !p.run || p.run.tier <= 1, n = easy ? 2 : v === 3 ? 4 : 3; // 第 1 區當教學：只有 2 顆、不放彈幕
   if (v === 1) { e.tideT = 0.5; e.phaseKill = 0; e.phaseNeed = easy ? 8 : 12; tip('tide', '腐骨潮：擊倒爬出來的骷髏，畫面會顯示進度'); return; }
-  e.iceDead = []; e.iceClock = 0;
+  e.iceDead = []; e.iceClock = 0; e.shT = 0;
+  const gm = p.run && p.run.goal, ctr = gm === 'guard' && campFire ? campFire : gm === 'rift' ? { x: e.x, y: e.y } : stairs, rads = gm === 'guard' ? [170, 140, 110, 90] : [150, 120, 90, 60]; // 守篝火／裂隙沒有樓梯房：水晶擺在戰場中央
   for (let i = 0; i < n; i++) {
-    for (const R of [150, 120, 90, 60]) { const a = i * 6.283 / n + 0.5, x = stairs.x + Math.cos(a) * R, y = stairs.y + Math.sin(a) * R; if (!circleHits(x, y, 18)) { const c = spawnEnemy('crystal', x, y); c.awake = true; c.fixed = true; c.summoned = true; c.variant = v; if (v === 2) c.fuse = 10 + i * 1.5; c.shotCd = easy ? 1e9 : 1 + i * 0.6; burst(x, y, '#ff9a3a', 24, 140, 0.8, 1.5, 6); break; } }
+    for (const R of rads) { const a = i * 6.283 / n + 0.5, x = ctr.x + Math.cos(a) * R, y = ctr.y + Math.sin(a) * R; if (!circleHits(x, y, 18)) { const c = spawnEnemy('crystal', x, y); c.awake = true; c.fixed = true; c.summoned = true; c.variant = v; if (v === 2) c.fuse = 10 + i * 1.5; c.shotCd = easy ? 1e9 : 1 + i * 0.6; burst(x, y, '#ff9a3a', 24, 140, 0.8, 1.5, 6); break; } }
   }
   tip('crystal', '首領張開屏障時，先打碎發光的水晶；全部打碎後首領會破防，傷害加五成');
 }
@@ -1415,6 +1416,7 @@ function bossAI(e, dt, d, see, startCharge) {
     } else {
       if (v === 3 && e.iceClock > 0 && (e.iceClock -= dt) <= 0 && alive.length && e.iceDead.length) { for (const q of e.iceDead) { const c = spawnEnemy('crystal', q.x, q.y); c.awake = true; c.fixed = true; c.summoned = true; c.variant = 3; c.shotCd = 9; } e.iceDead = []; banner('', '❄️ 冰晶重生了！要在 6 秒內全部打碎'); sfx(1200, 0.4, 'triangle', 0.06, -600); }
       if (!alive.length) bossBreak(e);
+      else if ((e.shT += dt) > 45) { for (const c of alive) if (!c.dead) killEnemy(c); banner('屏障崩潰', '水晶撐不住了'); } // 保險：找不到水晶也不會卡死
     } }
   const rage = e.hp < e.maxHp * 0.5;
   if (rage && !e.raged) { e.raged = true; fxRing(e.x, e.y, 200, 0xff4020, 0.7); shake = 8; sfx(70, 0.7, 'sawtooth', 0.09, 60); floatText(e.x, e.y, '狂暴！', '#ff5a3a', 22); }
@@ -2820,7 +2822,6 @@ function drawPanel() {
   $('petBtn').textContent = `🐾 寵物（${Object.keys(p.pets || {}).length}/${Object.keys(PETS).length}）`;
   $('talBtn').textContent = `🌳 天賦${talPts() > 0 ? `（${talPts()} 點可用）` : ''}`;
   $('pickBtn').textContent = `🧲 自動撿：${PICKN[p.pick || 0]}`;
-  $('camBtn').textContent = `🎥 視角：${CAMS[camMode].name}`;
   $('quitRun').style.display = p.run ? '' : 'none'; $('recBtn').textContent = `📖 紀錄（${ACH.filter(a => p.ach[a[0]]).length}/${ACH.length}）`;
   $('invTxt').textContent = `${p.inv.length} / ${invCap()}`;
   let h = '';
@@ -3129,7 +3130,7 @@ $('quitRun').onclick = () => { if (p.run) ask('放棄這趟遠征、回到營地
 $('bagBtn').onclick = () => togglePanel();
 $('sndBtn').onclick = () => { muted = !muted; $('sndBtn').textContent = muted ? '🔇' : '🔊'; audioInit(); if (master) master.gain.value = muted ? 0 : 1; };
 function nextCam() { camMode = (camMode + 1) % CAMS.length; try { localStorage.setItem('ember-depths-cam', camMode); } catch (e) { /* 沒差 */ } if (state === 'play') banner('', '視角：' + CAMS[camMode].name); }
-$('camBtn').onclick = () => { nextCam(); SND.card(); if ($('panel').classList.contains('on')) drawPanel(); }; /* 從畫面上方移進背包：避免誤觸 */
+$('camBtn').onclick = () => { nextCam(); SND.card(); if ($('panel').classList.contains('on')) drawPanel(); };
 try { camMode = (+localStorage.getItem('ember-depths-cam') || 0) % CAMS.length; } catch (e) { /* 沒差 */ }
 $('act').onclick = interact;
 
