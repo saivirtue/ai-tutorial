@@ -1,11 +1,11 @@
 {
-  "fetchedAt": "2026-12-02T08:10:56Z",
+  "fetchedAt": "2026-12-03T12:48:50Z",
   "sources": {
     "daily": {
       "label": "個股日成交資訊",
       "path": "exchangeReport/STOCK_DAY_ALL",
       "status": "ok",
-      "count": 1397,
+      "count": 1396,
       "http": "200"
     },
     "valuation": {
@@ -40,7 +40,7 @@
       "label": "三大法人買賣超",
       "path": "www.twse.com.tw/rwd/zh/fund/T86",
       "status": "ok",
-      "count": 16171,
+      "count": 16356,
       "http": "200"
     }
   }
