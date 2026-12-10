@@ -1,11 +1,11 @@
 {
-  "fetchedAt": "2026-12-08T22:01:23Z",
+  "fetchedAt": "2026-12-10T01:03:05Z",
   "sources": {
     "daily": {
       "label": "個股日成交資訊",
       "path": "exchangeReport/STOCK_DAY_ALL",
       "status": "ok",
-      "count": 1396,
+      "count": 1398,
       "http": "200"
     },
     "valuation": {
