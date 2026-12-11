@@ -448,5 +448,11 @@
     "peMedian": 14.36,
     "yieldMedian": 4.02,
     "sampleSize": 792
+  },
+  {
+    "date": "2026-12-10",
+    "peMedian": 14.58,
+    "yieldMedian": 3.98,
+    "sampleSize": 791
   }
 ]
