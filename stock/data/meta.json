@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-12-11T03:45:10Z",
+  "fetchedAt": "2026-12-12T03:38:34Z",
   "sources": {
     "daily": {
       "label": "個股日成交資訊",
@@ -19,7 +19,7 @@
       "label": "每月營業收入",
       "path": "opendata/t187ap05_L",
       "status": "ok",
-      "count": 1091,
+      "count": 1075,
       "http": "200"
     },
     "etfRank": {
