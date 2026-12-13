@@ -17,6 +17,10 @@ export const FOE = {
   archer: { n: '弓手', hp: 20, atk: 2, cd: 2.2, d: '打你們最後面的人 2 點', model: 'skel_rogue', sc: 1, w: 'w_crossbow' },
   brute: { n: '重兵', hp: 85, atk: 7, cd: 6, wind: 1.6, d: '每 6 秒重擊你們前兩個人，各 7 點（會先蓄力）', model: 'skel_warrior', sc: 1.28, w: 'w_axe', sh: 'w_shield_large_a' },
 };
+// 實驗四（認識他們）用三戰的版本
+export const FIGHTS_T = { 1: ['minion', 'minion', 'archer'], 2: ['minion', 'minion', 'archer', 'archer'], 3: ['minion', 'brute', 'minion', 'archer', 'archer'] };
+let SET = null; export const useSet = t => { SET = t ? FIGHTS_T : null; };
+const FL = n => (SET || FIGHTS)[n];
 export const FIGHTS = { 1: ['minion', 'minion', 'archer', 'archer'], 2: ['minion', 'brute', 'minion', 'archer', 'archer'] };
 export const REWARDS = [
   ['鐵匠的手藝', '葛倫生命 +10', s => { s.bonus.gren.hp += 10; }], ['火種', '阿爾攻擊 +2', s => { s.bonus.al.atk += 2; }], ['舊皮甲', '阿爾、菲雅生命 +5', s => { s.bonus.al.hp += 5; s.bonus.fia.hp += 5; }],
@@ -27,7 +31,7 @@ export const REWARDS = [
 export function makeBattle(order, lo, n, bonus, alive = { gren: 1, al: 1, fia: 1 }) {
   const B = { t: 0, party: [], foes: [], log: [], blockUsed: false, smoke: 0, blastT: -1, bandUsed: false, done: null, ev: [] };
   for (const id of order) { if (!alive[id]) continue; const b = BASE[id], bo = bonus[id]; B.party.push({ id, team: 'p', hp: b.hp + bo.hp, mhp: b.hp + bo.hp, atk: b.atk + bo.atk, cd: b.cd / (1 + bo.spd), t: rand(0.2, 0.8), lo: lo[id], sh: 0, dead: false }); }
-  for (const k of FIGHTS[n]) { const f = FOE[k]; B.foes.push({ id: k, team: 'e', hp: f.hp, mhp: f.hp, atk: f.atk, cd: f.cd, t: k === 'brute' ? 3 : rand(0.5, 1.2), wind: 0, dead: false }); }
+  for (const k of FL(n)) { const f = FOE[k]; B.foes.push({ id: k, team: 'e', hp: f.hp, mhp: f.hp, atk: f.atk, cd: f.cd, t: k === 'brute' ? 3 : rand(0.5, 1.2), wind: 0, dead: false }); }
   const L = id => B.party.find(p => p.id === id && !p.dead);
   if (L('gren') && L('gren').lo === 'chain' && B.foes.length > 1) { const last = B.foes.pop(); B.foes.unshift(last); B.ev.push(['chain']); }
   if (L('fia') && L('fia').lo === 'smoke') B.smoke = 5;
@@ -80,6 +84,7 @@ let st = null, B = null, vis = new Map(), corpses = [], speed = 1, fightDone = n
 // 直的一條路：葛倫他們在下面，敵人在上面（手機直拿剛好）。x 是「路上的位置」，畫面座標用 WY 換算
 const PX = { p: [5.7, 4.5, 3.3], e: [7.3, 8.3, 9.3, 10.3, 11.3] }, LX = 5.5 * T, WY = a => 15.5 * T - a;
 export function setup() {
+  ctx = null; camp = false; bubbles.length = 0;
   buildArena(9, 13); addProp('pillar', 2.2 * T, 4 * T, 1); addProp('pillar', 8.8 * T, 4 * T, 1); addProp('pillar', 2.2 * T, 9 * T, 1); addProp('pillar', 8.8 * T, 9 * T, 1); addProp('barrel_large', 1.8 * T, 13.4 * T, 1);
   st = { order: ['gren', 'fia', 'al'], lo: { gren: 'shield', al: 'wall', fia: 'pierce' }, bonus: { gren: { hp: 0, atk: 0, spd: 0 }, al: { hp: 0, atk: 0, spd: 0 }, fia: { hp: 0, atk: 0, spd: 0 } }, alive: { gren: 1, al: 1, fia: 1 } };
   for (const d of PARTY()) { const c = new Char(d.model, CLIPS.hero); if (d.w) c.hold('handslotr', d.w); c.play('Idle'); vis.set(d.id, { c, x: 0, tx: 0, wx: LX, wy: 0, d }); }
@@ -95,7 +100,9 @@ function hud() {
 }
 
 export function fight(n, c) {
-  ctx = c; return new Promise(async res => { fightDone = res; if (n === 2) await reward(); showPrep(n); });
+  ctx = c; useSet(c.tale); setCamp(false);
+  if (c.hp) for (const id in c.hp) st.bonus[id].hp = c.hp[id];
+  return new Promise(async res => { fightDone = res; if (n === 2 && !c.tale) await reward(); showPrep(n); });
 }
 function reward() { return new Promise(res => {
   const opts = REWARDS.slice().sort(() => Math.random() - 0.5).slice(0, 3); let sel = -1;
@@ -110,7 +117,7 @@ function showPrep(n) {
   const box = $('prep'); box.classList.remove('hide'); $('autoBar').classList.add('hide');
   // 敵人先站出來，讓你看到要打什麼
   for (const e of vis.keys()) if (e.startsWith('e')) { vis.get(e).c.dispose(); vis.delete(e); }
-  FIGHTS[n].forEach((k, i) => { const f = FOE[k], c = new Char(f.model, CLIPS.skel); c.root.scale.setScalar(f.sc); if (f.w) c.hold('handslotr', f.w); if (f.sh) c.hold('handslotl', f.sh); c.once('Spawn_Ground_Skeletons', 1.6); vis.set('e' + i, { c, x: PX.e[i] * T, tx: PX.e[i] * T, wx: LX, wy: WY(PX.e[i] * T), foe: k }); });
+  FL(n).forEach((k, i) => { const f = FOE[k], c = new Char(f.model, CLIPS.skel); c.root.scale.setScalar(f.sc); if (f.w) c.hold('handslotr', f.w); if (f.sh) c.hold('handslotl', f.sh); c.once('Spawn_Ground_Skeletons', 1.6); vis.set('e' + i, { c, x: PX.e[i] * T, tx: PX.e[i] * T, wx: LX, wy: WY(PX.e[i] * T), foe: k }); });
   drawPrep();
 }
 // 排陣預告：用目前的站位和裝備偷偷打 30 場，看每個人倒下的機率
@@ -127,13 +134,15 @@ function forecast() {
 }
 // 開打時敵人的順序（鎖鏈會把最後一個拉到最前面）
 function foeOrder() { const ks = [...vis.keys()].filter(k => k.startsWith('e')).map(k => vis.get(k)); if (st.lo.gren === 'chain' && st.alive.gren && ks.length > 1) ks.unshift(ks.pop()); return ks; }
+const lockOf = (id, k) => ctx && ctx.locked && ctx.locked[id] && ctx.locked[id][k];
 function drawPrep() {
+  for (const id in st.lo) if (lockOf(id, st.lo[id])) st.lo[id] = Object.keys(LOAD[id]).find(k => !lockOf(id, k));
   const box = $('prep'), n = prep, ids = st.order.filter(id => st.alive[id]), lab = ['前排', '中排', '後排'];
   fc = forecast();
-  const foes = [...new Set(FIGHTS[n])].map(k => `<span class="foe">${FOE[k].n}×${FIGHTS[n].filter(x => x === k).length}：${FOE[k].d}</span>`).join('');
+  const foes = [...new Set(FL(n))].map(k => `<span class="foe">${FOE[k].n}×${FL(n).filter(x => x === k).length}：${FOE[k].d}</span>`).join('');
   box.innerHTML = `<h3>第 ${n} 戰・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${n === 2 ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}。</div><div>${foes}</div>
     <div id="slots">${ids.map((id, i) => { const d = vis.get(id).d; return `<div class="slot"><div class="pos"><button data-mv="${id}" data-d="-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>◀</button>${lab[i]}<button data-mv="${id}" data-d="1" ${i === ids.length - 1 ? 'disabled style="opacity:.3"' : ''}>▶</button></div>
-      <b style="color:${d.color}">${d.name}</b><div class="fc" style="color:${fc[id].lv[2]}">預估：${fc[id].lv[1]}</div><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
+      <b style="color:${d.color}">${d.name}</b><div class="fc" style="color:${fc[id].lv[2]}">預估：${fc[id].lv[1]}</div><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => lockOf(id, k) ? `<button class="lo locked" disabled>🔒 ？？？<small>${lockOf(id, k)}</small></button>` : `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
     <div class="sub" style="margin-top:8px">◀ ▶ 換位置。紅線＝那個敵人會打誰；預估是照現在的安排算的，改了會立刻更新。</div><button class="btn main" id="prepGo">開戰</button>`;
   for (const b of box.querySelectorAll('[data-mv]')) b.onclick = () => { const id = b.dataset.mv, ids2 = st.order.filter(x => st.alive[x]), i = ids2.indexOf(id), j = i + +b.dataset.d; if (j < 0 || j >= ids2.length) return; [ids2[i], ids2[j]] = [ids2[j], ids2[i]]; st.order = [...ids2, ...st.order.filter(x => !st.alive[x])]; smp('step', 0.3); layoutParty(); drawPrep(); };
   for (const b of box.querySelectorAll('[data-lo]')) b.onclick = () => { const [id, k] = b.dataset.lo.split(':'); st.lo[id] = k; smp('card', 0.25); drawPrep(); };
@@ -147,6 +156,7 @@ function start() {
   B.foes.forEach((f, i) => { f.v = vis.get('e' + i); });
   B.party.forEach(u => { u.v = vis.get(u.id); });
   setDrone('fight'); banner(`第 ${prep} 戰`, '自動進行'); hud();
+  const sp = B.party.filter(u => u.id !== 'gren'); if (sp.length) setTimeout(() => bark(pick(sp).id, 'start'), 900);
 }
 $('btnSpeed').onclick = () => { speed = speed === 1 ? 2 : 1; $('btnSpeed').textContent = speed === 1 ? '⏩ 2 倍速' : '▶️ 1 倍速'; };
 $('btnBlock').onclick = () => { if (!B || B.blockUsed || B.done) return; const b = B.foes.find(f => f.id === 'brute' && !f.dead && f.wind > 0); if (!b) return; B.blockUsed = true; B.blockReq = true; $('btnBlock').disabled = true; $('btnBlock').classList.remove('ready'); const g = B.party.find(p => p.id === 'gren'); if (g) { floatT(g.v.wx, g.v.wy, '我來擋！', '#ffcf6b', 16); smp('block', 0.6); } };
@@ -166,34 +176,57 @@ function playEvents() {
     if (k === 'atk' && v) { v.c.once(u.team === 'p' ? (u.id === 'gren' ? '1H_Melee_Attack_Chop' : 'Spellcast_Shoot') : u.id === 'archer' ? 'Spellcast_Shoot' : '1H_Melee_Attack_Chop', 1.5, 0.35); v.lunge = 0.18; smp('swing', 0.25, u.team === 'p' ? 1.1 : 0.9);
       if ((u.id === 'al' || u.id === 'fia' || u.id === 'archer')) { const tgt = u.team === 'p' ? live(B.foes)[u.id === 'fia' ? live(B.foes).length - 1 : 0] : live(B.party)[live(B.party).length - 1]; if (tgt && tgt.v) shot(v, tgt.v, u.id === 'al' ? 0xff7a20 : u.team === 'p' ? 0xffe0a0 : 0xff5030); } }
     if (k === 'hit' && v) { floatT(v.wx + rand(-6, 6), v.wy, '-' + a, u.team === 'p' ? '#ff6050' : '#fff', u.team === 'p' ? 17 : 14); burst(v.wx, v.wy, u.team === 'p' ? '#ff6050' : '#ffd0a0', 6, 100, 0.35); v.c.emissive(u.team === 'p' ? 0xff2010 : 0xffffff, 0.8); v.flash = 0.1; smp(u.team === 'p' ? 'hurt' : 'hit', 0.35);
-      if (u.team === 'p') { S.shake = Math.max(S.shake, 4); if (u.id !== 'gren' && u.hp > 0 && u.hp <= u.mhp * 0.3 && !u.warned) { u.warned = true; floatT(v.wx, v.wy, u.id === 'al' ? '葛倫叔……！' : '我撐不住了！', '#ffd0a0', 14); } } hud(); }
-    if (k === 'die' && v) { if (u.team === 'e') { smp('bones', 0.5); burst(v.wx, v.wy, '#ffb060', 14, 150, 0.6); v.c.once('Death_C_Skeletons', 1.4, 99); v.dead = true; }
+      if (u.team === 'p') { S.shake = Math.max(S.shake, 4); if (u.hp > 0 && u.hp <= u.mhp * 0.35 && !u.warned) { u.warned = true; if (u.id !== 'gren') { if (ctx && ctx.barks) { barkCd = 0; bark(u.id, 'low'); const o2 = B.party.find(p => p.id !== u.id && p.id !== 'gren' && !p.dead); if (o2) setTimeout(() => { barkCd = 0; bark(o2.id, 'allyLow', u.id); }, 1200); } else floatT(v.wx, v.wy, u.id === 'al' ? '葛倫叔……！' : '我撐不住了！', '#ffd0a0', 14); } } } hud(); }
+    if (k === 'die' && v) { if (u.team === 'e') { if (Math.random() < 0.35) { const ps = B.party.filter(p => p.id !== 'gren' && !p.dead); if (ps.length) bark(pick(ps).id, 'kill'); } smp('bones', 0.5); burst(v.wx, v.wy, '#ffb060', 14, 150, 0.6); v.c.once('Death_C_Skeletons', 1.4, 99); v.dead = true; }
       else { v.c.once('Death_A', 0.7, 99); v.dead = true; tone(196, 1.6, 'sine', 0.1, -40); hud(); if (u.id !== 'gren') downQ.push({ t: 0.9, id: u.id }); else downQ.length = 0; } relayout(); }
-    if (k === 'heal' && v) { floatT(v.wx, v.wy, '繃帶 +' + a, '#7aff8a', 15); smp('chest', 0.3, 1.3); hud(); }
-    if (k === 'ward' && v) { floatT(v.wx, v.wy, '護火', '#ffb060', 13); ringFx(v.wx, v.wy, 40, 0xffb060, 0.4); hud(); }
+    if (k === 'heal' && v) { bark('fia', 'heal', u.id); floatT(v.wx, v.wy, '繃帶 +' + a, '#7aff8a', 15); smp('chest', 0.3, 1.3); hud(); }
+    if (k === 'ward' && v) { floatT(v.wx, v.wy, '護火', '#ffb060', 13); bark('al', 'ward', u.id); ringFx(v.wx, v.wy, 40, 0xffb060, 0.4); hud(); }
     if (k === 'shield' && v) floatT(v.wx, v.wy, '擋 ' + a, '#ffcf6b', 12);
     if (k === 'wall') { for (const f of live(B.foes)) if (f.v) burst(f.v.wx, f.v.wy, '#ff7a20', 6, 60, 0.5, 0.3, 4); smp('boom', 0.2, 1.5); }
     if (k === 'blast') { const al = B.party.find(p => p.id === 'al'); if (al && al.v) al.v.c.once('Spellcast_Raise', 1.2, 0.5); ringFx(LX, WY(9.3 * T), 130, 0xff6a20, 0.5); flash(LX, WY(9.3 * T), 0xff6a20, 0.4, 160); S.shake = 10; smp('boom', 0.6); banner('爆炎！', ''); }
     if (k === 'wind' && v) { floatT(v.wx, v.wy, '蓄力……', '#ff6040', 15); v.c.once('2H_Melee_Attack_Chop', 0.5, FOE.brute.wind); tone(90, FOE.brute.wind, 'sawtooth', 0.04, 40); v.windFx = ringFx(LX, WY(PX.p[0] * T - 0.5 * T), 70, 0xff3020, FOE.brute.wind); }
     if (k === 'slam' && v) { S.shake = 10; smp('boom', 0.5, 0.8); burst(LX, WY(PX.p[0] * T), '#c8a080', 16, 160, 0.6, 0.4, 3); }
-    if (k === 'block' && v) { floatT(v.wx, v.wy, '擋下了！', '#ffcf6b', 17); ringFx(v.wx, v.wy, 60, 0xffcf6b, 0.4); }
+    if (k === 'block' && v) { const ob = B.party.filter(p => p.id !== 'gren' && !p.dead); if (ob.length) { barkCd = 0; setTimeout(() => bark(pick(ob).id, 'block'), 500); } floatT(v.wx, v.wy, '擋下了！', '#ffcf6b', 17); ringFx(v.wx, v.wy, 60, 0xffcf6b, 0.4); }
     if (k === 'miss' && v) floatT(v.wx, v.wy, '打空', '#aaa', 13);
   }
   B.ev.length = 0;
 }
 function relayout() { live(B.party).forEach((u, i) => { u.v.tx = PX.p[i] * T; }); live(B.foes).forEach((f, i) => { if (f.v) f.v.tx = PX.e[i] * T; }); }
-const flying = []; let SHEET_OFF = 250, PITCH = 52, DIST = 44;
+const flying = [];
+// 戰鬥中的一句話（頭上的對話框）
+const bubbles = []; let barkCd = 0; const barkT = {};
+function bark(id, key, tgt) {
+  const L = ctx && ctx.barks && ctx.barks[id] && ctx.barks[id][key]; if (!L || S.time < barkCd || (barkT[id] || 0) > S.time) return;
+  let t = Array.isArray(L) ? pick(L) : L[tgt]; if (!t) return; if (typeof t === 'function') t = t(); if (!t) return;
+  for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].id === id) bubbles.splice(i, 1);
+  bubbles.push({ id, s: t, t: 2.6 }); barkCd = S.time + 1.1; barkT[id] = S.time + 4;
+}
+// 營火：休息時用
+let camp = false;
+export function setCamp(on) {
+  camp = on;
+  if (!on) { for (const v of vis.values()) v.camp = null; return; }
+  const FX = LX, FY = WY(6.9 * T), spot = { gren: 200, al: 340, fia: 95 };
+  for (const id in spot) { const v = vis.get(id), a = spot[id] * Math.PI / 180; if (v) v.camp = [FX + Math.cos(a) * 1.4 * T, FY + Math.sin(a) * 1.1 * T, a + Math.PI]; } for (const k of [...vis.keys()]) if (k.startsWith('e')) { vis.get(k).c.dispose(); vis.delete(k); }
+  for (const id of ['gren', 'al', 'fia']) if (st && !st.alive[id] && vis.get(id)) vis.get(id).c.root.visible = false;
+  bubbles.length = 0; prep = 0;
+} let SHEET_OFF = 250, PITCH = 52, DIST = 44;
 export const _cam = (o, p, d) => { SHEET_OFF = o; PITCH = p; DIST = d; };
 function shot(a, b, col) { flying.push({ m: ball(col, 0.2), y0: a.wy, y1: b.wy, x: a.wx, t: 0 }); }
 export function idle(dt) {
+  if (camp && Math.random() < 0.7) burst(LX + rand(-6, 6), WY(6.9 * T) + rand(-4, 4), pick(['#ff9a30', '#ffcf6b', '#ff6020']), 1, 18, 0.9, 0.3, 5);
+  if (camp) flash(LX, WY(6.9 * T), 0xff8a30, 0.2, 40 + Math.sin(S.time * 9) * 8);
+  for (let i = bubbles.length - 1; i >= 0; i--) if ((bubbles[i].t -= dt) <= 0) bubbles.splice(i, 1);
   for (const [k, v] of vis) { v.x += (v.tx - v.x) * Math.min(1, dt * 6); if (v.lunge > 0) v.lunge -= dt; const dir = k.startsWith('e') ? -1 : 1, lx = v.lunge > 0 ? dir * 12 : 0; v.wx = LX + Math.sin(v.x / T * Math.PI / (k.startsWith('e') ? 1 : 1.2)) * 0.6 * T; v.wy = WY(v.x + lx);
-    v.c.place(v.wx, v.wy, k.startsWith('e') ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.dead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? 'Running_A' : 'Idle'); if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.c.emissive(0, 0); } v.c.mixer.update(dt); }
+    if (v.camp) { v.wx = v.camp[0]; v.wy = v.camp[1]; }
+    v.c.place(v.wx, v.wy, v.camp ? v.camp[2] : k.startsWith('e') ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.dead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? 'Running_A' : 'Idle'); if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.c.emissive(0, 0); } v.c.mixer.update(dt); }
   for (const f of flying) { f.t += dt * 4; f.m.position.set(f.x * U, 1.4 + Math.sin(f.t * Math.PI) * 0.6, (f.y0 + (f.y1 - f.y0) * f.t) * U); if (f.t >= 1) { f.m.visible = false; f.done = true; } }
   for (let i = flying.length - 1; i >= 0; i--) if (flying[i].done) flying.splice(i, 1);
-  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); camUpdate(dt, LX, WY(6.9 * T) + (sheet ? SHEET_OFF : 0), 0, PITCH, DIST, portrait ? 9 : 0);
+  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); camUpdate(dt, LX, WY(6.9 * T) + (sheet ? SHEET_OFF : camp ? 25 : 0), 0, camp ? 44 : PITCH, camp ? 27 : DIST, camp ? 0 : portrait ? 9 : 0);
   $('party').classList.toggle('hide', sheet);
 }
 export function draw(o) {
+  drawBubbles(o);
   const L = B ? [...B.party, ...B.foes].filter(u => !u.dead && u.v) : [];
   for (const u of L) { const [x, y, ok] = project(u.v.wx, u.id === 'brute' ? 3.9 : 3.2, u.v.wy); if (!ok) continue; const w = 34;
     o.fillStyle = '#000a'; o.fillRect(x - w / 2, y, w, 5); o.fillStyle = u.team === 'p' ? (u.hp < u.mhp * 0.35 ? '#ff4030' : '#60d060') : '#e04030'; o.fillRect(x - w / 2, y, w * clamp(u.hp / u.mhp, 0, 1), 5);
@@ -212,5 +245,12 @@ export function draw(o) {
       if (id === 'gren' && P.indexOf(v) > 1) { o.strokeText('（碰不到敵人）', x, y + 15); o.fillStyle = '#ccc'; o.fillText('（碰不到敵人）', x, y + 15); } }
   }
   if (!B && prep) for (const [k, v] of vis) if (k.startsWith('e')) { const [x, y, ok] = project(v.wx, 3.4, v.wy); if (ok) { o.font = 'bold 12px sans-serif'; o.fillStyle = '#f0b0a0'; o.strokeStyle = '#000'; o.lineWidth = 3; o.strokeText(FOE[v.foe].n, x, y); o.fillText(FOE[v.foe].n, x, y); } }
+}
+function drawBubbles(o) {
+  for (const b of bubbles) { const v = vis.get(b.id); if (!v || v.dead) continue; const [x, y0, ok] = project(v.wx, 4.4, v.wy); if (!ok) continue;
+    o.font = 'bold 13px sans-serif'; const w = o.measureText(b.s).width + 16, h = 24, y = y0 - 18, xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
+    o.globalAlpha = clamp(b.t * 3, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 9); o.fill();
+    o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 6); o.fill();
+    o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1); o.globalAlpha = 1; }
 }
 export const _t = { get st() { return st; }, get B() { return B; }, start, makeBattle, step };
