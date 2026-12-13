@@ -1,0 +1,31 @@
+// 草圖入口：載入模型 → 選打法 → 跑同一段劇情
+import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js';
+import { story } from './story.js';
+
+let mode = null, last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!mode) return;
+  if (!ui.busy) mode.update(dt); else mode.idle && mode.idle(dt);
+  render(dt, mode.focus(), mode.draw);
+}
+async function play(name) {
+  audioInit(); $('menu').classList.add('hide');
+  await fade(true);
+  if (mode) mode.teardown(); hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0;
+  mode = await import(name === 'arpg' ? './arpg.js' : './turn.js'); mode.setup();
+  const r = await story(mode.fight);
+  if (r === 'again') return play(name);
+  return play(name === 'arpg' ? 'turn' : 'arpg');
+}
+window.__sk = { get mode() { return mode; }, play };
+(async () => {
+  resize(); $('fade').style.opacity = 0;
+  try { await loadAssets(k => { $('loadBar').firstElementChild.style.width = k * 100 + '%'; }); }
+  catch (e) { $('loadBar').outerHTML = `<p style="color:#f88">載入失敗：${e.message}</p>`; return; }
+  $('loadBar').classList.add('hide'); $('mList').classList.remove('hide');
+  for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => play(b.dataset.mode);
+  const q = new URLSearchParams(location.search).get('m'); if (q === 'arpg' || q === 'turn') play(q);
+  requestAnimationFrame(frame);
+})();
