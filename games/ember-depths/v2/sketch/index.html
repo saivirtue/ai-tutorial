@@ -55,6 +55,19 @@
     #mList { display: flex; flex-direction: column; gap: 12px; width: min(320px, 100%); }
     #mList .btn { padding: 14px; text-align: left; line-height: 1.5; } #mList .btn small { display: block; color: var(--dim); font-size: 13px; font-weight: normal; }
     #loadBar { width: 200px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; } #loadBar i { display: block; height: 100%; width: 0; background: var(--ember); }
+    #prep { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; max-height: 64vh; overflow-y: auto; touch-action: pan-y; padding: 12px 10px calc(12px + var(--sb)); background: linear-gradient(transparent, #0b080ef6 6%); }
+    #prep h3 { font-size: 17px; color: var(--gold); margin: 4px 4px 6px; } #prep .sub { font-size: 12px; color: var(--dim); margin: 0 4px 8px; line-height: 1.6; }
+    .foe { display: inline-block; font-size: 12px; background: #3a1a1a; color: #f0c0b0; border-radius: 8px; padding: 3px 7px; margin: 0 4px 5px 0; }
+    #slots { display: flex; gap: 6px; } .slot { flex: 1; min-width: 0; background: #1a1420; border: 1px solid #5a4636; border-radius: 12px; padding: 7px 6px; }
+    .slot .pos { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; align-items: center; } .slot .pos button { background: #2a2030; color: #fff; border: 1px solid #6a5040; border-radius: 6px; width: 30px; height: 26px; font-size: 14px; }
+    .slot b { display: block; font-size: 15px; margin: 3px 0 1px; } .slot .rule { font-size: 11px; color: var(--dim); line-height: 1.4; min-height: 30px; }
+    .lo { display: block; width: 100%; margin-top: 4px; padding: 6px 4px; font-size: 12px; text-align: left; background: #241a2c; color: var(--ink); border: 1px solid #4a3a4a; border-radius: 8px; line-height: 1.35; }
+    .lo.on { border-color: var(--ember); background: #3a2414; } .lo small { display: block; color: var(--dim); font-size: 10.5px; }
+    .lo.on small { color: #e8c8a8; }
+    #prepGo { width: 100%; margin-top: 10px; position: sticky; bottom: 0; box-shadow: 0 -8px 16px #0b080e; }
+    .rew { display: block; width: 100%; text-align: left; margin: 5px 0; padding: 10px; background: #241a2c; color: var(--ink); border: 1px solid #7a5a3a; border-radius: 10px; font-size: 14px; } .rew.on { border-color: var(--gold); background: #3a2a14; }
+    #autoBar { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(14px + var(--sb)); display: flex; gap: 8px; background: linear-gradient(transparent, #0b080ed0 40%); }
+    #autoBar .btn { flex: 1; } #autoBar .btn:disabled { opacity: .3; } #btnBlock.ready { box-shadow: 0 0 16px 4px #ffb040; border-color: #ffd080; animation: pulse .5s infinite alternate; } @keyframes pulse { to { transform: scale(1.04); } }
     #ver { position: fixed; z-index: 17; bottom: calc(6px + var(--sb)); right: 10px; font-size: 11px; color: #665; pointer-events: none; }
   </style>
 </head>
@@ -64,6 +77,8 @@
   <button class="rbtn hide" id="btnDodge">💨<small>翻滾</small><u></u></button>
   <button class="rbtn hide" id="btnSkill">📣<small>怒吼</small><u></u></button>
   <div id="turnBar" class="hide"><div id="turnInfo"></div><div id="turnBtns"></div></div>
+  <div id="prep" class="hide"></div>
+  <div id="autoBar" class="hide"><button class="btn" id="btnSpeed">⏩ 2 倍速</button><button class="btn" id="btnBlock" disabled>🛡️ 葛倫擋下（1 次）</button></div>
   <div id="banner"><b></b><span></span></div>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext">點一下繼續</div></div>
   <div id="modal" class="hide"><div id="mBox"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
@@ -72,8 +87,9 @@
     <p>同一段劇情、同樣的敵人，兩種打法。<br>各玩一次（約 3～5 分鐘），再告訴我感覺。<br>畫面很粗糙，只看手感和心情。</p>
     <div id="loadBar"><i></i></div>
     <div id="mList" class="hide">
-      <button class="btn main" data-mode="arpg">⚔️ 草圖一：即時動作<small>你操作葛倫，同伴自己打。像 v1 的手感</small></button>
-      <button class="btn main" data-mode="turn">♟️ 草圖二：回合制<small>你指揮三個人，敵人下一步會先標出來</small></button>
+      <button class="btn main" data-mode="auto">🧩 草圖三：戰前安排＋自動戰鬥<small>你決定誰站哪、帶什麼，然後看他們打（新）</small></button>
+      <button class="btn" data-mode="arpg">⚔️ 草圖一：即時動作<small>你操作葛倫，同伴自己打</small></button>
+      <button class="btn" data-mode="turn">♟️ 草圖二：回合制<small>你指揮三個人，敵人下一步會先標出來</small></button>
     </div>
   </div>
   <div id="fade"></div><div id="ver">v2 草圖・2026-12-13</div>

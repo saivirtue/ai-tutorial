@@ -14,10 +14,10 @@ async function play(name) {
   audioInit(); $('menu').classList.add('hide');
   await fade(true);
   if (mode) mode.teardown(); hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0;
-  mode = await import(name === 'arpg' ? './arpg.js' : './turn.js'); mode.setup();
+  mode = await import({ arpg: './arpg.js', turn: './turn.js', auto: './auto.js' }[name]); mode.setup();
   const r = await story(mode.fight);
   if (r === 'again') return play(name);
-  return play(name === 'arpg' ? 'turn' : 'arpg');
+  $('menu').classList.remove('hide'); mode.teardown(); mode = null; return;
 }
 window.__sk = { get mode() { return mode; }, play };
 (async () => {
@@ -26,6 +26,6 @@ window.__sk = { get mode() { return mode; }, play };
   catch (e) { $('loadBar').outerHTML = `<p style="color:#f88">載入失敗：${e.message}</p>`; return; }
   $('loadBar').classList.add('hide'); $('mList').classList.remove('hide');
   for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => play(b.dataset.mode);
-  const q = new URLSearchParams(location.search).get('m'); if (q === 'arpg' || q === 'turn') play(q);
+  const q = new URLSearchParams(location.search).get('m'); if (['arpg', 'turn', 'auto'].includes(q)) play(q);
   requestAnimationFrame(frame);
 })();

@@ -59,5 +59,5 @@ async function end(ctx, grenDown) {
   await wait(300);
   return new Promise(res => modal('草圖到這裡', `<p>${grenDown ? '葛倫倒下了。' : alD || fiD ? `你失去了${[alD && '阿爾', fiD && '菲雅'].filter(Boolean).join('和')}。` : '三個人都活了下來。'}</p>
     <p class="dim">想聽你說：</p><p>1. 同伴倒下（或差點倒下）的時候，你在想什麼？</p><p>2. 這種打法好玩嗎？會想再打一場嗎？</p>`,
-    [['再玩一次', () => res('again')], ['換另一個草圖', () => res('other'), 'main']]));
+    [['再玩一次', () => res('again')], ['回到選單', () => res('other'), 'main']]));
 }
