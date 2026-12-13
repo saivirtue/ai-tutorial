@@ -113,13 +113,28 @@ function showPrep(n) {
   FIGHTS[n].forEach((k, i) => { const f = FOE[k], c = new Char(f.model, CLIPS.skel); c.root.scale.setScalar(f.sc); if (f.w) c.hold('handslotr', f.w); if (f.sh) c.hold('handslotl', f.sh); c.once('Spawn_Ground_Skeletons', 1.6); vis.set('e' + i, { c, x: PX.e[i] * T, tx: PX.e[i] * T, wx: LX, wy: WY(PX.e[i] * T), foe: k }); });
   drawPrep();
 }
+// 排陣預告：用目前的站位和裝備偷偷打 30 場，看每個人倒下的機率
+let fc = null;
+const FC_LV = [[0.08, '安全', '#7ad87a'], [0.3, '會受傷', '#e8d070'], [0.6, '危險', '#ff9a50'], [2, '很可能倒下', '#ff5040']];
+function forecast() {
+  const N = 30, fall = { gren: 0, al: 0, fia: 0 }, hpL = { gren: 0, al: 0, fia: 0 };
+  for (let k = 0; k < N; k++) { const b = makeBattle(st.order, st.lo, prep, st.bonus, st.alive); let bl = false;
+    for (let i = 0; i < 3000 && !b.done; i++) { step(b, 1 / 20, () => { if (bl) return false; bl = true; return true; }); b.ev.length = 0; }
+    for (const u of b.party) { if (u.dead || b.done !== 'win') fall[u.id] += u.dead || u.id === 'gren' ? 1 : 0; hpL[u.id] += u.hp / u.mhp; } }
+  const out = {}; for (const id of ['gren', 'al', 'fia']) { if (!st.alive[id]) continue; const r = fall[id] / N, h = hpL[id] / N;
+    const lv = r < 0.08 && h < 0.5 ? FC_LV[1] : FC_LV.find(l => r < l[0]); out[id] = { r, lv }; }
+  return out;
+}
+// 開打時敵人的順序（鎖鏈會把最後一個拉到最前面）
+function foeOrder() { const ks = [...vis.keys()].filter(k => k.startsWith('e')).map(k => vis.get(k)); if (st.lo.gren === 'chain' && st.alive.gren && ks.length > 1) ks.unshift(ks.pop()); return ks; }
 function drawPrep() {
   const box = $('prep'), n = prep, ids = st.order.filter(id => st.alive[id]), lab = ['前排', '中排', '後排'];
+  fc = forecast();
   const foes = [...new Set(FIGHTS[n])].map(k => `<span class="foe">${FOE[k].n}×${FIGHTS[n].filter(x => x === k).length}：${FOE[k].d}</span>`).join('');
   box.innerHTML = `<h3>第 ${n} 戰・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${n === 2 ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}。</div><div>${foes}</div>
     <div id="slots">${ids.map((id, i) => { const d = vis.get(id).d; return `<div class="slot"><div class="pos"><button data-mv="${id}" data-d="-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>◀</button>${lab[i]}<button data-mv="${id}" data-d="1" ${i === ids.length - 1 ? 'disabled style="opacity:.3"' : ''}>▶</button></div>
-      <b style="color:${d.color}">${d.name}</b><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
-    <div class="sub" style="margin-top:8px">◀ ▶ 換位置。前排最常挨打。</div><button class="btn main" id="prepGo">開戰</button>`;
+      <b style="color:${d.color}">${d.name}</b><div class="fc" style="color:${fc[id].lv[2]}">預估：${fc[id].lv[1]}</div><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
+    <div class="sub" style="margin-top:8px">◀ ▶ 換位置。紅線＝那個敵人會打誰；預估是照現在的安排算的，改了會立刻更新。</div><button class="btn main" id="prepGo">開戰</button>`;
   for (const b of box.querySelectorAll('[data-mv]')) b.onclick = () => { const id = b.dataset.mv, ids2 = st.order.filter(x => st.alive[x]), i = ids2.indexOf(id), j = i + +b.dataset.d; if (j < 0 || j >= ids2.length) return; [ids2[i], ids2[j]] = [ids2[j], ids2[i]]; st.order = [...ids2, ...st.order.filter(x => !st.alive[x])]; smp('step', 0.3); layoutParty(); drawPrep(); };
   for (const b of box.querySelectorAll('[data-lo]')) b.onclick = () => { const [id, k] = b.dataset.lo.split(':'); st.lo[id] = k; smp('card', 0.25); drawPrep(); };
   $('prepGo').onclick = () => start();
@@ -185,6 +200,17 @@ export function draw(o) {
     if (u.sh > 0) { o.fillStyle = '#ffcf6b'; o.fillRect(x - w / 2, y - 3, w * clamp(u.sh / 5, 0, 1), 2); }
     if (u.team === 'p') { o.font = 'bold 12px sans-serif'; o.lineWidth = 3; o.strokeStyle = '#000'; const d = vis.get(u.id).d; o.strokeText(d.name, x, y - 10); o.fillStyle = d.color; o.fillText(d.name, x, y - 10); }
     if (u.id === 'brute' && u.wind > 0) { o.font = 'bold 16px sans-serif'; o.fillStyle = '#ff5030'; o.fillText('⚠ 重擊 ' + u.wind.toFixed(1), x, y - 16); } }
+  if (!B && prep && fc) {
+    const P = st.order.filter(id => st.alive[id]).map(id => vis.get(id)), F = foeOrder(), pt = (v, h) => project(v.wx, h, v.wy);
+    o.lineWidth = 2; F.forEach((v, i) => { const k = v.foe, near = i <= 1, tg = k === 'archer' ? [P[P.length - 1]] : k === 'brute' ? P.slice(0, 2) : [P[0]];
+      for (const t of tg) { if (!t) continue; const [x1, y1] = pt(v, 1.2), [x2, y2] = pt(t, 1.2), live = k === 'archer' || near;
+        o.strokeStyle = live ? (k === 'brute' ? '#ff3020' : '#ff6050') : '#ff605055'; o.lineWidth = k === 'brute' ? 3 : 2; o.setLineDash(live ? [] : [4, 5]);
+        const off = (i % 2 ? 1 : -1) * 6; o.beginPath(); o.moveTo(x1, y1); o.quadraticCurveTo((x1 + x2) / 2 + off * 4, (y1 + y2) / 2, x2, y2); o.stroke();
+        o.setLineDash([]); o.fillStyle = o.strokeStyle; o.beginPath(); o.arc(x2, y2, 3.5, 0, 7); o.fill(); } });
+    for (const v of P) { const id = v.d.id, f = fc[id]; if (!f) continue; const [x, y, ok] = pt(v, 3.3); if (!ok) continue;
+      o.font = 'bold 12px sans-serif'; o.lineWidth = 3; o.strokeStyle = '#000'; const t = v.d.name + '・' + f.lv[1]; o.strokeText(t, x, y); o.fillStyle = f.lv[2]; o.fillText(t, x, y);
+      if (id === 'gren' && P.indexOf(v) > 1) { o.strokeText('（碰不到敵人）', x, y + 15); o.fillStyle = '#ccc'; o.fillText('（碰不到敵人）', x, y + 15); } }
+  }
   if (!B && prep) for (const [k, v] of vis) if (k.startsWith('e')) { const [x, y, ok] = project(v.wx, 3.4, v.wy); if (ok) { o.font = 'bold 12px sans-serif'; o.fillStyle = '#f0b0a0'; o.strokeStyle = '#000'; o.lineWidth = 3; o.strokeText(FOE[v.foe].n, x, y); o.fillText(FOE[v.foe].n, x, y); } }
 }
 export const _t = { get st() { return st; }, get B() { return B; }, start, makeBattle, step };
