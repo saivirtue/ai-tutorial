@@ -1,8 +1,8 @@
 // 草圖二：回合制小隊。敵人下一步要打哪一格，事先標成紅色；你移動三個人、各做一件事，再按「結束回合」。
 // 敵人的攻擊鎖定「相對方向」：把敵人推開，牠的攻擊就跟著偏掉，可能打到自己人（牠的）。
 import { $, S, T, U, clamp, CLIPS, Char, buildArena, addProp, fxMesh, tileGeo, ringFx, ball, burst, flash, floatT, smp, tone, setDrone,
-  camUpdate, project, screenToGround, banner, wait, ui } from './engine.js?v=e5c';
-import { PARTY } from './story.js?v=e5c';
+  camUpdate, project, screenToGround, banner, wait, ui } from './engine.js?v=e5d';
+import { PARTY } from './story.js?v=e5d';
 
 const COLS = 6, ROWS = 7, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const PST = { gren: { hp: 6, move: 3, act: '斧擊', ad: '打相鄰的敵人 2 點，並把牠推開一格' }, al: { hp: 3, move: 2, act: '火球', ad: '3 格內任一格：中間 2 點、周圍一圈 1 點（自己人也會被燒到）' }, fia: { hp: 4, move: 3, act: '射擊', ad: '朝一個方向射出：第一個碰到的 1 點，並往前推一格' } };

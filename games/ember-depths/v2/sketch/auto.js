@@ -1,8 +1,8 @@
 // 草圖三：戰前安排＋自動戰鬥。
 // 樂趣放在「選擇」：誰站前排、每個人帶什麼；開打之後自動進行，你只有一次插手的機會（葛倫擋下重擊）。
 // 戰鬥規則和畫面分開：sim 部分不碰 3D，方便一次模擬上千場來調難度。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5c';
-import { PARTY } from './story.js?v=e5c';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5d';
+import { PARTY } from './story.js?v=e5d';
 
 // ---------- 規則 ----------
 export const LOAD = {

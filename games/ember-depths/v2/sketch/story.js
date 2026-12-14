@@ -1,6 +1,6 @@
 // 兩個草圖共用的劇情：葛倫下去找米拉，阿爾和菲雅偷偷跟來。
 // 劇情、選項、戰鬥內容完全一樣，只有戰鬥方式不同，才能比較「哪一種讓你在乎同伴」。
-import { say, choose, banner, fade, wait, setDrone, modal } from './engine.js?v=e5c';
+import { say, choose, banner, fade, wait, setDrone, modal } from './engine.js?v=e5d';
 
 export const PARTY = () => [
   { id: 'gren', name: '葛倫', model: 'npc', w: 'h_axe_1handed', color: '#ffcf6b' },
