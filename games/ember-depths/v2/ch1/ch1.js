@@ -1,9 +1,9 @@
 // 第一章《往下的路》：從營火出發，一區一區往下。
 // 一趟：出發撿一點餘燼 → 一層一層打（每層之間選一扇門）→ 區域盡頭的守門戰 → 回營火（或倒下）。
 // 每次回到營火推進一章（倒下也推進）；劇情在場景裡演，看過的不重演。
-import { choose, banner, fade, setDrone } from './engine.js?v=c1a';
-import { act, setCamp, revive, isUp, BASE, BOON, pickBoon, pickCards, setZone } from './battle.js?v=c1a';
-import { mkBarks, talkAl, talkFia, setSay } from './story_talk.js?v=c1a';
+import { choose, banner, fade, setDrone } from './engine.js?v=c1b';
+import { act, setCamp, revive, isUp, BASE, BOON, pickBoon, pickCards, setZone } from './battle.js?v=c1b';
+import { mkBarks, talkAl, talkFia, setSay } from './story_talk.js?v=c1b';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' }, ID = { 阿爾: 'al', 菲雅: 'fia', 葛倫: 'gren' };
 const KEY = 'ember-v2-ch1';
@@ -171,8 +171,9 @@ async function dive(G, fight) {
     await R.ember('骷髏散掉的地方，留下了一點餘燼');
     if (kind === 'elite') await R.ember('還有一點，比剛剛的更亮', 4);
   }
-  // 區域盡頭：守門戰
-  const ok = await fightNode(Z.gate, `${Z.n}・${Z.gateName}`, 1.25);
+  // 區域盡頭：守門戰。開打前先喘口氣
+  R.heal(0.35); await act(up([[null, '迴廊的盡頭有一扇很高的門。門前，站著一排骷髏。'], ['fia', '……先喘口氣。'], [null, '（守門戰前休息：全員回復 35% 生命）']]));
+  const ok = await fightNode(Z.gate, `${Z.n}・${Z.gateName}`, 1.12);
   if (!ok) return;
   if (!G.flags.z1) {
     G.flags.z1 = 1; save(G);

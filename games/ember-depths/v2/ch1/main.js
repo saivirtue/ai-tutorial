@@ -1,7 +1,7 @@
 // 第一章入口：載入模型 → 選單 → 開始
-import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js?v=c1a';
-import * as battle from './battle.js?v=c1a';
-import { chapter1 } from './ch1.js?v=c1a';
+import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js?v=c1b';
+import * as battle from './battle.js?v=c1b';
+import { chapter1 } from './ch1.js?v=c1b';
 
 let mode = null, last = performance.now();
 function frame(now) {

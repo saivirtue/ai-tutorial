@@ -1,8 +1,8 @@
 // 第一章的戰鬥：戰前安排＋自動戰鬥（由草圖三、實驗四～六整理而來）。
 // 樂趣放在「選擇」：誰站哪、帶什麼、撿哪些餘燼；開打之後自動進行，你有兩次插手的機會（葛倫擋下重擊、叫人退下）。
 // 戰鬥規則和畫面分開：規則部分不碰 3D，方便一次模擬上千場來調難度。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, ents, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=c1a';
-import { PARTY } from './story.js?v=c1a';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, ents, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=c1b';
+import { PARTY } from './story.js?v=c1b';
 
 // ---------- 規則 ----------
 export const LOAD = {
