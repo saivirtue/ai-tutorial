@@ -236,7 +236,7 @@ export function idle(dt) {
     v.c.place(v.wx, v.wy, v.camp ? v.camp[2] : (k.startsWith('e') && !v.rear) || v.back > 0 ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.dead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? 'Running_A' : 'Idle'); if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.c.emissive(0, 0); } v.c.mixer.update(dt); }
   for (const f of flying) { f.t += dt * 4; f.m.position.set(f.x * U, 1.4 + Math.sin(f.t * Math.PI) * 0.6, (f.y0 + (f.y1 - f.y0) * f.t) * U); if (f.t >= 1) { f.m.visible = false; f.done = true; } }
   for (let i = flying.length - 1; i >= 0; i--) if (flying[i].done) flying.splice(i, 1);
-  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); if (camT) camUpdate(dt, camT.wx, camT.wy + 12, 0, 30, 17, 0); else camUpdate(dt, LX, WY((vis.get('e4') && vis.get('e4').rear ? 6.3 : 6.9) * T) + (sheet ? SHEET_OFF : camp ? 25 : 0), 0, camp ? 44 : PITCH, camp ? 27 : DIST, camp ? 0 : portrait ? 9 : 0);
+  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); if (camT) camUpdate(dt, camT.wx, camT.wy + 8, 0, 26, 13, 0); else camUpdate(dt, LX, WY((vis.get('e4') && vis.get('e4').rear ? 6.3 : 6.9) * T) + (sheet ? SHEET_OFF : camp ? 25 : 0), 0, camp ? 44 : PITCH, camp ? 27 : DIST, camp ? 0 : portrait ? 9 : 0);
   $('party').classList.toggle('hide', sheet);
 }
 export function draw(o) {

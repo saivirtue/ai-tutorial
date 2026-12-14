@@ -23,12 +23,6 @@ const SCENES = [
         : st.includes('al') ? [['al', '葛、葛倫叔……你醒了……'], ['al', '我拖你回來的……我的手到現在還在抖。']]
         : [['fia', '……葛倫叔，我們是怎麼回來的？'], ['al', '我、我倒下的時候，最後看到的是……火。'], ['fia', '我也是。醒來就在這裡了。']]),
       [null, '火好像比你們出發的時候，亮了一點。']]; } },
-  { id: 'down_al', when: G => G.last.downs.includes('al'), lines: () => [
-    ['al', '對不起……我又拖累大家了。'], ['fia', '手伸出來。'], ['al', '我、我沒事……'], ['fia', '我爸的繃帶，別浪費。伸出來。'],
-    [null, '菲雅幫阿爾纏了兩圈，打了一個很醜的結。'], ['al', '……謝謝。下次換我罩住你。'], ['fia', '先罩住你自己啦。']] },
-  { id: 'down_fia', when: G => G.last.downs.includes('fia'), lines: () => [
-    ['fia', '小傷啦，不要那樣看我。'], [null, '她把繃帶咬在嘴裡，用一隻手幫自己纏。纏了三次都沒纏好。'],
-    ['al', '……我拉著。你纏。', 'Spellcast_Raise'], [null, '阿爾捏著繃帶的另一頭，一動也不敢動。'], ['fia', '……謝啦。'], ['fia', '不准跟別人說。']] },
   { id: 'land2', when: G => G.flags.land2, lines: () => [
     [null, '阿爾攤開那張舊地圖，用炭筆把今天走過的路描上去。'], [null, '原本那條線旁邊，多了一條新的，歪歪扭扭。'],
     ['fia', '你的線好醜。'], ['al', '……她的線比較直。'], ['fia', '她？'], ['al', '沒、沒事！', 'Hit_A'], ['al', '描好了。下次……從那裡出發就好。']] },
@@ -39,6 +33,12 @@ const SCENES = [
   { id: 'land6', when: G => G.flags.land6, lines: () => [
     [null, '菲雅坐得離火很近。箭袋裡，多了幾支很舊的箭。'], ['fia', '他削箭的時候，尾巴都會刻一道。我也是跟他學的。'],
     ['fia', '……他在那裡，等了多久啊。'], ['al', '（小聲）換我們……去找他。'], ['fia', '……嗯。'], ['fia', '等人很討厭。所以這次，換我們去找。']] },
+  { id: 'down_al', when: G => G.last.downs.includes('al'), lines: () => [
+    ['al', '對不起……我又拖累大家了。'], ['fia', '手伸出來。'], ['al', '我、我沒事……'], ['fia', '我爸的繃帶，別浪費。伸出來。'],
+    [null, '菲雅幫阿爾纏了兩圈，打了一個很醜的結。'], ['al', '……謝謝。下次換我罩住你。'], ['fia', '先罩住你自己啦。']] },
+  { id: 'down_fia', when: G => G.last.downs.includes('fia'), lines: () => [
+    ['fia', '小傷啦，不要那樣看我。'], [null, '她把繃帶咬在嘴裡，用一隻手幫自己纏。纏了三次都沒纏好。'],
+    ['al', '……我拉著。你纏。', 'Spellcast_Raise'], [null, '阿爾捏著繃帶的另一頭，一動也不敢動。'], ['fia', '……謝啦。'], ['fia', '不准跟別人說。']] },
   { id: 'back1', when: G => G.last.how === 'back', lines: () => [
     ['fia', '回來啦？……我明明還可以打的。'], ['al', '我覺得回來很好……我的腿在抖。'], [null, '你把斧頭靠在火邊。休息，也是往下走的一部分。']] },
   { id: 'kick', when: G => G.best >= 3, lines: () => [
@@ -86,8 +86,9 @@ export async function run(fight) {
   for (;;) {
     if (G.last) {
       const sc = SCENES.find(s => !G.seen[s.id] && s.when(G));
-      if (sc) { G.seen[sc.id] = 1; save(G); await act(up(sc.lines(G))); }
-      else await act(IDLE[G.runs % IDLE.length]);
+      const pre = G.last.how === 'fall' && (!sc || sc.id !== 'fall1') ? [[null, '你又在營火旁醒來。不知道是誰，把你拖了回來。']] : [];
+      if (sc) { G.seen[sc.id] = 1; save(G); await act([...pre, ...up(sc.lines(G))]); }
+      else await act([...pre, ...IDLE[G.runs % IDLE.length]]);
       G.last = null; G.flags.retreated = null; save(G);
     }
     // 只來得及跟一個人好好說話
