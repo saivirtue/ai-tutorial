@@ -272,7 +272,8 @@ function drawBubbles(o) {
 function wrap(o, s, mw) { const out = []; let cur = ''; for (const ch of s) { if (o.measureText(cur + ch).width > mw && cur) { out.push(cur); cur = ''; } cur += ch; } if (cur) out.push(cur); return out; }
 // 在場景裡演：[[誰（null＝旁白）, 一句話, 動作?]]。誰說話，鏡頭就靠過去，話冒在頭上；點一下下一句
 let camT = null;
-const tap = () => new Promise(r => setTimeout(() => { const h = e => { if (e.target.closest && e.target.closest('#mute')) return; removeEventListener('click', h, true); r(); }; addEventListener('click', h, true); }, 220));
+// iPhone 的 Safari：點空白處不會觸發 click，所以演出時蓋一層「可以點」的透明層
+const tap = () => new Promise(r => { const el = $('tap'); el.classList.remove('hide'); el.onclick = null; setTimeout(() => { el.onclick = e => { e.preventDefault(); el.onclick = null; r(); }; }, 220); });
 export async function act(lines) {
   ui.busy = true;
   for (const [id, s, an] of lines) {
@@ -281,7 +282,7 @@ export async function act(lines) {
     else { $('cap').textContent = s; $('cap').classList.remove('hide'); if (!lines.some(l => l[0])) camT = null; }
     await tap();
   }
-  bubbles.length = 0; camT = null; $('cap').classList.add('hide'); ui.busy = false;
+  bubbles.length = 0; camT = null; $('cap').classList.add('hide'); $('tap').classList.add('hide'); ui.busy = false;
 }
 // 回到營火：倒下的人回來了（實驗五）
 export const isUp = id => !!(st && st.alive[id]);

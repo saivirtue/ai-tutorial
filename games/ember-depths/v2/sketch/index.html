@@ -39,6 +39,7 @@
     #turnBtns .btn:disabled { opacity: .35; }
     #banner { position: fixed; z-index: 4; top: 24%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 2px 8px #000; }
     #banner b { display: block; font-size: 24px; color: var(--gold); letter-spacing: 3px; } #banner span { font-size: 14px; }
+    #tap { position: fixed; z-index: 6; inset: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     #cap { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 40px 24px calc(34px + var(--sb)); background: linear-gradient(transparent, #000c 45%); color: #e4d8c8; font-size: 17px; line-height: 1.7; font-style: italic; text-align: center; pointer-events: none; }
     #cap::after { content: '點一下繼續'; display: block; font-size: 11px; color: var(--dim); font-style: normal; margin-top: 6px; }
     #dlg { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; padding: 18px 20px calc(22px + var(--sb)); background: linear-gradient(transparent, #000e 22%); min-height: 36vh; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -83,6 +84,7 @@
   <div id="autoBar" class="hide"><button class="btn" id="btnSpeed">⏩ 2 倍速</button><button class="btn" id="btnBlock" disabled>🛡️ 葛倫擋下</button><button class="btn hide" id="btnBack" disabled>↩️ 叫人退下</button></div>
   <div id="banner"><b></b><span></span></div>
   <div id="cap" class="hide"></div>
+  <div id="tap" class="hide"></div>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext">點一下繼續</div></div>
   <div id="modal" class="hide"><div id="mBox"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
   <div id="menu">
