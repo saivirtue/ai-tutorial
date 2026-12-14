@@ -2,8 +2,8 @@
 // 戰鬥沿用草圖三（戰前安排＋自動戰鬥），中間加兩次營火。
 // 營火時只來得及跟一個人好好說話：兩次機會，可以兩個都聊一點，也可以跟一個人聊深。
 // 聊過才會解鎖他們跟故事綁在一起的裝備；倒下前的最後一句，看你有多認識他。
-import { say, choose, banner, fade, wait, setDrone, modal } from './engine.js?v=e5e';
-import { setCamp } from './auto.js?v=e5e';
+import { say, choose, banner, fade, wait, setDrone, modal } from './engine.js?v=e6a';
+import { setCamp } from './auto.js?v=e6a';
 
 const NM = { al: '阿爾', fia: '菲雅' };
 // 實驗五借用營火聊天：說話方式換成在場景裡演

@@ -2,9 +2,9 @@
 // 營火是起點。往下一層打一場，打完決定「再往下」還是「回營火」。血不會補滿，越深越強。
 // 每次回到營火，都演一段沒看過的（看過的不再演）；劇情在場景裡演，不放在黑框裡。
 // 阿爾的地圖＝存檔點：走到有米拉痕跡的那一層，就描上去，下次從那裡出發。
-import { choose, banner, fade, setDrone, wait, modal } from './engine.js?v=e5e';
-import { act, setCamp, revive, isUp, floorOf, BASE } from './auto.js?v=e5e';
-import { mkBarks, talkAl, talkFia, setSay } from './tale.js?v=e5e';
+import { choose, banner, fade, setDrone, wait, modal } from './engine.js?v=e6a';
+import { act, setCamp, revive, isUp, floorOf, BASE, BOON, pickBoon } from './auto.js?v=e6a';
+import { mkBarks, talkAl, talkFia, setSay } from './tale.js?v=e6a';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' }, ID = { 阿爾: 'al', 菲雅: 'fia', 葛倫: 'gren' };
 const KEY = 'ember-v2-run';
@@ -50,6 +50,10 @@ const CH = [
   { id: 'c_map', lines: () => [
     [null, '阿爾攤開那張舊地圖，用炭筆把今天走過的路描上去。'], [null, '原本就有一條線，很直，一路往下。他描的那條，歪歪扭扭跟在後面。'],
     ['fia', '你的線好醜。'], ['al', '……她的線比較直。'], ['fia', '她？'], ['al', '沒、沒事！', 'Hit_A'], [null, '阿爾把地圖摺起來，摺得很快。']] },
+  { id: 'c_ember', lines: G => { G.flags.embers = 1; return [
+    ['al', '葛倫叔，你看。'], [null, '阿爾攤開手。掌心有一小撮灰，還在發亮。'], ['al', '骷髏散掉的地方撿到的。握著它……手會變暖，火也比較聽話。'],
+    ['fia', '會不會很危險啊。'], ['al', '……我不知道。'], ['al', '可是撿起來的時候，我好像聽到有人……小聲說了一個名字。'],
+    [null, '（從這一趟開始：出發時、每打完一層，都可以撿一點「餘燼」。它會改變大家怎麼打，只在這一趟有效）']]; } },
   { id: 'c_fire', lines: () => [
     ['fia', '欸。你們有沒有覺得，火比昨天亮？'], ['al', '……有嗎？'], ['fia', '我們又沒加柴。'],
     [null, '你看著火。它確實比剛生起來的時候大了一圈。柴卻一根都沒少。'], ['al', '米拉說過……火不一定要拿來燒東西。'], ['fia', '那它現在在燒什麼？'], [null, '沒有人回答。']] },
@@ -86,6 +90,15 @@ const LAND = {
   6: () => [[null, '階梯的轉角，有一個破掉的箭袋。裡面的箭都很舊了。'], [null, '每一支箭的尾巴，都刻著一道短短的線。'], ['fia', '……'], ['fia', '這是我爸的。'],
     [null, '菲雅把箭一支一支撿起來，放進自己的箭袋。'], [null, '箭袋旁邊的牆上，刻著一排短短的線。一道、一道、一道……數不完。'], [null, '再往下，階梯的底部透出暖暖的光。像是火。']],
 };
+
+// 餘燼上聽到的名字（伏筆：不解釋）
+const NAMES = ['莉娜', '老歐', '塔克', '珊', '布雷', '維克', '小雀', '洛恩', '伊妲', '哈克', '鞋匠的女兒', '守門的老人', '奈爾', '朵拉', '蓋文', '席恩', '一個很輕的聲音', '米洛', '艾絲', '某個人的爸爸'];
+async function offer(run, title, sub) {
+  const keys = Object.keys(BOON).filter(k => (run[k] || 0) < 3).sort(() => Math.random() - 0.5).slice(0, 3);
+  const nm = NAMES.slice().sort(() => Math.random() - 0.5);
+  const k = await pickBoon(keys.map((k, i) => [k, nm[i]]), run, title, sub);
+  run[k] = (run[k] || 0) + 1; banner(`${BOON[k].n}${run[k] > 1 ? ' Lv' + run[k] : ''}`, BOON[k].d(run[k]));
+}
 
 // 營火聊天（沿用實驗四）：說話改成在場景裡演
 const sayIn = lines => act(lines.map(([w, s]) => [ID[w] || null, s]));
@@ -139,7 +152,9 @@ async function dive(G, fight) {
   const ctx = { tale: true, know: G.know, ch: G.ch, hp: { gren: 15, al: G.know.al >= 2 ? 4 : 0, fia: G.know.fia >= 2 ? 4 : 0 },
     locked: { al: { ward: G.know.al ? null : '還不夠了解阿爾' }, fia: { band: G.know.fia ? null : '還不夠了解菲雅' }, gren: {} } };
   ctx.barks = mkBarks(ctx);
-  const downs = [];
+  const downs = [], boons = ctx.boons = {};
+  // 從地圖上描到的地方出發：一路走下來的那幾層，也各撿一點（不然直接從深處出發會太弱）
+  if (G.flags.embers) { const n = G.cp; for (let i = 1; i <= n; i++) await offer(boons, n > 1 ? `沿著地圖往下走，一路撿起餘燼（${i}/${n}）` : '出發前，撿起一點餘燼', i === 1 ? '握在手裡，暖暖的。決定這一趟要怎麼打。' : '同一個撿兩次會更強（最多 3 級）。'); }
   ctx.onDown = async id => { downs.push(id); await act([[id, id === 'al' ? '對、對不起……我……站不起來了……' : '……嘖。腿……不聽話了……']]); banner(`${NM[id]}受了重傷`, '退到後面，這一趟不能再打了'); };
   const mhp = id => BASE[id].hp + ctx.hp[id];
   let d = G.cp, cur = null;
@@ -155,6 +170,7 @@ async function dive(G, fight) {
     if (LAND[d] && !G.flags['land' + d]) { G.flags['land' + d] = 1; await act(up(LAND[d](G))); }
     if (LAND[d] && G.cp <= d) { G.cp = d + 1; banner('阿爾把這裡描在地圖上', `下次從第 ${d + 1} 層出發`); }
     save(G);
+    if (G.flags.embers) await offer(boons, '骷髏散掉的地方，留下了一點餘燼', '撿一個。同一個撿兩次會更強（最多 3 級）。這一趟結束就會熄掉。');
     // 休息一下：菲雅幫大家包紮
     const k = isUp('fia') ? 0.3 : 0.15; cur = {};
     for (const id of ['gren', 'al', 'fia']) cur[id] = r.hp[id] > 0 ? Math.min(mhp(id), Math.round(r.hp[id] + k * mhp(id))) : 0;

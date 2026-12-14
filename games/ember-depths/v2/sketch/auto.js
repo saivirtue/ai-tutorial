@@ -1,8 +1,8 @@
 // 草圖三：戰前安排＋自動戰鬥。
 // 樂趣放在「選擇」：誰站前排、每個人帶什麼；開打之後自動進行，你只有一次插手的機會（葛倫擋下重擊）。
 // 戰鬥規則和畫面分開：sim 部分不碰 3D，方便一次模擬上千場來調難度。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5e';
-import { PARTY } from './story.js?v=e5e';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e6a';
+import { PARTY } from './story.js?v=e6a';
 
 // ---------- 規則 ----------
 export const LOAD = {
@@ -21,11 +21,30 @@ export const FOE = {
 // 實驗四（認識他們）用三戰的版本
 export const FIGHTS_T = { 1: ['minion', 'minion', 'archer'], 2: ['minion', 'minion', 'archer', 'archer'], 3: ['minion', 'brute', 'archer', 'rear', 'rear'] };
 // t: true＝實驗四；物件＝自訂（實驗五每層自己生）。mul＝越深越強；cur＝帶著上一場剩下的血
-let SET = null, MUL = 1, CUR = null; export const useSet = (t, mul = 1, cur = null) => { SET = t === true ? FIGHTS_T : t || null; MUL = mul; CUR = cur; };
+let SET = null, MUL = 1, CUR = null, BO = {}; export const useSet = (t, mul = 1, cur = null, bo = null) => { SET = t === true ? FIGHTS_T : t || null; MUL = mul; CUR = cur; BO = bo || {}; };
+// 實驗六：餘燼（一趟之內的構築）。會改變人怎麼打，同一個撿兩次會升級（最多 3 級）
+export const BOON = {
+  taunt: { who: 'gren', tag: '守', n: '挑釁', d: l => `所有敵人改打葛倫（弓手、追兵也是）；葛倫受到的傷害 −${l * 10}%` },
+  counter: { who: 'gren', tag: '守', n: '反擊', d: l => `葛倫被打時，回砍對方 ${l * 2} 點` },
+  forge: { who: 'gren', tag: '火', n: '打鐵', d: l => `葛倫打「燃燒中」的敵人，多 ${l * 3} 點` },
+  leap: { who: 'al', tag: '火', n: '跳躍的火', d: l => `阿爾的火會再跳到另外 ${l} 個敵人` },
+  kindle: { who: 'al', tag: '火', n: '延燒', d: l => `阿爾打中的敵人會「燃燒」：3 秒內每秒 ${l} 點` },
+  warm: { who: 'al', tag: '守', n: '圍著火', d: l => `每 6 秒，全隊回 ${l * 2} 點生命` },
+  fire: { who: 'fia', tag: '火', n: '火箭', d: l => `菲雅的箭會讓敵人「燃燒」：3 秒內每秒 ${l} 點` },
+  volley: { who: 'fia', tag: '快', n: '連射', d: l => `菲雅每 ${4 - l} 箭，就多射一箭` },
+  scav: { who: 'fia', tag: '守', n: '拾荒', d: l => `每打倒一個敵人，血最少的同伴回 ${l * 3} 點` },
+  boom: { who: 'all', tag: '火', n: '爆燃', d: l => `「燃燒中」的敵人倒下時爆開：其他敵人各受 ${l * 4} 點` },
+  haste: { who: 'all', tag: '快', n: '心跳', d: l => `全隊攻擊速度 +${l * 15}%` },
+};
 const FL = n => (SET || FIGHTS)[n];
 // 實驗五：一層一場，越深越多、越強
 export const FLOORS = [null, ['minion', 'minion', 'archer'], ['minion', 'minion', 'archer', 'archer'], ['minion', 'minion', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer'], ['minion', 'brute', 'archer'], ['minion', 'brute', 'archer', 'rear']];
-export const floorOf = (d, k = 0.04) => ({ foes: FLOORS[Math.min(d, 6)], mul: 1 + k * (d - 1) + (d > 6 ? 0.08 * (d - 6) : 0) });
+// 第 7 層以後：每層多一個敵人（前面最多 6、後面最多 2），而且更強
+const EXTRA = ['archer', 'minion', 'rear', 'minion', 'archer', 'brute'];
+export const floorOf = (d, k = 0.04) => { const foes = FLOORS[Math.min(d, 6)].slice();
+  for (let i = 7; i <= d; i++) { const x = EXTRA[(i - 7) % EXTRA.length], fr = foes.filter(f => f !== 'rear').length;
+    if (x === 'rear') { if (foes.length - fr < 2) foes.push(x); } else if (fr < 6) foes.splice(fr, 0, x); }
+  return { foes, mul: 1 + k * (d - 1) + (d > 6 ? 0.06 * (d - 6) : 0) }; };
 export const FIGHTS = { 1: ['minion', 'minion', 'archer', 'archer'], 2: ['minion', 'brute', 'minion', 'archer', 'archer'] };
 export const REWARDS = [
   ['鐵匠的手藝', '葛倫生命 +10', s => { s.bonus.gren.hp += 10; }], ['火種', '阿爾攻擊 +2', s => { s.bonus.al.atk += 2; }], ['舊皮甲', '阿爾、菲雅生命 +5', s => { s.bonus.al.hp += 5; s.bonus.fia.hp += 5; }],
@@ -34,8 +53,8 @@ export const REWARDS = [
 
 // 建一場戰鬥的狀態。order: 三個 id 由前到後；lo: 每人帶的東西
 export function makeBattle(order, lo, n, bonus, alive = { gren: 1, al: 1, fia: 1 }) {
-  const B = { t: 0, party: [], foes: [], log: [], blockUsed: false, smoke: 0, blastT: -1, bandUsed: false, done: null, ev: [] };
-  for (const id of order) { if (!alive[id]) continue; const b = BASE[id], bo = bonus[id]; const mh = b.hp + bo.hp; B.party.push({ id, team: 'p', hp: CUR && CUR[id] != null ? Math.max(1, Math.min(mh, CUR[id])) : mh, mhp: mh, atk: b.atk + bo.atk, cd: b.cd / (1 + bo.spd), t: rand(0.2, 0.8), lo: lo[id], sh: 0, dead: false }); }
+  const B = { t: 0, bo: BO, warmT: 6, shots: 0, party: [], foes: [], log: [], blockUsed: false, smoke: 0, blastT: -1, bandUsed: false, done: null, ev: [] };
+  for (const id of order) { if (!alive[id]) continue; const b = BASE[id], bo = bonus[id]; const mh = b.hp + bo.hp; B.party.push({ id, team: 'p', hp: CUR && CUR[id] != null ? Math.max(1, Math.min(mh, CUR[id])) : mh, mhp: mh, atk: b.atk + bo.atk, cd: b.cd / (1 + bo.spd + (BO.haste || 0) * 0.15), t: rand(0.2, 0.8), lo: lo[id], sh: 0, dead: false }); }
   FL(n).forEach((k, src) => { const f = FOE[k]; const fh = Math.round(f.hp * MUL); B.foes.push({ id: k, src, rear: !!f.rear, team: 'e', hp: fh, mhp: fh, atk: Math.round(f.atk * (1 + (MUL - 1) * 0.6)), cd: f.cd, t: k === 'brute' ? 3 : rand(0.5, 1.2), wind: 0, dead: false }); });
   const L = id => B.party.find(p => p.id === id && !p.dead);
   const lastFront = B.foes.map(f => f.rear).lastIndexOf(false);
@@ -50,28 +69,38 @@ const live = a => a.filter(u => !u.dead);
 function dmg(B, u, d, src) {
   if (u.dead || d <= 0) return;
   if (u.team === 'p' && u.lo === 'shield') d = Math.round(d * 0.6);
+  if (u.id === 'gren' && B.bo.taunt) d = Math.max(1, Math.round(d * (1 - B.bo.taunt * 0.1)));
   if (u.sh > 0) { const a = Math.min(u.sh, d); u.sh -= a; d -= a; B.ev.push(['shield', u, a]); }
   u.hp -= d; B.ev.push(['hit', u, d, src]);
-  if (u.hp <= 0) { u.hp = 0; u.dead = true; B.ev.push(['die', u]); }
+  if (u.hp <= 0) { u.hp = 0; u.dead = true; B.ev.push(['die', u]);
+    if (u.team === 'e') { if (B.bo.scav) { const w = live(B.party).sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (w) { w.hp = Math.min(w.mhp, w.hp + B.bo.scav * 3); B.ev.push(['heal', w, B.bo.scav * 3, 'scav']); } }
+      if (B.bo.boom && u.burn > 0) { B.ev.push(['boom', u]); for (const f of live(B.foes)) dmg(B, f, B.bo.boom * 4, null); } } }
+  else if (u.id === 'gren' && B.bo.counter && src && src.team === 'e' && !src.dead) { B.ev.push(['counter', u, src]); dmg(B, src, B.bo.counter * 2, u); }
   // 繃帶：有人掉到一半以下
   const fia = B.party.find(p => p.id === 'fia' && !p.dead);
   if (u.team === 'p' && !u.dead && fia && fia.lo === 'band' && !B.bandUsed && u.hp < u.mhp / 2) { B.bandUsed = true; u.hp = Math.min(u.mhp, u.hp + 10); B.ev.push(['heal', u, 10]); }
 }
 const miss = B => B.smoke > 0 && Math.random() < 0.5;
+const ignite = (f, dps) => { if (f.dead) return; f.burn = 3; f.bdps = Math.max(f.bdps || 0, dps); };
 export function step(B, dt, wantBlock) {
   if (B.done) return; B.t += dt; B.smoke -= dt;
   if (B.retreatReq) { const u = B.party.find(p => p.id === B.retreatReq && !p.dead); if (u) { u.dead = true; u.left = true; B.retreatUsed = true; B.ev.push(['leave', u]); } B.retreatReq = null; }
   const P = live(B.party), F = live(B.foes);
   if (!F.length) { B.done = 'win'; return; } if (!B.party.find(p => p.id === 'gren' && !p.dead)) { B.done = 'lose'; return; }
+  for (const f of F) if (f.burn > 0) { const k0 = Math.ceil(f.burn); f.burn -= dt; if (Math.ceil(f.burn) < k0) { B.ev.push(['burnT', f]); dmg(B, f, f.bdps, null); } if (f.burn <= 0) f.bdps = 0; }
+  if (B.bo.warm && (B.warmT -= dt) <= 0) { B.warmT = 6; B.ev.push(['warm']); for (const p of live(B.party)) p.hp = Math.min(p.mhp, p.hp + B.bo.warm * 2); }
   if (B.blastT > 0 && (B.blastT -= dt) <= 0) { B.ev.push(['blast']); for (const f of F) dmg(B, f, 9, 'al'); if (P[0]) dmg(B, P[0], 4, 'al'); }
   for (const u of P) {
     if (u.dead) continue; const pos = live(B.party).indexOf(u);
     if (u.wallT !== undefined && (u.wallT -= dt) <= 0) { u.wallT = 4; B.ev.push(['wall']); for (const f of live(B.foes)) dmg(B, f, 2, u); }
     if (u.wardT !== undefined && (u.wardT -= dt) <= 0) { u.wardT = 5; const w = live(B.party).sort((a, b) => a.hp / a.mhp - b.hp / b.mhp)[0]; if (w) { w.sh = 5; B.ev.push(['ward', w]); } }
     if ((u.t -= dt) > 0) continue; u.t = u.cd; const fs = live(B.foes); if (!fs.length) break; const front = fs.filter(f => !f.rear), rear = fs.filter(f => f.rear);
-    if (u.id === 'gren') { const last = pos === live(B.party).length - 1 && pos > 0, tl = pos <= 1 && front.length ? front : last && rear.length ? rear : !front.length ? rear : null; if (!tl) { u.t = 0.5; continue; } const n = u.lo === 'axe' ? 2 : 1, a = u.lo === 'axe' ? Math.round(u.atk * 1.5) : u.atk; B.ev.push(['atk', u, tl[0]]); for (const f of tl.slice(0, n)) dmg(B, f, a, u); }
-    else if (u.id === 'al') { const tg = pick(fs); B.ev.push(['atk', u, tg]); dmg(B, tg, u.atk, u); }
-    else { const a = pos === 0 ? Math.ceil(u.atk / 2) : u.atk, tg = rear.length ? rear[0] : front[front.length - 1]; B.ev.push(['atk', u, tg]); if (u.lo === 'pierce') for (const f of fs) dmg(B, f, Math.max(1, a - 1), u); else dmg(B, tg, a, u); }
+    if (u.id === 'gren') { const last = pos === live(B.party).length - 1 && pos > 0, tl = pos <= 1 && front.length ? front : last && rear.length ? rear : !front.length ? rear : null; if (!tl) { u.t = 0.5; continue; } const n = u.lo === 'axe' ? 2 : 1, a = u.lo === 'axe' ? Math.round(u.atk * 1.5) : u.atk; B.ev.push(['atk', u, tl[0]]); for (const f of tl.slice(0, n)) dmg(B, f, a + (B.bo.forge && f.burn > 0 ? B.bo.forge * 3 : 0), u); }
+    else if (u.id === 'al') { const tg = pick(fs); B.ev.push(['atk', u, tg]); const hit = [tg, ...fs.filter(f => f !== tg).sort(() => Math.random() - 0.5).slice(0, B.bo.leap || 0)];
+      hit.forEach((f, i) => { if (i) B.ev.push(['leap', tg, f]); if (B.bo.kindle) ignite(f, B.bo.kindle); dmg(B, f, i ? Math.max(1, u.atk - 1) : u.atk, u); }); }
+    else { const a = pos === 0 ? Math.ceil(u.atk / 2) : u.atk, tg = rear.length ? rear[0] : front[front.length - 1]; B.ev.push(['atk', u, tg]);
+      const n = B.bo.volley && ++B.shots % (4 - B.bo.volley) === 0 ? 2 : 1; if (n === 2) B.ev.push(['volley', u]);
+      for (let k = 0; k < n; k++) { const ts = u.lo === 'pierce' ? live(B.foes) : [tg].filter(f => !f.dead); for (const f of ts) { if (B.bo.fire) ignite(f, B.bo.fire); dmg(B, f, u.lo === 'pierce' ? Math.max(1, a - 1) : a, u); } } }
   }
   for (const f of live(B.foes)) {
     const pos = live(B.foes).filter(g => g.rear === f.rear).indexOf(f), ps = live(B.party); if (!ps.length) break;
@@ -81,8 +110,9 @@ export function step(B, dt, wantBlock) {
       if (pos > 1) continue; if ((f.t -= dt) <= 0) { f.wind = FOE.brute.wind; B.ev.push(['wind', f]); if (wantBlock && wantBlock(B, f)) B.blockReq = true; } continue;
     }
     if ((f.t -= dt) > 0) continue; f.t = f.cd;
-    if (f.id === 'minion' || f.rear) { if (pos > 1) { f.t = 0.4; continue; } const tg = f.rear ? ps[ps.length - 1] : ps[0]; B.ev.push(['atk', f, tg]); if (miss(B)) B.ev.push(['miss', f]); else dmg(B, tg, f.atk, f); }
-    else { B.ev.push(['atk', f, ps[ps.length - 1]]); if (miss(B)) B.ev.push(['miss', f]); else dmg(B, ps[ps.length - 1], f.atk, f); }
+    const tgG = B.bo.taunt && ps.find(p => p.id === 'gren');
+    if (f.id === 'minion' || f.rear) { if (pos > 1) { f.t = 0.4; continue; } const tg = tgG || (f.rear ? ps[ps.length - 1] : ps[0]); B.ev.push(['atk', f, tg]); if (miss(B)) B.ev.push(['miss', f]); else dmg(B, tg, f.atk, f); }
+    else { const tg = tgG || ps[ps.length - 1]; B.ev.push(['atk', f, tg]); if (miss(B)) B.ev.push(['miss', f]); else dmg(B, tg, f.atk, f); }
   }
 }
 
@@ -107,7 +137,7 @@ function hud() {
 }
 
 export function fight(n, c) {
-  ctx = c; useSet(c.set || c.tale, c.mul || 1, c.cur || null); setCamp(false); $('cap').classList.add('hide');
+  ctx = c; useSet(c.set || c.tale, c.mul || 1, c.cur || null, c.boons); setCamp(false); $('cap').classList.add('hide');
   if (c.hp) for (const id in c.hp) st.bonus[id].hp = c.hp[id];
   return new Promise(async res => { fightDone = res; if (n === 2 && !c.tale) await reward(); showPrep(n); });
 }
@@ -117,6 +147,17 @@ function reward() { return new Promise(res => {
   const draw = () => { box.innerHTML = `<h3>撿到的東西</h3><div class="sub">選一個帶著走。</div>${opts.map((r, i) => `<button class="rew ${i === sel ? 'on' : ''}" data-r="${i}"><b>${r[0]}</b>　${r[1]}</button>`).join('')}<button class="btn main" id="prepGo" ${sel < 0 ? 'disabled' : ''}>拿這個</button>`;
     for (const b of box.querySelectorAll('[data-r]')) b.onclick = () => { sel = +b.dataset.r; smp('card', 0.3); draw(); };
     $('prepGo').onclick = () => { opts[sel][2](st); smp('chest', 0.4); box.classList.add('hide'); res(); }; };
+  draw();
+}); }
+// 撿一點餘燼：三選一（實驗六）
+export function pickBoon(opts, have, title, sub) { return new Promise(res => {
+  let sel = -1; const box = $('prep'); box.classList.remove('hide'); $('party').classList.add('hide');
+  const who = { gren: '葛倫', al: '阿爾', fia: '菲雅', all: '全隊' }, col = { gren: '#ffcf6b', al: '#ff9a5a', fia: '#9fe08a', all: '#e8d8c0' };
+  const draw = () => { box.innerHTML = `<h3>${title}</h3><div class="sub">${sub}</div>${opts.map(([k, nm], i) => { const b = BOON[k], l = (have[k] || 0) + 1;
+      return `<button class="rew ${i === sel ? 'on' : ''}" data-r="${i}"><b style="color:${col[b.who]}">${who[b.who]}・${b.n}${l > 1 ? ` Lv${l}` : ''}</b> <small style="color:#a98">［${b.tag}］</small><br>${b.d(l)}<br><small style="color:#877">……${nm}</small></button>`; }).join('')}
+    <button class="btn main" id="prepGo" ${sel < 0 ? 'disabled' : ''}>撿起來</button>`;
+    for (const b of box.querySelectorAll('[data-r]')) b.onclick = () => { sel = +b.dataset.r; smp('card', 0.3); draw(); };
+    $('prepGo').onclick = () => { smp('chest', 0.4); box.classList.add('hide'); res(opts[sel][0]); }; };
   draw();
 }); }
 function showPrep(n) {
@@ -147,7 +188,7 @@ function drawPrep() {
   const box = $('prep'), n = prep, ids = st.order.filter(id => st.alive[id]), lab = ['前排', '中排', '後排'];
   fc = forecast();
   const foes = [...new Set(FL(n))].map(k => `<span class="foe">${FOE[k].n}×${FL(n).filter(x => x === k).length}：${FOE[k].d}</span>`).join('');
-  box.innerHTML = `<h3>${(ctx && ctx.title) || `第 ${n} 戰`}・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${FL(n).includes('brute') ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}${ctx && ctx.tale ? '；同伴快撐不住時，可以叫他退下（一次）' : ''}${CUR ? '。血不會自動補滿' : ''}。</div><div>${foes}</div>
+  box.innerHTML = `<h3>${(ctx && ctx.title) || `第 ${n} 戰`}・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${FL(n).includes('brute') ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}${ctx && ctx.tale ? '；同伴快撐不住時，可以叫他退下（一次）' : ''}${CUR ? '。血不會自動補滿' : ''}。</div><div>${foes}</div>${Object.keys(BO).length ? `<div class="sub" style="color:#ffb060">這一趟的餘燼：${Object.entries(BO).map(([k, l]) => BOON[k].n + (l > 1 ? ' Lv' + l : '')).join('、')}</div>` : ''}
     <div id="slots">${ids.map((id, i) => { const d = vis.get(id).d; return `<div class="slot"><div class="pos"><button data-mv="${id}" data-d="-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>◀</button>${lab[i]}<button data-mv="${id}" data-d="1" ${i === ids.length - 1 ? 'disabled style="opacity:.3"' : ''}>▶</button></div>
       <b style="color:${d.color}">${d.name}</b><div class="fc" style="color:${fc[id].lv[2]}">預估：${fc[id].lv[1]}</div><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => lockOf(id, k) ? `<button class="lo locked" disabled>🔒 ？？？<small>${lockOf(id, k)}</small></button>` : `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
     <div class="sub" style="margin-top:8px">◀ ▶ 換位置。紅線＝那個敵人會打誰；預估是照現在的安排算的，改了會立刻更新。</div><button class="btn main" id="prepGo">開戰</button>`;
@@ -192,7 +233,7 @@ function playEvents() {
       if (u.team === 'p') { S.shake = Math.max(S.shake, 4); if (u.hp > 0 && u.hp <= u.mhp * 0.35 && !u.warned) { u.warned = true; if (u.id !== 'gren') { if (ctx && ctx.barks) { barkCd = 0; bark(u.id, 'low'); const o2 = B.party.find(p => p.id !== u.id && p.id !== 'gren' && !p.dead); if (o2) setTimeout(() => { barkCd = 0; bark(o2.id, 'allyLow', u.id); }, 1200); } else floatT(v.wx, v.wy, u.id === 'al' ? '葛倫叔……！' : '我撐不住了！', '#ffd0a0', 14); } } } hud(); }
     if (k === 'die' && v) { if (u.team === 'e') { if (Math.random() < 0.35) { const ps = B.party.filter(p => p.id !== 'gren' && !p.dead); if (ps.length) bark(pick(ps).id, 'kill'); } smp('bones', 0.5); burst(v.wx, v.wy, '#ffb060', 14, 150, 0.6); v.c.once('Death_C_Skeletons', 1.4, 99); v.dead = true; }
       else { v.c.once('Death_A', 0.7, 99); v.dead = true; tone(196, 1.6, 'sine', 0.1, -40); hud(); if (u.id !== 'gren') downQ.push({ t: 0.9, id: u.id }); else downQ.length = 0; } relayout(); }
-    if (k === 'heal' && v) { bark('fia', 'heal', u.id); floatT(v.wx, v.wy, '繃帶 +' + a, '#7aff8a', 15); smp('chest', 0.3, 1.3); hud(); }
+    if (k === 'heal' && v) { if (e[3] !== 'scav') bark('fia', 'heal', u.id); floatT(v.wx, v.wy, (e[3] === 'scav' ? '拾荒 +' : '繃帶 +') + a, '#7aff8a', 15); smp('chest', 0.3, 1.3); hud(); }
     if (k === 'ward' && v) { floatT(v.wx, v.wy, '護火', '#ffb060', 13); bark('al', 'ward', u.id); ringFx(v.wx, v.wy, 40, 0xffb060, 0.4); hud(); }
     if (k === 'shield' && v) floatT(v.wx, v.wy, '擋 ' + a, '#ffcf6b', 12);
     if (k === 'wall') { for (const f of live(B.foes)) if (f.v) burst(f.v.wx, f.v.wy, '#ff7a20', 6, 60, 0.5, 0.3, 4); smp('boom', 0.2, 1.5); }
@@ -202,6 +243,12 @@ function playEvents() {
     if (k === 'block' && v) { const ob = B.party.filter(p => p.id !== 'gren' && !p.dead); if (ob.length) { barkCd = 0; setTimeout(() => bark(pick(ob).id, 'block'), 500); } floatT(v.wx, v.wy, '擋下了！', '#ffcf6b', 17); ringFx(v.wx, v.wy, 60, 0xffcf6b, 0.4); }
     if (k === 'leave' && v) { v.left = true; v.tx = 1.9 * T; floatT(v.wx, v.wy, '退下', '#ccc', 14); barkCd = 0; bark(u.id, 'leave'); hud(); relayout(); }
     if (k === 'miss' && v) floatT(v.wx, v.wy, '打空', '#aaa', 13);
+    if (k === 'burnT' && v) burst(v.wx, v.wy, pick(['#ff7a20', '#ffb040']), 5, 50, 0.5, 0.6, 4);
+    if (k === 'boom' && v) { ringFx(v.wx, v.wy, 70, 0xff6a20, 0.35); smp('boom', 0.3, 1.3); floatT(v.wx, v.wy, '爆燃！', '#ff8a30', 15); }
+    if (k === 'leap' && u && u.v && a && a.v) shot(u.v, a.v, 0xff9a40);
+    if (k === 'counter' && v) floatT(v.wx, v.wy, '反擊！', '#ffcf6b', 13);
+    if (k === 'volley' && v) floatT(v.wx, v.wy, '連射', '#9fe08a', 12);
+    if (k === 'warm') { for (const p of live(B.party)) if (p.v) burst(p.v.wx, p.v.wy, '#ffcf6b', 4, 40, 0.6, 1, 4); hud(); }
   }
   B.ev.length = 0;
 }
