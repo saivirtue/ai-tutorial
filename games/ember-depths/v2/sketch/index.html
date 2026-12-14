@@ -39,6 +39,8 @@
     #turnBtns .btn:disabled { opacity: .35; }
     #banner { position: fixed; z-index: 4; top: 24%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .5s; text-shadow: 0 2px 8px #000; }
     #banner b { display: block; font-size: 24px; color: var(--gold); letter-spacing: 3px; } #banner span { font-size: 14px; }
+    #cap { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 40px 24px calc(34px + var(--sb)); background: linear-gradient(transparent, #000c 45%); color: #e4d8c8; font-size: 17px; line-height: 1.7; font-style: italic; text-align: center; pointer-events: none; }
+    #cap::after { content: '點一下繼續'; display: block; font-size: 11px; color: var(--dim); font-style: normal; margin-top: 6px; }
     #dlg { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; padding: 18px 20px calc(22px + var(--sb)); background: linear-gradient(transparent, #000e 22%); min-height: 36vh; display: flex; flex-direction: column; justify-content: flex-end; }
     #dlgWho { font-size: 15px; color: var(--gold); margin-bottom: 6px; min-height: 18px; }
     #dlgTxt { font-size: 18px; line-height: 1.75; max-width: 640px; } #dlgTxt.nar { color: #cfc3b4; font-style: italic; }
@@ -80,6 +82,7 @@
   <div id="prep" class="hide"></div>
   <div id="autoBar" class="hide"><button class="btn" id="btnSpeed">⏩ 2 倍速</button><button class="btn" id="btnBlock" disabled>🛡️ 葛倫擋下</button><button class="btn hide" id="btnBack" disabled>↩️ 叫人退下</button></div>
   <div id="banner"><b></b><span></span></div>
+  <div id="cap" class="hide"></div>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext">點一下繼續</div></div>
   <div id="modal" class="hide"><div id="mBox"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
   <div id="menu">
@@ -87,7 +90,8 @@
     <p>同一段劇情、同樣的敵人，兩種打法。<br>各玩一次（約 3～5 分鐘），再告訴我感覺。<br>畫面很粗糙，只看手感和心情。</p>
     <div id="loadBar"><i></i></div>
     <div id="mList" class="hide">
-      <button class="btn main" data-mode="tale">📖 實驗四：認識他們<small>三場戰鬥、兩次營火。休息時，你只來得及跟一個人說話（新）</small></button>
+      <button class="btn main" data-mode="run">🔥 實驗五：一趟一趟往下<small>從營火出發，打完一層決定要不要再往下。每次回來都有新的一段（新・會存檔）</small></button>
+      <button class="btn" data-mode="tale">📖 實驗四：認識他們<small>三場戰鬥、兩次營火。休息時，你只來得及跟一個人說話</small></button>
       <button class="btn" data-mode="auto">🧩 草圖三：戰前安排＋自動戰鬥<small>你決定誰站哪、帶什麼，然後看他們打</small></button>
       <button class="btn" data-mode="arpg">⚔️ 草圖一：即時動作<small>你操作葛倫，同伴自己打</small></button>
       <button class="btn" data-mode="turn">♟️ 草圖二：回合制<small>你指揮三個人，敵人下一步會先標出來</small></button>

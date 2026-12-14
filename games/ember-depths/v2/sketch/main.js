@@ -2,6 +2,7 @@
 import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js';
 import { story } from './story.js';
 import { tale } from './tale.js';
+import { run } from './run.js';
 
 let mode = null, last = performance.now();
 function frame(now) {
@@ -15,8 +16,8 @@ async function play(name) {
   audioInit(); $('menu').classList.add('hide');
   await fade(true);
   if (mode) mode.teardown(); hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0;
-  mode = await import({ arpg: './arpg.js', turn: './turn.js', auto: './auto.js', tale: './auto.js' }[name]); mode.setup();
-  const r = await (name === 'tale' ? tale : story)(mode.fight);
+  mode = await import({ arpg: './arpg.js', turn: './turn.js', auto: './auto.js', tale: './auto.js', run: './auto.js' }[name]); mode.setup();
+  const r = await ({ tale, run }[name] || story)(mode.fight);
   if (r === 'again') return play(name);
   $('menu').classList.remove('hide'); mode.teardown(); mode = null; return;
 }
@@ -27,6 +28,6 @@ window.__sk = { get mode() { return mode; }, play };
   catch (e) { $('loadBar').outerHTML = `<p style="color:#f88">載入失敗：${e.message}</p>`; return; }
   $('loadBar').classList.add('hide'); $('mList').classList.remove('hide');
   for (const b of document.querySelectorAll('[data-mode]')) b.onclick = () => play(b.dataset.mode);
-  const q = new URLSearchParams(location.search).get('m'); if (['arpg', 'turn', 'auto', 'tale'].includes(q)) play(q);
+  const q = new URLSearchParams(location.search).get('m'); if (['arpg', 'turn', 'auto', 'tale', 'run'].includes(q)) play(q);
   requestAnimationFrame(frame);
 })();

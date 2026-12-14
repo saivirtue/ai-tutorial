@@ -20,8 +20,12 @@ export const FOE = {
 };
 // 實驗四（認識他們）用三戰的版本
 export const FIGHTS_T = { 1: ['minion', 'minion', 'archer'], 2: ['minion', 'minion', 'archer', 'archer'], 3: ['minion', 'brute', 'archer', 'rear', 'rear'] };
-let SET = null; export const useSet = t => { SET = t ? FIGHTS_T : null; };
+// t: true＝實驗四；物件＝自訂（實驗五每層自己生）。mul＝越深越強；cur＝帶著上一場剩下的血
+let SET = null, MUL = 1, CUR = null; export const useSet = (t, mul = 1, cur = null) => { SET = t === true ? FIGHTS_T : t || null; MUL = mul; CUR = cur; };
 const FL = n => (SET || FIGHTS)[n];
+// 實驗五：一層一場，越深越多、越強
+export const FLOORS = [null, ['minion', 'minion', 'archer'], ['minion', 'minion', 'archer', 'archer'], ['minion', 'minion', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer'], ['minion', 'brute', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer', 'rear']];
+export const floorOf = (d, k = 0.07) => ({ foes: FLOORS[Math.min(d, 6)], mul: 1 + k * (d - 1) + (d > 6 ? 0.08 * (d - 6) : 0) });
 export const FIGHTS = { 1: ['minion', 'minion', 'archer', 'archer'], 2: ['minion', 'brute', 'minion', 'archer', 'archer'] };
 export const REWARDS = [
   ['鐵匠的手藝', '葛倫生命 +10', s => { s.bonus.gren.hp += 10; }], ['火種', '阿爾攻擊 +2', s => { s.bonus.al.atk += 2; }], ['舊皮甲', '阿爾、菲雅生命 +5', s => { s.bonus.al.hp += 5; s.bonus.fia.hp += 5; }],
@@ -31,8 +35,8 @@ export const REWARDS = [
 // 建一場戰鬥的狀態。order: 三個 id 由前到後；lo: 每人帶的東西
 export function makeBattle(order, lo, n, bonus, alive = { gren: 1, al: 1, fia: 1 }) {
   const B = { t: 0, party: [], foes: [], log: [], blockUsed: false, smoke: 0, blastT: -1, bandUsed: false, done: null, ev: [] };
-  for (const id of order) { if (!alive[id]) continue; const b = BASE[id], bo = bonus[id]; B.party.push({ id, team: 'p', hp: b.hp + bo.hp, mhp: b.hp + bo.hp, atk: b.atk + bo.atk, cd: b.cd / (1 + bo.spd), t: rand(0.2, 0.8), lo: lo[id], sh: 0, dead: false }); }
-  FL(n).forEach((k, src) => { const f = FOE[k]; B.foes.push({ id: k, src, rear: !!f.rear, team: 'e', hp: f.hp, mhp: f.hp, atk: f.atk, cd: f.cd, t: k === 'brute' ? 3 : rand(0.5, 1.2), wind: 0, dead: false }); });
+  for (const id of order) { if (!alive[id]) continue; const b = BASE[id], bo = bonus[id]; const mh = b.hp + bo.hp; B.party.push({ id, team: 'p', hp: CUR && CUR[id] != null ? Math.max(1, Math.min(mh, CUR[id])) : mh, mhp: mh, atk: b.atk + bo.atk, cd: b.cd / (1 + bo.spd), t: rand(0.2, 0.8), lo: lo[id], sh: 0, dead: false }); }
+  FL(n).forEach((k, src) => { const f = FOE[k]; const fh = Math.round(f.hp * MUL); B.foes.push({ id: k, src, rear: !!f.rear, team: 'e', hp: fh, mhp: fh, atk: Math.round(f.atk * (1 + (MUL - 1) * 0.6)), cd: f.cd, t: k === 'brute' ? 3 : rand(0.5, 1.2), wind: 0, dead: false }); });
   const L = id => B.party.find(p => p.id === id && !p.dead);
   const lastFront = B.foes.map(f => f.rear).lastIndexOf(false);
   if (L('gren') && L('gren').lo === 'chain' && lastFront > 0) { const [f] = B.foes.splice(lastFront, 1); B.foes.unshift(f); B.ev.push(['chain', f]); }
@@ -97,13 +101,13 @@ export function teardown() { for (const v of vis.values()) v.c.dispose(); vis.cl
 export const focus = () => ({ x: LX, y: WY(7 * T) });
 function layoutParty() { const al = st.order.filter(id => st.alive[id]); al.forEach((id, i) => { const v = vis.get(id); v.tx = PX.p[i] * T; if (!v.x) v.x = v.tx; }); }
 function hud() {
-  const list = B ? B.party : st.order.filter(id => st.alive[id]).map(id => ({ id, hp: BASE[id].hp + st.bonus[id].hp, mhp: BASE[id].hp + st.bonus[id].hp }));
+  const list = B ? B.party : st.order.filter(id => st.alive[id]).map(id => { const m = BASE[id].hp + st.bonus[id].hp; return { id, hp: CUR && CUR[id] != null ? Math.min(m, CUR[id]) : m, mhp: m }; });
   $('party').innerHTML = ['gren', 'al', 'fia'].map(id => { const d = vis.get(id).d, u = list.find(x => x.id === id), dead = !st.alive[id] || (u && u.dead && !u.left);
     return `<div class="pm ${dead ? 'dead' : ''}"><b style="color:${d.color}">${d.name}</b><div class="bar"><i style="width:${u ? clamp(u.hp / u.mhp * 100, 0, 100) : 0}%"></i></div>${u && u.sh > 0 ? '🛡️' : ''}</div>`; }).join('');
 }
 
 export function fight(n, c) {
-  ctx = c; useSet(c.tale); setCamp(false);
+  ctx = c; useSet(c.set || c.tale, c.mul || 1, c.cur || null); setCamp(false); $('cap').classList.add('hide');
   if (c.hp) for (const id in c.hp) st.bonus[id].hp = c.hp[id];
   return new Promise(async res => { fightDone = res; if (n === 2 && !c.tale) await reward(); showPrep(n); });
 }
@@ -143,7 +147,7 @@ function drawPrep() {
   const box = $('prep'), n = prep, ids = st.order.filter(id => st.alive[id]), lab = ['前排', '中排', '後排'];
   fc = forecast();
   const foes = [...new Set(FL(n))].map(k => `<span class="foe">${FOE[k].n}×${FL(n).filter(x => x === k).length}：${FOE[k].d}</span>`).join('');
-  box.innerHTML = `<h3>第 ${n} 戰・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${FL(n).includes('brute') ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}${ctx && ctx.tale ? '；同伴快撐不住時，可以叫他退下（一次）' : ''}。</div><div>${foes}</div>
+  box.innerHTML = `<h3>${(ctx && ctx.title) || `第 ${n} 戰`}・開打前</h3><div class="sub">決定誰站哪、帶什麼。開打之後就自動進行${FL(n).includes('brute') ? '；重兵蓄力時，你可以叫葛倫衝去擋一次' : ''}${ctx && ctx.tale ? '；同伴快撐不住時，可以叫他退下（一次）' : ''}${CUR ? '。血不會自動補滿' : ''}。</div><div>${foes}</div>
     <div id="slots">${ids.map((id, i) => { const d = vis.get(id).d; return `<div class="slot"><div class="pos"><button data-mv="${id}" data-d="-1" ${i === 0 ? 'disabled style="opacity:.3"' : ''}>◀</button>${lab[i]}<button data-mv="${id}" data-d="1" ${i === ids.length - 1 ? 'disabled style="opacity:.3"' : ''}>▶</button></div>
       <b style="color:${d.color}">${d.name}</b><div class="fc" style="color:${fc[id].lv[2]}">預估：${fc[id].lv[1]}</div><div class="rule">${RULE[id]}</div>${Object.entries(LOAD[id]).map(([k, [nm, ds]]) => lockOf(id, k) ? `<button class="lo locked" disabled>🔒 ？？？<small>${lockOf(id, k)}</small></button>` : `<button class="lo ${st.lo[id] === k ? 'on' : ''}" data-lo="${id}:${k}">${nm}<small>${ds}</small></button>`).join('')}</div>`; }).join('')}</div>
     <div class="sub" style="margin-top:8px">◀ ▶ 換位置。紅線＝那個敵人會打誰；預估是照現在的安排算的，改了會立刻更新。</div><button class="btn main" id="prepGo">開戰</button>`;
@@ -158,11 +162,11 @@ function start() {
   B.foes.forEach(f => { f.v = vis.get('e' + f.src); });
   const ch = B.ev.find(e => e[0] === 'chain'); if (ch && ch[1].v) { floatT(ch[1].v.wx, ch[1].v.wy, '拉過來！', '#ffcf6b', 15); smp('block', 0.5); }
   B.party.forEach(u => { u.v = vis.get(u.id); });
-  setDrone('fight'); banner(`第 ${prep} 戰`, '自動進行'); hud();
+  setDrone('fight'); banner((ctx && ctx.title) || `第 ${prep} 戰`, '自動進行'); hud();
   const sp = B.party.filter(u => u.id !== 'gren'); if (sp.length) setTimeout(() => bark(pick(sp).id, 'start'), 900);
 }
 let retreatWho = null;
-$('btnBack').onclick = () => { if (!B || B.retreatUsed || !retreatWho) return; B.retreatReq = retreatWho; B.retreatUsed = true; $('btnBack').disabled = true; $('btnBack').classList.remove('ready'); smp('step', 0.5); };
+$('btnBack').onclick = () => { if (!B || B.retreatUsed || !retreatWho) return; B.retreatReq = retreatWho; B.retreatUsed = true; if (ctx) ctx.retreatUsedBy = retreatWho; $('btnBack').disabled = true; $('btnBack').classList.remove('ready'); smp('step', 0.5); };
 $('btnSpeed').onclick = () => { speed = speed === 1 ? 2 : 1; $('btnSpeed').textContent = speed === 1 ? '⏩ 2 倍速' : '▶️ 1 倍速'; };
 $('btnBlock').onclick = () => { if (!B || B.blockUsed || B.done) return; const b = B.foes.find(f => f.id === 'brute' && !f.dead && f.wind > 0); if (!b) return; B.blockUsed = true; B.blockReq = true; $('btnBlock').disabled = true; $('btnBlock').classList.remove('ready'); const g = B.party.find(p => p.id === 'gren'); if (g) { floatT(g.v.wx, g.v.wy, '我來擋！', '#ffcf6b', 16); smp('block', 0.6); } };
 
@@ -171,7 +175,7 @@ export function update(dt) {
     if (downQ.length) { downQ[0].t -= dt; if (downQ[0].t <= 0) ctx.onDown(downQ.shift().id); }
     else { for (let i = 0; i < speed; i++) step(B, dt); playEvents(); }
     if (B.done) { const r = B.done; setDrone('calm'); $('autoBar').classList.add('hide'); for (const u of B.party) if (u.dead && !u.left && !(u.id === 'gren' && ctx && ctx.tale)) st.alive[u.id] = 0;
-      if (ctx && ctx.tale) { const g = vis.get('gren'); if (g) { g.dead = false; g.c.lock = 0; } } const f = fightDone; fightDone = null; setTimeout(() => { B = null; prep = 0; layoutParty(); f({ grenDown: r === 'lose' }); }, 1300); B.done = 'ending'; }
+      if (ctx && ctx.tale) { const g = vis.get('gren'); if (g) { g.dead = false; g.c.lock = 0; } } const hpOut = {}; for (const u of B.party) hpOut[u.id] = u.dead && !u.left ? 0 : u.hp; const f = fightDone; fightDone = null; setTimeout(() => { B = null; prep = 0; layoutParty(); f({ grenDown: r === 'lose', hp: hpOut }); }, 1300); B.done = 'ending'; }
     const brute = B && B.foes.find(f => f.id === 'brute' && !f.dead && f.wind > 0); const can = brute && !B.blockUsed && B.party.some(p => p.id === 'gren' && !p.dead);
     $('btnBlock').disabled = !can; $('btnBlock').classList.toggle('ready', !!can);
     const lowU = B && ctx && ctx.tale && !B.retreatUsed && !B.done && B.party.filter(p => p.id !== 'gren' && !p.dead && p.hp <= p.mhp * 0.4).sort((a, b) => a.hp - b.hp)[0];
@@ -232,7 +236,7 @@ export function idle(dt) {
     v.c.place(v.wx, v.wy, v.camp ? v.camp[2] : (k.startsWith('e') && !v.rear) || v.back > 0 ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.dead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? 'Running_A' : 'Idle'); if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.c.emissive(0, 0); } v.c.mixer.update(dt); }
   for (const f of flying) { f.t += dt * 4; f.m.position.set(f.x * U, 1.4 + Math.sin(f.t * Math.PI) * 0.6, (f.y0 + (f.y1 - f.y0) * f.t) * U); if (f.t >= 1) { f.m.visible = false; f.done = true; } }
   for (let i = flying.length - 1; i >= 0; i--) if (flying[i].done) flying.splice(i, 1);
-  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); camUpdate(dt, LX, WY((vis.get('e4') && vis.get('e4').rear ? 6.3 : 6.9) * T) + (sheet ? SHEET_OFF : camp ? 25 : 0), 0, camp ? 44 : PITCH, camp ? 27 : DIST, camp ? 0 : portrait ? 9 : 0);
+  const portrait = S.W < S.H, sheet = !$('prep').classList.contains('hide'); if (camT) camUpdate(dt, camT.wx, camT.wy + 12, 0, 30, 17, 0); else camUpdate(dt, LX, WY((vis.get('e4') && vis.get('e4').rear ? 6.3 : 6.9) * T) + (sheet ? SHEET_OFF : camp ? 25 : 0), 0, camp ? 44 : PITCH, camp ? 27 : DIST, camp ? 0 : portrait ? 9 : 0);
   $('party').classList.toggle('hide', sheet);
 }
 export function draw(o) {
@@ -257,10 +261,29 @@ export function draw(o) {
   if (!B && prep) for (const [k, v] of vis) if (k.startsWith('e')) { const [x, y, ok] = project(v.wx, 3.4, v.wy); if (ok) { o.font = 'bold 12px sans-serif'; o.fillStyle = '#f0b0a0'; o.strokeStyle = '#000'; o.lineWidth = 3; o.strokeText(FOE[v.foe].n, x, y); o.fillText(FOE[v.foe].n, x, y); } }
 }
 function drawBubbles(o) {
-  for (const b of bubbles) { const v = vis.get(b.id); if (!v || v.dead) continue; const [x, y0, ok] = project(v.wx, 4.4, v.wy); if (!ok) continue;
-    o.font = 'bold 13px sans-serif'; const w = o.measureText(b.s).width + 16, h = 24, y = y0 - 18, xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
-    o.globalAlpha = clamp(b.t * 3, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 9); o.fill();
-    o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 6); o.fill();
-    o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1); o.globalAlpha = 1; }
+  for (const b of bubbles) { const v = vis.get(b.id); if (!v || (v.dead && b.t < 100) || !v.c.root.visible) continue; const [x, y0, ok] = project(v.wx, 4.4, v.wy); if (!ok) continue;
+    const big = b.t > 100, fs = big ? 16 : 13, lh = fs + 6; o.font = `bold ${fs}px sans-serif`; const L = wrap(o, b.s, Math.min(S.W - 40, big ? 300 : 240));
+    const w = Math.max(...L.map(l => o.measureText(l).width)) + 20, h = L.length * lh + 10, y = Math.max(h / 2 + 8, y0 - 12 - h / 2), xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
+    o.globalAlpha = clamp(b.t * 3, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 10); o.fill();
+    o.beginPath(); o.moveTo(x - 6, y + h / 2 - 1); o.lineTo(x + 6, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 8); o.fill();
+    if (big) { o.font = 'bold 12px sans-serif'; o.fillStyle = v.d ? v.d.color : '#fff'; o.lineWidth = 3; o.strokeStyle = '#000'; o.strokeText(v.d.name, xx - w / 2 + 22, y - h / 2 - 2); o.fillText(v.d.name, xx - w / 2 + 22, y - h / 2 - 2); o.font = `bold ${fs}px sans-serif`; }
+    o.fillStyle = '#2a1a10'; L.forEach((l, i) => o.fillText(l, xx, y - h / 2 + 5 + lh / 2 + i * lh)); o.globalAlpha = 1; }
 }
-export const _t = { get st() { return st; }, get B() { return B; }, get prepN() { return prep; }, redraw: () => { layoutParty(); drawPrep(); }, start, makeBattle, step };
+function wrap(o, s, mw) { const out = []; let cur = ''; for (const ch of s) { if (o.measureText(cur + ch).width > mw && cur) { out.push(cur); cur = ''; } cur += ch; } if (cur) out.push(cur); return out; }
+// 在場景裡演：[[誰（null＝旁白）, 一句話, 動作?]]。誰說話，鏡頭就靠過去，話冒在頭上；點一下下一句
+let camT = null;
+const tap = () => new Promise(r => setTimeout(() => { const h = e => { if (e.target.closest && e.target.closest('#mute')) return; removeEventListener('click', h, true); r(); }; addEventListener('click', h, true); }, 220));
+export async function act(lines) {
+  ui.busy = true;
+  for (const [id, s, an] of lines) {
+    bubbles.length = 0; const v = id && vis.get(id);
+    if (v && v.c.root.visible) { bubbles.push({ id, s, t: 1e9 }); camT = v; $('cap').classList.add('hide'); if (an) v.c.once(an, 1, 1.4); tone(rand(300, 420), 0.05, 'triangle', 0.02); }
+    else { $('cap').textContent = s; $('cap').classList.remove('hide'); if (!lines.some(l => l[0])) camT = null; }
+    await tap();
+  }
+  bubbles.length = 0; camT = null; $('cap').classList.add('hide'); ui.busy = false;
+}
+// 回到營火：倒下的人回來了（實驗五）
+export const isUp = id => !!(st && st.alive[id]);
+export function revive() { CUR = null; for (const id of ['gren', 'al', 'fia']) { st.alive[id] = 1; const v = vis.get(id); v.dead = false; v.left = false; v.c.lock = 0; v.c.root.visible = true; v.c.play('Idle'); } layoutParty(); hud(); }
+export const _t = { get st() { return st; }, get bubbles() { return bubbles; }, get B() { return B; }, get prepN() { return prep; }, redraw: () => { layoutParty(); drawPrep(); }, start, makeBattle, step };
