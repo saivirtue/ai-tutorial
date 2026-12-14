@@ -8,24 +8,26 @@ import { setCamp } from './auto.js';
 const NM = { al: '阿爾', fia: '菲雅' };
 
 // 戰鬥中頭上冒出的話
-const BARKS = {
+const mkBarks = ctx => ({
   al: {
-    start: ['我、我準備好了！', '火……火……好。', '這次我不會發抖。'],
+    start: ['我、我準備好了！', '火……火……好。', '這次我不會發抖。', () => ctx.know.al >= 2 ? '米拉，等我。我有話要說。' : '……不要踢到石頭。'],
     low: ['好痛……', '我還可以……！', '葛倫叔……'],
     allyLow: { fia: '菲雅！！' },
     block: ['謝、謝謝葛倫叔……', '哇……'],
     kill: ['打、打中了！', '……呼。'],
-    ward: { gren: '罩住你了！', fia: '菲雅，罩住了！', al: '罩住自己……好像有點丟臉。' },
+    ward: { gren: () => ctx.know.al ? '選好了——罩住你！' : '罩住你了！', fia: '菲雅，罩住了！', al: '罩住自己……好像有點丟臉。' },
+    leave: [() => ['對、對不起……我退到後面……', '我……我在後面罩著你們！', '這次我不躲……好、好啦，我退。'][ctx.know.al]],
   },
   fia: {
     start: ['看我的！', '阿爾，別發呆！', '米拉，等我們。'],
-    low: ['沒事沒事，小傷！', '嘖……', '這點……不算什麼……'],
+    low: ['沒事沒事，小傷！', '嘖……', '這點……不算什麼……', () => ctx.know.fia ? '我不要……再讓人等……' : '……還好啦。'],
     allyLow: { al: '阿爾，躲我後面！' },
     block: ['葛倫叔好帥！', '喂，別一個人扛啊！'],
     kill: ['下一個！', '爸，你看到了嗎。', '太慢了！'],
-    heal: { gren: '別動，我綁給你看。', al: '笨蛋，別亂動。', fia: '……自己綁。習慣了。' },
+    heal: { gren: () => ctx.ch.fia1 === 0 ? '說好綁給你看的！' : '別動，爸爸的繃帶。', al: '笨蛋，別亂動。', fia: '……自己綁。習慣了。' },
+    leave: [() => ['我才不要退……好啦好啦！', '……換我在後面等。很討厭耶。', '……換我等你。要回來喔。'][ctx.know.fia]],
   },
-};
+});
 
 // 倒下前的最後一句。know: 0 沒聊過、1 聊過、2 聊得很深；c = 那次聊天你選的話
 const LAST = {
@@ -108,6 +110,16 @@ async function talkFia(ctx) {
   ctx.know.fia++;
 }
 
+// 葛倫倒下：還有人活著，就會把你拖回來
+async function rescue(ctx) {
+  const alive = ['al', 'fia'].filter(id => !ctx.dead.has(id)); if (!alive.length) return false;
+  setCamp(true);
+  await say([[null, '你倒下了。'], [null, '再睜開眼睛的時候，你靠在牆邊。有人用盡力氣把你拖了出來。']]);
+  if (alive.includes('fia')) await say([['菲雅', '你嚇死我了……！'], ['菲雅', ctx.know.fia ? '我說過，等人很討厭。不准再讓我等。' : '……下次不准這樣。'], [null, '你的手臂上纏著一圈發白的繃帶。']]);
+  else await say([['阿爾', '葛、葛倫叔……你醒了……'], ['阿爾', ctx.know.al ? '我罩不住你……對不起……可是我拖得動你。' : '我……我拖得動你喔。'], [null, '他的手在發抖，但沒有放開你的袖子。']]);
+  return true;
+}
+
 // 一次營火：先面對失去的人，再選一個人說話
 async function campfire(ctx, n) {
   setCamp(true); setDrone('calm');
@@ -141,8 +153,9 @@ async function campfire(ctx, n) {
 }
 
 export async function tale(fight) {
-  const ctx = { tale: true, dead: new Set(), newDead: [], know: { al: 0, fia: 0 }, ch: {}, hp: { al: 0, fia: 0 }, barks: BARKS,
+  const ctx = { tale: true, dead: new Set(), newDead: [], know: { al: 0, fia: 0 }, ch: {}, hp: { gren: 15, al: 0, fia: 0 },
     locked: { al: { ward: '還不夠了解阿爾' }, fia: { band: '還不夠了解菲雅' }, gren: {} } };
+  ctx.barks = mkBarks(ctx);
   ctx.onDown = async id => {
     ctx.dead.add(id); ctx.newDead.push(id);
     const k = ctx.know[id], c = k === 1 ? ctx.ch[id + '1'] : ctx.ch[id + '2'], line = k === 0 ? LAST[id][0] : LAST[id][k][c];
@@ -158,14 +171,17 @@ export async function tale(fight) {
     ['菲雅', '葛倫叔！等一下——阿爾，你可以不要每一顆石頭都踢到嗎。'],
     ['阿爾', '對、對不起……很暗……'],
     ['菲雅', '我們跟來了。不准趕我們回去，我已經想好十個理由了。'],
+    ['菲雅', '繃帶我也帶了。我爸的，很好用。'],
+    [null, '阿爾手裡捏著一張舊地圖，捏得都皺了。往下的路上，有人用炭筆描過一遍。'],
   ]);
   ctx.c1 = await choose(null, '你看著這兩個孩子。', ['「回去。」', '「……跟緊我。」', '「情況不對，你們就先跑。」']);
   await say([
     [[['菲雅', '理由一：你一個人打不過。'], ['菲雅', '理由二到十我忘了。反正不回去。'], ['阿爾', '……對不起，葛倫叔。我們會小心的。']], [['菲雅', '嘿嘿。就知道你會這樣說。'], ['阿爾', '我、我會跟緊的。']], [['菲雅', '好啊。那你呢？你會跑嗎？'], [null, '你沒有回答。阿爾低頭看著自己的鞋。']]][ctx.c1],
   ].flat());
   for (let n = 1; n <= 3; n++) {
+    if (n === 3) await say([[null, '走沒多久，身後傳來骨頭摩擦的聲音。'], [null, '有東西，從你們來的路上跟上來了。'], ['菲雅', '前面也有……我們被夾住了。']]);
     const r = await fight(n, ctx);
-    if (r.grenDown) return end(ctx, true);
+    if (r.grenDown) { if (!await rescue(ctx)) return end(ctx, true); }
     if (n < 3) await campfire(ctx, n);
   }
   return end(ctx, false);
@@ -186,11 +202,13 @@ async function end(ctx, grenDown) {
     else if (!alD) await say([['阿爾', '……菲雅的爸爸，也是下去點火的。'], [null, '他沒有說完。你們都懂。'], [null, '阿爾背著菲雅的弓，站得比平常直。']]);
     else if (!fiD) await say([['菲雅', '點火……我爸就是下去點火的。'], ['菲雅', '葛倫叔。我爸到底，去了哪裡？'], [null, '你回答不出來。菲雅把阿爾的法杖背好，先往下走了。']]);
     else await say([[null, '你一個人，把那行字讀了很多遍。'], [null, '沒有人可以問。']]);
+    if (!fiD) await say([[null, '你的手被石頭割破了。菲雅一把抓過去，用那捲發白的繃帶纏了兩圈。'], ['菲雅', ctx.know.fia ? (ctx.ch.fia1 === 0 ? '說好綁給你看的。……很快吧？' : '我爸教的。很快吧？') : '……別看，我綁得很醜。']]);
+    if (!alD) await say([[null, '阿爾攤開那張舊地圖。炭筆描過的那條線，一路畫到了這面牆。'], ['阿爾', ctx.know.al >= 2 ? '……是她描的。她拿著我的地圖，一路走到這裡。這次那句話，我會自己跟她說。' : '這條線……是誰描的？'], ...(ctx.know.al >= 2 ? [] : [[null, '阿爾低下頭，把地圖摺好，沒有再說話。']])]);
     await say([[null, '下面還有階梯。很深。'], [null, '（待續）']]);
   }
   await wait(300);
   const lost = [alD && '阿爾', fiD && '菲雅'].filter(Boolean);
   return new Promise(res => modal('實驗四到這裡', `<p>${grenDown ? '葛倫倒下了。' : lost.length ? `你失去了${lost.join('和')}。` : '三個人都活了下來。'}</p>
-    <p class="dim">想聽你說（一句話就好）：</p><p>1. 現在，你記得誰說過的哪一句話？</p><p>2. 休息時只能跟一個人說話，你怎麼選的？為什麼？</p><p>3. 有人倒下（或差點倒下）時，跟草圖三比起來，感覺有不一樣嗎？</p>`,
+    <p class="dim">想聽你說（一句話就好）：</p><p>1. 現在，你記得誰說過的哪一句話？</p><p>2. 休息時只能跟一個人說話，你怎麼選的？為什麼？</p><p>3. 有沒有哪一刻，你很想救誰？（有沒有按「叫他退下」）</p>`,
     [['再玩一次', () => res('again')], ['回到選單', () => res('other'), 'main']]));
 }

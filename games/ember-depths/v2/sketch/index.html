@@ -67,7 +67,7 @@
     #prepGo { width: 100%; margin-top: 10px; position: sticky; bottom: 0; box-shadow: 0 -8px 16px #0b080e; }
     .rew { display: block; width: 100%; text-align: left; margin: 5px 0; padding: 10px; background: #241a2c; color: var(--ink); border: 1px solid #7a5a3a; border-radius: 10px; font-size: 14px; } .rew.on { border-color: var(--gold); background: #3a2a14; }
     #autoBar { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 10px 12px calc(14px + var(--sb)); display: flex; gap: 8px; background: linear-gradient(transparent, #0b080ed0 40%); }
-    #autoBar .btn { flex: 1; } #autoBar .btn:disabled { opacity: .3; } #btnBlock.ready { box-shadow: 0 0 16px 4px #ffb040; border-color: #ffd080; animation: pulse .5s infinite alternate; } @keyframes pulse { to { transform: scale(1.04); } }
+    #autoBar .btn { flex: 1; padding-left: 4px; padding-right: 4px; font-size: 14px; } #autoBar .btn.hide { display: none; } #autoBar .btn:disabled { opacity: .3; } #btnBlock.ready, #btnBack.ready { box-shadow: 0 0 16px 4px #ffb040; border-color: #ffd080; animation: pulse .5s infinite alternate; } @keyframes pulse { to { transform: scale(1.04); } }
     #ver { position: fixed; z-index: 17; bottom: calc(6px + var(--sb)); right: 10px; font-size: 11px; color: #665; pointer-events: none; }
   </style>
 </head>
@@ -78,7 +78,7 @@
   <button class="rbtn hide" id="btnSkill">📣<small>怒吼</small><u></u></button>
   <div id="turnBar" class="hide"><div id="turnInfo"></div><div id="turnBtns"></div></div>
   <div id="prep" class="hide"></div>
-  <div id="autoBar" class="hide"><button class="btn" id="btnSpeed">⏩ 2 倍速</button><button class="btn" id="btnBlock" disabled>🛡️ 葛倫擋下（1 次）</button></div>
+  <div id="autoBar" class="hide"><button class="btn" id="btnSpeed">⏩ 2 倍速</button><button class="btn" id="btnBlock" disabled>🛡️ 葛倫擋下</button><button class="btn hide" id="btnBack" disabled>↩️ 叫人退下</button></div>
   <div id="banner"><b></b><span></span></div>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext">點一下繼續</div></div>
   <div id="modal" class="hide"><div id="mBox"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
