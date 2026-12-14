@@ -2,9 +2,9 @@
 // 營火是起點。往下一層打一場，打完決定「再往下」還是「回營火」。血不會補滿，越深越強。
 // 每次回到營火，都演一段沒看過的（看過的不再演）；劇情在場景裡演，不放在黑框裡。
 // 阿爾的地圖＝存檔點：走到有米拉痕跡的那一層，就描上去，下次從那裡出發。
-import { choose, banner, fade, setDrone, wait, modal } from './engine.js';
-import { act, setCamp, revive, isUp, floorOf, BASE } from './auto.js';
-import { mkBarks, talkAl, talkFia, setSay } from './tale.js';
+import { choose, banner, fade, setDrone, wait, modal } from './engine.js?v=e5c';
+import { act, setCamp, revive, isUp, floorOf, BASE } from './auto.js?v=e5c';
+import { mkBarks, talkAl, talkFia, setSay } from './tale.js?v=e5c';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' }, ID = { 阿爾: 'al', 菲雅: 'fia', 葛倫: 'gren' };
 const KEY = 'ember-v2-run';

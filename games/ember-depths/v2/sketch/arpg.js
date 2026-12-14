@@ -1,7 +1,7 @@
 // 草圖一：即時動作。你操作葛倫；阿爾、菲雅由電腦控制，會自己打、自己閃（不一定閃得掉）
 import { $, S, T, U, rand, clamp, dist, angDiff, CLIPS, Char, buildArena, addProp, moveEnt, teleFx, dropFx, slashFx, ringFx, ball, burst, flash, floatT, smp, tone, setDrone,
-  camUpdate, worldDir, project, banner, wait } from './engine.js';
-import { PARTY } from './story.js';
+  camUpdate, worldDir, project, banner, wait } from './engine.js?v=e5c';
+import { PARTY } from './story.js?v=e5c';
 
 const STAT = { gren: { hp: 170, dmg: 17, aspd: 1.3, rng: 66, move: 150 }, al: { hp: 55, dmg: 13, aspd: 0.85, rng: 250, move: 132, dodge: 0.3 }, fia: { hp: 65, dmg: 9, aspd: 1.5, rng: 290, move: 155, dodge: 0.65 } };
 const EN = { minion: { hp: 34, dmg: 14, spd: 85, r: 14, model: 'skel_minion', sc: 1 }, archer: { hp: 24, dmg: 12, spd: 80, r: 14, model: 'skel_rogue', sc: 1, w: 'w_crossbow' }, brute: { hp: 110, dmg: 30, spd: 60, r: 20, model: 'skel_warrior', sc: 1.28, w: 'w_axe', sh: 'w_shield_large_a' } };

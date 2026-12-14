@@ -1,8 +1,8 @@
 // 草圖三：戰前安排＋自動戰鬥。
 // 樂趣放在「選擇」：誰站前排、每個人帶什麼；開打之後自動進行，你只有一次插手的機會（葛倫擋下重擊）。
 // 戰鬥規則和畫面分開：sim 部分不碰 3D，方便一次模擬上千場來調難度。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js';
-import { PARTY } from './story.js';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5c';
+import { PARTY } from './story.js?v=e5c';
 
 // ---------- 規則 ----------
 export const LOAD = {
@@ -273,16 +273,19 @@ function wrap(o, s, mw) { const out = []; let cur = ''; for (const ch of s) { if
 // 在場景裡演：[[誰（null＝旁白）, 一句話, 動作?]]。誰說話，鏡頭就靠過去，話冒在頭上；點一下下一句
 let camT = null;
 // iPhone 的 Safari：點空白處不會觸發 click，所以演出時蓋一層「可以點」的透明層
-const tap = () => new Promise(r => { const el = $('tap'); el.classList.remove('hide'); el.onclick = null; setTimeout(() => { el.onclick = e => { e.preventDefault(); el.onclick = null; r(); }; }, 220); });
+const tap = () => new Promise(r => { const el = $('tap'); el.classList.remove('hide'); let ok = false; const t0 = performance.now();
+  const go = e => { if (ok || performance.now() - t0 < 220) return; ok = true; if (e.cancelable) e.preventDefault(); el.onpointerup = el.ontouchend = el.onclick = null; r(); };
+  el.onpointerup = go; el.ontouchend = go; el.onclick = go; });
+let actN = 0;
 export async function act(lines) {
-  ui.busy = true;
+  ui.busy = true; const my = ++actN;
   for (const [id, s, an] of lines) {
     bubbles.length = 0; const v = id && vis.get(id);
     if (v && v.c.root.visible) { bubbles.push({ id, s, t: 1e9 }); camT = v; $('cap').classList.add('hide'); if (an) v.c.once(an, 1, 1.4); tone(rand(300, 420), 0.05, 'triangle', 0.02); }
     else { $('cap').textContent = s; $('cap').classList.remove('hide'); if (!lines.some(l => l[0])) camT = null; }
     await tap();
   }
-  bubbles.length = 0; camT = null; $('cap').classList.add('hide'); $('tap').classList.add('hide'); ui.busy = false;
+  bubbles.length = 0; camT = null; $('cap').classList.add('hide'); ui.busy = false; setTimeout(() => { if (actN === my) $('tap').classList.add('hide'); }, 400);
 }
 // 回到營火：倒下的人回來了（實驗五）
 export const isUp = id => !!(st && st.alive[id]);
