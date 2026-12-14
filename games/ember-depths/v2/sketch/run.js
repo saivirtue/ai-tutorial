@@ -2,9 +2,9 @@
 // 營火是起點。往下一層打一場，打完決定「再往下」還是「回營火」。血不會補滿，越深越強。
 // 每次回到營火，都演一段沒看過的（看過的不再演）；劇情在場景裡演，不放在黑框裡。
 // 阿爾的地圖＝存檔點：走到有米拉痕跡的那一層，就描上去，下次從那裡出發。
-import { choose, banner, fade, setDrone, wait, modal } from './engine.js?v=e5d';
-import { act, setCamp, revive, isUp, floorOf, BASE } from './auto.js?v=e5d';
-import { mkBarks, talkAl, talkFia, setSay } from './tale.js?v=e5d';
+import { choose, banner, fade, setDrone, wait, modal } from './engine.js?v=e5e';
+import { act, setCamp, revive, isUp, floorOf, BASE } from './auto.js?v=e5e';
+import { mkBarks, talkAl, talkFia, setSay } from './tale.js?v=e5e';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' }, ID = { 阿爾: 'al', 菲雅: 'fia', 葛倫: 'gren' };
 const KEY = 'ember-v2-run';
@@ -19,16 +19,29 @@ const up = lines => lines.filter(l => !l[0] || l[0] === 'gren' || isUp(l[0]));
 // 所以每一趟回來都推進「一章」，就算這趟倒下、沒走更深也一樣；閒聊只當配菜（一兩句的反應）。
 // 1) 先對這趟發生的事有反應（短）
 function react(G) {
-  const L = G.last, st = ['al', 'fia'].filter(id => !L.downs.includes(id)), out = [];
-  if (L.how === 'fall' && !G.seen.fall1) { G.seen.fall1 = 1;
-    out.push([null, '你睜開眼睛。營火在燒，你躺在火堆旁邊。'],
-      ...(st.includes('fia') ? [['fia', '你醒啦！……我拖你回來的。你好重。', 'Hit_A'], [null, '你的手臂上，纏著一圈洗得發白的繃帶。']]
-        : st.includes('al') ? [['al', '葛、葛倫叔……我拖你回來的……我的手到現在還在抖。']]
-        : [['fia', '……葛倫叔，我們是怎麼回來的？'], ['al', '我、我倒下的時候，最後看到的是……火。']]));
-  } else if (L.how === 'fall') out.push([null, '你又在營火旁醒來。'], ...(st.length ? [] : [['fia', '……又來了。到底是誰把我們拖回來的？']]));
-  if (L.downs.includes('al')) out.push(...(G.seen.dAl ? [['al', '……對不起。']] : [['al', '對不起……我又拖累大家了。'], ['fia', '手伸出來。我爸的繃帶，別浪費。'], [null, '菲雅幫阿爾纏了兩圈，打了一個很醜的結。']])), G.seen.dAl = 1;
-  if (L.downs.includes('fia')) out.push(...(G.seen.dFia ? [['fia', '小傷啦。']] : [['fia', '小傷啦，不要那樣看我。'], [null, '她單手給自己纏繃帶，纏了三次都沒纏好。阿爾默默捏住了另一頭。']])), G.seen.dFia = 1;
-  if (L.how === 'back' && !L.downs.length) out.push(G.seen.back1 ? ['fia', '回來啦。'] : ['fia', '回來啦？……我明明還可以打的。']), G.seen.back1 = 1;
+  const L = G.last, out = [];
+  if (L.how === 'fall') {
+    // 老闆：「為什麼死了，回去就像自然復活？」→ 這不自然，而且他們自己也發現了。每倒一次，火亮一點，有人忘掉一點東西
+    const n = G.falls = (G.falls || (G.seen.fall1 ? 1 : 0)) + 1; G.seen.fall1 = 1;
+    const st = ['al', 'fia'].filter(id => !L.downs.includes(id));
+    out.push(...[
+      [[null, '你睜開眼睛。營火在燒，你躺在火堆旁邊。'],
+        ...(st.length ? [[st[0], st[0] === 'fia' ? '我記得我衝過去要扶你。然後……就在這裡了。' : '我、我記得我想拉你……一眨眼，就在這裡了。']]
+          : [['fia', '……葛倫叔，我們是怎麼回來的？'], ['al', '我倒下的時候，最後看到的是……火。']]),
+        [null, '火好像比你們出發的時候，亮了一點。']],
+      [[null, '你又在營火旁醒來。'], ['fia', '葛倫叔。我記得那一下。我……應該起不來的。'], ['al', '我、我也是。'],
+        [null, '你看自己的手臂。那道傷口不見了，連疤都沒有。'], ['fia', '……這不是「回來」。這不對。']],
+      [[null, '又一次，你在火旁醒來。'], ['fia', '……奇怪。'], ['fia', '我爸幫我綁繃帶的時候，都會哼一首歌。'], ['fia', '我想不起來是哪一首了。'], [null, '營火又亮了一點。']],
+      [[null, '你在火旁醒來。'], ['al', '葛倫叔……米拉來借書的時候，都借哪幾本？'], ['al', '我明明……每一本都記得的。'], [null, '火很暖。暖得讓人想哭。']],
+      [[null, '你又在火旁醒來。火又亮了一點。沒有人說話。']],
+    ][Math.min(n, 5) - 1]);
+  } else {
+    // 同伴倒下但葛倫還站著：是你把他背回來的（受了重傷，不是死）
+    for (const id of L.downs) { out.push([null, `你背著${NM[id]}，回到營火旁。`]);
+      if (id === 'al') out.push(...(G.seen.dAl ? [['al', '……對不起。']] : [['al', '對不起……我又拖累大家了。'], ['fia', '手伸出來。我爸的繃帶，別浪費。'], [null, '菲雅幫阿爾纏了兩圈，打了一個很醜的結。']])), G.seen.dAl = 1;
+      else out.push(...(G.seen.dFia ? [['fia', '小傷啦。']] : [['fia', '小傷啦，不要那樣看我。'], [null, '她單手給自己纏繃帶，纏了三次都沒纏好。阿爾默默捏住了另一頭。']])), G.seen.dFia = 1; }
+    if (!L.downs.length) out.push(G.seen.back1 ? ['fia', '回來啦。'] : ['fia', '回來啦？……我明明還可以打的。']), G.seen.back1 = 1;
+  }
   if (G.flags.retreated && !G.seen.pass) { G.seen.pass = 1; out.push(G.flags.retreated === 'al' ? ['al', '剛剛……謝謝你叫我退下。'] : ['fia', '剛剛幹嘛叫我退下。……好啦，謝謝。']); }
   return up(out);
 }
@@ -127,7 +140,7 @@ async function dive(G, fight) {
     locked: { al: { ward: G.know.al ? null : '還不夠了解阿爾' }, fia: { band: G.know.fia ? null : '還不夠了解菲雅' }, gren: {} } };
   ctx.barks = mkBarks(ctx);
   const downs = [];
-  ctx.onDown = async id => { downs.push(id); await act([[id, id === 'al' ? '對、對不起……我……先休息一下……' : '……嘖。我先……回去等你們……']]); banner(`${NM[id]}倒下了`, '這一趟沒辦法再打了'); };
+  ctx.onDown = async id => { downs.push(id); await act([[id, id === 'al' ? '對、對不起……我……站不起來了……' : '……嘖。腿……不聽話了……']]); banner(`${NM[id]}受了重傷`, '退到後面，這一趟不能再打了'); };
   const mhp = id => BASE[id].hp + ctx.hp[id];
   let d = G.cp, cur = null;
   for (;;) {

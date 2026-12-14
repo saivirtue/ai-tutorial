@@ -1,8 +1,8 @@
 // 草圖入口：載入模型 → 選打法 → 跑同一段劇情
-import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js?v=e5d';
-import { story } from './story.js?v=e5d';
-import { tale } from './tale.js?v=e5d';
-import { run } from './run.js?v=e5d';
+import { $, S, ui, loadAssets, resize, render, audioInit, fade, hideFx, hideBalls } from './engine.js?v=e5e';
+import { story } from './story.js?v=e5e';
+import { tale } from './tale.js?v=e5e';
+import { run } from './run.js?v=e5e';
 
 let mode = null, last = performance.now();
 function frame(now) {
@@ -16,7 +16,7 @@ async function play(name) {
   audioInit(); $('menu').classList.add('hide');
   await fade(true);
   if (mode) mode.teardown(); hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0;
-  mode = await import({ arpg: './arpg.js?v=e5d', turn: './turn.js?v=e5d', auto: './auto.js?v=e5d', tale: './auto.js?v=e5d', run: './auto.js?v=e5d' }[name]); mode.setup();
+  mode = await import({ arpg: './arpg.js?v=e5e', turn: './turn.js?v=e5e', auto: './auto.js?v=e5e', tale: './auto.js?v=e5e', run: './auto.js?v=e5e' }[name]); mode.setup();
   const r = await ({ tale, run }[name] || story)(mode.fight);
   if (r === 'again') return play(name);
   $('menu').classList.remove('hide'); mode.teardown(); mode = null; return;

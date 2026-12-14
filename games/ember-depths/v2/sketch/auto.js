@@ -1,8 +1,8 @@
 // 草圖三：戰前安排＋自動戰鬥。
 // 樂趣放在「選擇」：誰站前排、每個人帶什麼；開打之後自動進行，你只有一次插手的機會（葛倫擋下重擊）。
 // 戰鬥規則和畫面分開：sim 部分不碰 3D，方便一次模擬上千場來調難度。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5d';
-import { PARTY } from './story.js?v=e5d';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, project, banner, wait, ui } from './engine.js?v=e5e';
+import { PARTY } from './story.js?v=e5e';
 
 // ---------- 規則 ----------
 export const LOAD = {
@@ -24,8 +24,8 @@ export const FIGHTS_T = { 1: ['minion', 'minion', 'archer'], 2: ['minion', 'mini
 let SET = null, MUL = 1, CUR = null; export const useSet = (t, mul = 1, cur = null) => { SET = t === true ? FIGHTS_T : t || null; MUL = mul; CUR = cur; };
 const FL = n => (SET || FIGHTS)[n];
 // 實驗五：一層一場，越深越多、越強
-export const FLOORS = [null, ['minion', 'minion', 'archer'], ['minion', 'minion', 'archer', 'archer'], ['minion', 'minion', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer'], ['minion', 'brute', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer', 'rear']];
-export const floorOf = (d, k = 0.07) => ({ foes: FLOORS[Math.min(d, 6)], mul: 1 + k * (d - 1) + (d > 6 ? 0.08 * (d - 6) : 0) });
+export const FLOORS = [null, ['minion', 'minion', 'archer'], ['minion', 'minion', 'archer', 'archer'], ['minion', 'minion', 'archer', 'rear'], ['minion', 'brute', 'archer', 'archer'], ['minion', 'brute', 'archer'], ['minion', 'brute', 'archer', 'rear']];
+export const floorOf = (d, k = 0.04) => ({ foes: FLOORS[Math.min(d, 6)], mul: 1 + k * (d - 1) + (d > 6 ? 0.08 * (d - 6) : 0) });
 export const FIGHTS = { 1: ['minion', 'minion', 'archer', 'archer'], 2: ['minion', 'brute', 'minion', 'archer', 'archer'] };
 export const REWARDS = [
   ['鐵匠的手藝', '葛倫生命 +10', s => { s.bonus.gren.hp += 10; }], ['火種', '阿爾攻擊 +2', s => { s.bonus.al.atk += 2; }], ['舊皮甲', '阿爾、菲雅生命 +5', s => { s.bonus.al.hp += 5; s.bonus.fia.hp += 5; }],
