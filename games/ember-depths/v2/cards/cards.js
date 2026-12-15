@@ -51,7 +51,10 @@ function startFight(i) {
 // 規則先算完，畫面照事件一個一個演（血條跟著演出走，不會先跳）
 async function anim() {
   const evs = G.ev.splice(0);
-  for (const e of evs) {
+  for (const e of evs) try { await anim1(e); } catch (err) { console.error(err); }
+}
+async function anim1(e) {
+  {
     const [k, u, a, b] = e, v = u && u.team ? V(u) : null;
     if (k === 'play') { const me = a && V(a); if (me) { me.c.once(a.id === 'gren' ? (CARD[u.k].tg === 'none' && /guard|stand|counter|taunt/.test(u.k) ? 'Spellcast_Raise' : '1H_Melee_Attack_Chop') : 'Spellcast_Shoot', 1.5, 0.4); me.lunge = 0.18; }
       if (me && b && b.team === 'e' && a.id !== 'gren') shot(me, V(b), a.id === 'al' ? 0xff7a20 : 0xffe0a0); smp('swing', 0.3, 1.1); await wait(a && a.id !== 'gren' && b ? 160 : 60); }
@@ -65,7 +68,7 @@ async function anim() {
     if (k === 'swap' || k === 'move') { layout(); smp('step', 0.4); }
     if (k === 'pull' && v) { floatT(v.wx, v.wy, '拉過來！', '#ffcf6b', 15); layout(); }
     if (k === 'counter' && v) floatT(v.wx, v.wy, '反擊！', '#ffcf6b', 14);
-    if (k === 'lost') floatT(LX, WY(4 * T), `${CARD[u.k].n}（${HERO[CARD[u.k].who].n}倒下了）`, '#999', 12);
+    if (k === 'lost' && CARD[u.k].who !== 'any') floatT(LX, WY(4 * T), `${CARD[u.k].n}（${HERO[CARD[u.k].who].n}倒下了）`, '#999', 12);
     if (k === 'burnT' && v) { burst(v.wx, v.wy, '#ff7a20', 10, 60, 0.6, 0.8, 4); await wait(150); }
     if (k === 'act' && v) { await wait(260); const I = a; if (I.k === 'atk') { v.c.once(v.an.atk, 1.4, 0.4); v.lunge = 0.2; if (u.id === 'archer') for (const t of b || []) shot(v, V(t), 0xff5030); smp('swing', 0.35, 0.9); await wait(220); }
       if (I.k === 'guard') { floatT(v.wx, v.wy, '舉盾！', '#c8c8d0', 15); for (const f of liveE(G)) { const w = V(f); if (w) ringFx(w.wx, w.wy, 34, 0xc8c8d0, 0.3); } }
@@ -78,7 +81,7 @@ function shot(a, b, col) { if (a && b) flying.push({ m: ball(col, 0.2), x0: a.wx
 
 // ---------- 介面 ----------
 const cardHTML = (c, i, rew) => { const C = CARD[c.k], r = rew ? null : why(G, c), on = sel === c;
-  return `<button class="card ${r ? 'no' : ''} ${on ? 'on' : ''} ${C.ember ? 'em' : ''}" data-i="${i}" style="--c:${COL[C.who]}"><i class="cost">${C.cost}</i><b>${C.n}</b><span>${C.d}</span><small>${C.who === 'any' ? '' : HERO[C.who].n}${c.nm ? '・' + c.nm : ''}</small></button>`; };
+  return `<button class="card ${r ? 'no' : ''} ${on ? 'on' : ''} ${C.ember ? 'em' : ''}" data-i="${i}" style="--c:${COL[C.who]}"><i class="cost">${C.cost}</i><b>${C.n}</b><span>${C.d}</span><small>${[C.who === 'any' ? '' : HERO[C.who].n, c.nm || ''].filter(Boolean).join('・')}</small></button>`; };
 function drawUI() {
   if (!G) return;
   $('hand').innerHTML = G.hand.map(cardHTML).join('');

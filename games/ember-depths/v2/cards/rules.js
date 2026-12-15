@@ -54,7 +54,7 @@ export function newFight(R, foes) {
   const G = { rng: R.rng, turn: 0, energy: 0, ev: [], done: null, swapFree: true, taunt: false, used: new Set(),
     party: R.order.map(id => ({ id, team: 'p', pos: 9, hp: R.hp[id], mhp: HERO[id].hp, sh: 0, dead: R.hp[id] <= 0 })),
     foes: foes.map((k, i) => ({ id: k, uid: i, team: 'e', hp: FOE[k].hp, mhp: FOE[k].hp, sh: 0, burn: 0, turn: 0, dead: false })),
-    draw: shuffle(R.deck.map((d, i) => ({ k: d.k || d, nm: d.nm, uid: i })), R.rng), hand: [], disc: [] };
+    draw: shuffle(R.deck.map((d, i) => ({ k: d.k || d, nm: d.nm, uid: i })).filter(c => CARD[c.k].who === 'any' || R.hp[CARD[c.k].who] > 0), R.rng), hand: [], disc: [] };
   G.party.filter(p => !p.dead).forEach((p, i) => { p.pos = i; });
   for (const f of G.foes) f.intent = FOE[f.id].ai(G, f);
   startTurn(G); return G;
