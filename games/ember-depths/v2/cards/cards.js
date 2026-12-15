@@ -1,20 +1,14 @@
-// 卡牌戰鬥草稿：畫面與流程。規則在 rules.js。
-// 畫面上半部是戰場（直的一條路：你們在下，敵人在上），下半部是手牌。
+// 卡牌戰鬥：畫面、一場的流程、營火與演出。規則在 rules.js，一趟的流程在 trip.js。
+// 側面看的戲台：左邊你們（前排靠中間）、右邊敵人；下半部是手牌。
 // 點一張牌 → 需要目標就點戰場上的人；沒選牌時，點兩個自己人＝換位置。
-import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, cam, camera, project, banner, wait, ui, audioInit, fade } from './engine.js?v=k1a';
-import { HERO, POS, CARD, FOE, FIGHTS, EMBERS, newRun, newFight, play, endTurn, swap, swapCost, why, liveE, liveP, targets, endFight } from './rules.js?v=k1a';
+import { $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, ringFx, ball, burst, flash, floatT, smp, tone, setDrone, camUpdate, cam, camera, project, banner, wait, ui, audioInit, choose as engChoose } from './engine.js?v=k2a';
+import { HERO, CARD, FOE, LINE, offerEmbers, newFight, play, endTurn, swap, swapCost, why, liveE, liveP, targets, endFight } from './rules.js?v=k2a';
 
 const COL = { gren: '#ffcf6b', al: '#ff9a5a', fia: '#9fe08a', any: '#d8c8b0' };
 const MODEL = { gren: ['h_barb', 'h_axe_1handed', 1.22], al: ['h_mage', 'h_staff', 0.84], fia: ['h_rogue', 'h_crossbow', 0.84] };
 const FM = { minion: ['skel_minion', 1, 'w_axe'], archer: ['skel_rogue', 1, 'w_crossbow'], shield: ['skel_warrior', 1.1, null, 'w_shield_large_a'], brute: ['skel_warrior', 1.3, 'w_axe', 'w_shield_large_a'], shade: ['m_bluedemon', 0.27] };
-// 每場打完，還站著的人會說一句（倒下的人就不會說）
-const AFTER = [
-  [['fia', '……牠們以前也是人吧。'], ['gren', '別看。往前走。']],
-  [['al', '葛倫叔，你的手在流血。'], ['gren', '小傷。米拉小時候摔得比這還慘。']],
-  [['fia', '餘燼上的名字……我聽過其中一個。'], ['al', '他們也是下來找人的嗎？']],
-  [],
-];
-const NAMES = ['莉娜', '老歐', '塔克', '珊', '布雷', '維克', '小雀', '洛恩', '伊妲', '哈克', '鞋匠的女兒', '守門的老人', '奈爾', '朵拉', '蓋文', '某個人的爸爸'];
+// 餘燼上聽到的名字（伏筆：不解釋）
+const NAMES = ['莉娜', '老歐', '塔克', '珊', '布雷', '維克', '小雀', '洛恩', '伊妲', '哈克', '鞋匠的女兒', '守門的老人', '奈爾', '朵拉', '蓋文', '席恩', '一個很輕的聲音', '米洛', '艾絲', '某個人的爸爸'];
 const CAM = [Math.PI / 2, 32, 30, 4.6, 0.9];
 const PX = { p: [4.3, 3.55, 2.8], e: [5.5, 6.25, 7.0, 7.75] }, LX = 5.5 * T, WY = a => 15.8 * T - a;
 
@@ -29,8 +23,8 @@ const AN = k => FM[k][0].startsWith('m_') ? { atk: 'Punch', die: 'Death', idle: 
 export function setup() {
   setTheme('ash'); buildArena(9, 14);
   for (const [m, x, y] of [['pillar', 2.2, 4], ['pillar', 8.8, 4], ['pillar', 2.2, 9], ['pillar', 8.8, 9], ['barrel_large', 1.7, 14.3]]) addProp(m, x * T, y * T, 1);
+  pit = addProp('rubble_half', FIRE.x, FIRE.y, 0.45); pit.visible = false;
   for (const id of ['gren', 'al', 'fia']) vis.set('p:' + id, { c: mkHero(id), x: 0, tx: 0, wx: LX, wy: 0, dhp: HERO[id].hp, dsh: 0, id });
-  $('cui').classList.remove('hide');
 }
 export function teardown() { for (const v of vis.values()) v.c.dispose(); vis.clear(); $('cui').classList.add('hide'); }
 export const focus = () => ({ x: LX + 0.6 * T, y: fit.y });
@@ -41,9 +35,9 @@ function layout() {
 }
 
 // ---------- 一場 ----------
-function startFight(i) {
+function startFight(foes) {
   for (const [k, v] of [...vis]) if (k.startsWith('e:')) { v.c.dispose(); vis.delete(k); }
-  G = newFight(R, FIGHTS[i]); G.ev.length = 0;
+  G = newFight(R, foes); G.ev.length = 0;
   for (const f of G.foes) vis.set('e:' + f.uid, { c: mkFoe(f.id), x: 0, tx: 0, wx: LX, wy: 0, dhp: f.hp, dsh: 0, foe: f.id, an: AN(f.id) });
   for (const p of G.party) { const v = V(p); v.dhp = p.hp; v.dsh = 0; v.vdead = p.dead; v.c.root.visible = !p.dead; v.x = 0; }
   layout(); sel = null; swapSel = null; drawUI();
@@ -57,31 +51,31 @@ async function anim1(e) {
   {
     const [k, u, a, b] = e, v = u && u.team ? V(u) : null;
     if (k === 'play') { const me = a && V(a); if (me) { me.c.once(a.id === 'gren' ? (CARD[u.k].tg === 'none' && /guard|stand|counter|taunt/.test(u.k) ? 'Spellcast_Raise' : '1H_Melee_Attack_Chop') : 'Spellcast_Shoot', 1.5, 0.4); me.lunge = 0.18; }
-      if (me && b && b.team === 'e' && a.id !== 'gren') shot(me, V(b), a.id === 'al' ? 0xff7a20 : 0xffe0a0); smp('swing', 0.3, 1.1); await wait(a && a.id !== 'gren' && b ? 160 : 60); }
+      if (me && b && b.team === 'e' && a.id !== 'gren') shot(me, V(b), a.id === 'al' ? 0xff7a20 : 0xffe0a0); smp('swing', 0.3, 1.1); await wait(a && a.id !== 'gren' && b ? 110 : 40); }
     if (k === 'hit' && v) { v.dhp = Math.max(0, v.dhp - a); v.dsh = u.sh; floatT(v.wx + rand(-6, 6), v.wy, '-' + a, u.team === 'p' ? '#ff6050' : '#fff', u.team === 'p' ? 19 : 16); burst(v.wx, v.wy, u.team === 'p' ? '#ff6050' : '#ffd0a0', 8, 110, 0.4); v.c.emissive(u.team === 'p' ? 0xff2010 : 0xffffff, 0.8); v.flash = 0.12; smp(u.team === 'p' ? 'hurt' : 'hit', 0.4); if (u.team === 'p') S.shake = 5; }
     if (k === 'block' && v) { v.dsh = u.sh; floatT(v.wx, v.wy, '擋 ' + a, '#ffcf6b', 14); smp('block', 0.35); }
     if (k === 'shield' && v) { v.dsh = u.sh; floatT(v.wx, v.wy, '+' + a + ' 護盾', '#ffcf6b', 14); ringFx(v.wx, v.wy, 36, 0xffcf6b, 0.35); smp('block', 0.25, 1.3); }
     if (k === 'heal' && v) { v.dhp = Math.min(u.mhp, v.dhp + a); floatT(v.wx, v.wy, '+' + a, '#7aff8a', 16); burst(v.wx, v.wy, '#7aff8a', 8, 60, 0.6, 1, 4); smp('chest', 0.3, 1.3); }
     if (k === 'die' && v) { v.vdead = true; v.c.once(u.team === 'p' ? 'Death_A' : v.an.die, u.team === 'p' ? 0.7 : 1.4, 99); smp('bones', 0.5); burst(v.wx, v.wy, '#ffb060', 14, 150, 0.6);
-      if (u.team === 'p') { tone(196, 1.6, 'sine', 0.1, -40); say(u.id, u.id === 'gren' ? '……米拉……' : u.id === 'al' ? '對不起……我……' : '……嘖……'); banner(`${HERO[u.id].n}倒下了`, u.id === 'gren' ? '' : `${HERO[u.id].n}的牌，再也抽不到了`); await wait(700); }
+      if (u.team === 'p') { tone(196, 1.6, 'sine', 0.1, -40); say(u.id, u.id === 'gren' ? '……米拉……' : u.id === 'al' ? '對不起……我……' : '……嘖……'); banner(`${HERO[u.id].n}倒下了`, u.id === 'gren' ? '' : `${HERO[u.id].n}的牌，再也抽不到了`); await wait(600); }
       layout(); }
     if (k === 'swap' || k === 'move') { layout(); smp('step', 0.4); }
     if (k === 'pull' && v) { floatT(v.wx, v.wy, '拉過來！', '#ffcf6b', 15); layout(); }
     if (k === 'counter' && v) floatT(v.wx, v.wy, '反擊！', '#ffcf6b', 14);
     if (k === 'lost' && CARD[u.k].who !== 'any') floatT(LX, WY(4 * T), `${CARD[u.k].n}（${HERO[CARD[u.k].who].n}倒下了）`, '#999', 12);
-    if (k === 'burnT' && v) { burst(v.wx, v.wy, '#ff7a20', 10, 60, 0.6, 0.8, 4); await wait(150); }
-    if (k === 'act' && v) { await wait(260); const I = a; if (I.k === 'atk') { v.c.once(v.an.atk, 1.4, 0.4); v.lunge = 0.2; if (u.id === 'archer') for (const t of b || []) shot(v, V(t), 0xff5030); smp('swing', 0.35, 0.9); await wait(220); }
+    if (k === 'burnT' && v) { burst(v.wx, v.wy, '#ff7a20', 10, 60, 0.6, 0.8, 4); await wait(90); }
+    if (k === 'act' && v) { await wait(120); const I = a; if (I.k === 'atk') { v.c.once(v.an.atk, 1.4, 0.4); v.lunge = 0.2; if (u.id === 'archer') for (const t of b || []) shot(v, V(t), 0xff5030); smp('swing', 0.35, 0.9); await wait(150); }
       if (I.k === 'guard') { floatT(v.wx, v.wy, '舉盾！', '#c8c8d0', 15); for (const f of liveE(G)) { const w = V(f); if (w) ringFx(w.wx, w.wy, 34, 0xc8c8d0, 0.3); } }
-      if (I.k === 'wind') { floatT(v.wx, v.wy, '蓄力……', '#ff6040', 16); tone(90, 0.8, 'sawtooth', 0.04, 40); } await wait(200); }
-    if (k === 'enemy') { banner('敵人行動', ''); await wait(500); }
-    if (k === 'turn') { for (const p of G.party) { const w = V(p); if (w) w.dsh = 0; } if (u > 1) banner(`第 ${u} 回合`, ''); }
+      if (I.k === 'wind') { floatT(v.wx, v.wy, '蓄力……', '#ff6040', 16); tone(90, 0.8, 'sawtooth', 0.04, 40); } await wait(110); }
+    if (k === 'enemy') await wait(150);
+    if (k === 'turn') { for (const p of G.party) { const w = V(p); if (w) w.dsh = 0; } }
   }
 }
 function shot(a, b, col) { if (a && b) flying.push({ m: ball(col, 0.2), x0: a.wx, y0: a.wy, x1: b.wx, y1: b.wy, t: 0 }); }
 
 // ---------- 介面 ----------
 const cardHTML = (c, i, rew) => { const C = CARD[c.k], r = rew ? null : why(G, c), on = sel === c;
-  return `<button class="card ${r ? 'no' : ''} ${on ? 'on' : ''} ${C.ember ? 'em' : ''}" data-i="${i}" style="--c:${COL[C.who]}"><i class="cost">${C.cost}</i><b>${C.n}</b><span>${C.d}</span><small>${[C.who === 'any' ? '' : HERO[C.who].n, c.nm || ''].filter(Boolean).join('・')}</small></button>`; };
+  return `<button class="card ${r ? 'no' : ''} ${on ? 'on' : ''} ${C.ember ? 'em' : ''}" data-i="${i}" style="--c:${COL[C.who]}"><i class="cost">${C.cost}</i>${C.line ? `<i class="ln">${LINE[C.line].slice(0, 2)}</i>` : ''}<b>${C.n}</b><span>${C.d}</span><small>${[C.who === 'any' ? '' : HERO[C.who].n, c.nm || ''].filter(Boolean).join('・')}</small></button>`; };
 function drawUI() {
   if (!G) return;
   $('hand').innerHTML = G.hand.map(cardHTML).join('');
@@ -124,9 +118,11 @@ function intentText(f) { const I = f.intent; if (!I) return ''; if (I.k === 'atk
 export function update(dt) { idle(dt); }
 export function idle(dt) {
   for (let i = bubbles.length - 1; i >= 0; i--) if ((bubbles[i].t -= dt) <= 0) bubbles.splice(i, 1);
+  if (camp) { burst(FIRE.x + rand(-5, 5), FIRE.y + rand(-4, 4), pick(['#ff9a30', '#ffcf6b', '#ff6020']), 2, 18, 0.9, 0.3, 5 + camp); flash(FIRE.x, FIRE.y, 0xff8a30, 0.2, (36 + Math.sin(S.time * 9) * 8) * camp); }
   for (const [k, v] of vis) { v.x += (v.tx - v.x) * Math.min(1, dt * 6); if (v.lunge > 0) v.lunge -= dt; const en = k.startsWith('e:'), dir = en ? -1 : 1;
     v.ox += ((v.tox || 0) - (v.ox || 0)) * Math.min(1, dt * 6); v.wx = LX + v.ox; v.wy = WY(v.x + (v.lunge > 0 ? dir * 14 : 0));
-    v.c.place(v.wx, v.wy, en ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.vdead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? (v.an ? v.an.run : 'Running_A') : (v.an ? v.an.idle : 'Idle'));
+    if (v.camp) { v.wx = v.camp[0]; v.wy = v.camp[1]; }
+    v.c.place(v.wx, v.wy, v.camp ? v.camp[2] : en ? Math.PI / 2 : -Math.PI / 2); v.c.lock -= dt; if (!v.vdead && v.c.lock <= 0) v.c.play(Math.abs(v.tx - v.x) > 3 ? (v.an ? v.an.run : 'Running_A') : (v.an ? v.an.idle : 'Idle'));
     if (v.flash > 0) { v.flash -= dt; if (v.flash <= 0) v.c.emissive(0, 0); } v.c.mixer.update(dt); }
   for (const f of flying) { f.t += dt * 4; f.m.position.set((f.x0 + (f.x1 - f.x0) * f.t) * U, 1.4 + Math.sin(f.t * Math.PI) * 0.6, (f.y0 + (f.y1 - f.y0) * f.t) * U); if (f.t >= 1) { f.m.visible = false; f.done = true; } }
   for (let i = flying.length - 1; i >= 0; i--) if (flying[i].done) flying.splice(i, 1);
@@ -141,10 +137,11 @@ function fitCam(dt) {
   if (!n || !cam.ready) return;
   const k = Math.min(1, dt * 3), perPx = 2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * cam.dist / U / S.W;
   fit.y -= ((a + b) / 2 - S.W / 2) * perPx * k;
-  const want = (b - a + 84) / (S.W - 16); fit.d = clamp(fit.d * (1 + clamp(want - 1, -0.5, 0.5) * k), 18, 48); fit.y = clamp(fit.y, WY(9 * T), WY(2 * T));
+  const want = (b - a + (camp ? 130 : 84)) / (S.W - 16); fit.d = clamp(fit.d * (1 + clamp(want - 1, -0.5, 0.5) * k), 16, 48); fit.y = clamp(fit.y, WY(9 * T), WY(2 * T));
 }
 function say(id, s) { bubbles = bubbles.filter(b => b.id !== id); bubbles.push({ id, s, t: 2.6 }); }
 export function draw(o) {
+  drawBubbles(o);
   if (!G) return;
   // 敵人會打誰：紅線（跟著你現在的站位即時改）
   for (const f of liveE(G)) { const v = V(f); if (!v || v.vdead) continue; for (const p of targets(G, f)) { const w = V(p); if (!w || w.vdead) continue;
@@ -158,48 +155,73 @@ export function draw(o) {
     if (u.team === 'e' && u.intent) { const I = u.intent, t = I.k === 'atk' ? `⚔${I.v}${I.at === 'two' ? '×2' : ''}` : I.k === 'guard' ? `🛡+${I.v}` : '⚠蓄力'; o.font = 'bold 15px sans-serif'; o.strokeText(t, x, y - 28); o.fillStyle = I.k === 'atk' ? '#ff7a60' : I.k === 'wind' ? '#ffb040' : '#c8c8d0'; o.fillText(t, x, y - 28);
       if (u.burn > 0) { o.font = 'bold 11px sans-serif'; o.strokeText('🔥' + u.burn, x + 30, y + 3); o.fillStyle = '#ff9a40'; o.fillText('🔥' + u.burn, x + 30, y + 3); } }
     if ((tgt === 'enemy' && u.team === 'e') || (tgt === 'ally' && u.team === 'p') || swapSel === u || (swapSel && u.team === 'p')) { const [cx, cy] = project(v.wx, 0.1, v.wy); o.strokeStyle = swapSel === u ? '#fff' : '#ffcf6b'; o.lineWidth = 2.5; o.beginPath(); o.ellipse(cx, cy, 26, 11, 0, 0, 7); o.stroke(); } }
-  for (const b of bubbles) { const v = vis.get('p:' + b.id); if (!v) continue; const [x, y0] = project(v.wx, 4.4, v.wy); o.font = 'bold 13px sans-serif'; const w = o.measureText(b.s).width + 16, y = y0 - 24;
-    o.globalAlpha = clamp(b.t * 3, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(x - w / 2, y - 12, w, 24, 9); o.fill(); o.fillStyle = '#2a1a10'; o.fillText(b.s, x, y + 1); o.globalAlpha = 1; }
 }
+function drawBubbles(o) {
+  for (const b of bubbles) { const v = vis.get('p:' + b.id); if (!v || !v.c.root.visible) continue; const [x, y0, ok] = project(v.wx, b.id === 'gren' ? 5 : 4.2, v.wy); if (!ok) continue;
+    const fs = b.big ? 16 : 13, lh = fs + 6; o.font = `bold ${fs}px sans-serif`; const L = wrap(o, b.s, Math.min(S.W - 40, b.big ? 290 : 220));
+    const w = Math.max(...L.map(l => o.measureText(l).width)) + 20, h = L.length * lh + 10, y = Math.max(h / 2 + 22, y0 - 14 - h / 2), xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
+    o.globalAlpha = clamp(b.t * 3, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 10); o.fill();
+    o.beginPath(); o.moveTo(x - 6, y + h / 2 - 1); o.lineTo(x + 6, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 8); o.fill();
+    if (b.big) { o.font = 'bold 12px sans-serif'; o.fillStyle = COL[b.id]; o.lineWidth = 3; o.strokeStyle = '#000'; o.strokeText(HERO[b.id].n, xx - w / 2 + 22, y - h / 2 - 2); o.fillText(HERO[b.id].n, xx - w / 2 + 22, y - h / 2 - 2); o.font = `bold ${fs}px sans-serif`; }
+    o.fillStyle = '#2a1a10'; L.forEach((l, i) => o.fillText(l, xx, y - h / 2 + 5 + lh / 2 + i * lh)); o.globalAlpha = 1; }
+}
+function wrap(o, s, mw) { const out = []; let cur = ''; for (const ch of s) { if (o.measureText(cur + ch).width > mw && cur) { out.push(cur); cur = ''; } cur += ch; } if (cur) out.push(cur); return out; }
 
-// ---------- 打完 ----------
+// ---------- 一場（給 trip.js 用） ----------
 let finishRes = null;
-function finish() { const f = finishRes; finishRes = null; setTimeout(() => f && f(G.done), 900); }
-function pickReward() { return new Promise(res => {
-  const opts = EMBERS.slice().sort(() => Math.random() - 0.5).slice(0, 3), nm = NAMES.slice().sort(() => Math.random() - 0.5);
-  const box = $('reward'); box.classList.remove('hide');
-  box.innerHTML = `<h3>骷髏散掉的地方，留下了三點餘燼</h3><div class="sub">撿一個，它會變成一張牌，加進你們的牌組。撿起來的時候，好像有人小聲說了一個名字。</div><div class="row">${opts.map((k, i) => cardHTML({ k, nm: nm[i] }, i, 1).replace('class="card', 'class="card big')).join('')}</div><button class="btn" id="skip">都不要</button>`;
-  for (const b of box.querySelectorAll('.card')) b.onclick = () => { const k = opts[+b.dataset.i]; R.deck.push({ k, nm: nm[+b.dataset.i] }); smp('chest', 0.5); box.classList.add('hide'); res(k); };
-  $('skip').onclick = () => { box.classList.add('hide'); res(null); };
-}); }
-
-export async function run(again) {
-  R = newRun(); hint = '';
-  // 片頭（再打一次就跳過）
-  if (!again) { $('title').classList.remove('hide'); setDrone('calm');
-    await new Promise(r => { $('title').onclick = () => { audioInit(); r(); }; });
-    $('title').classList.add('hide'); }
-  await fade(false);
-  for (let i = 0; i < FIGHTS.length; i++) {
-    startFight(i); banner(`第 ${i + 1} 戰／共 ${FIGHTS.length} 戰`, ['先試試看', '骨盾兵會幫同伴擋', '重兵會先蓄力', '最後一場'][i]); setDrone('fight');
-    if (i === 0) { say('fia', '葛倫叔，前面！'); hint = '點一張牌出牌。敵人頭上寫著下一步、紅線是他要打誰。點兩個自己人可以換位置（每回合一次免費）。'; drawUI(); }
-    const r = await new Promise(res => { finishRes = res; });
-    setDrone('calm');
-    if (r !== 'win') { $('cui').classList.add('hide'); return end(false, i); }
-    endFight(R, G);
-    { const up = id => G.party.some(p => p.id === id && !p.dead), L = AFTER[i].filter(([id]) => up(id));
-      for (const p of G.party) if (!p.dead) V(p).c.once('Cheer', 1, 1.2);
-      for (const [id, t] of L) { say(id, t); await wait(1700); } }
-    for (const id in R.hp) if (R.hp[id] > 0) R.hp[id] = Math.min(HERO[id].hp, R.hp[id] + Math.round(HERO[id].hp * 0.3));
-    if (i < FIGHTS.length - 1) { $('cui').classList.add('hide'); const k = await pickReward(); $('cui').classList.remove('hide'); if (k) banner(`撿起了「${CARD[k].n}」`, '下一場開始，它就在牌組裡'); await wait(400); }
-  }
-  $('cui').classList.add('hide'); return end(true, FIGHTS.length);
+function finish() { const f = finishRes; finishRes = null; setTimeout(() => f && f(G.done), 700); }
+export function setRun(r) { R = r; }
+export const party = () => G ? G.party : null;
+export async function fight(foes, title, sub, first) {
+  setCamp(false); bubbles.length = 0;
+  startFight(foes); $('cui').classList.remove('hide'); banner(title, sub || ''); setDrone('fight');
+  if (first) { hint = '點一張牌出牌。敵人頭上寫著他下一步要做什麼，紅線是他要打誰。點兩個自己人可以換位置（每回合第一次免費）。'; drawUI(); }
+  const r = await new Promise(res => { finishRes = res; });
+  setDrone('calm'); sel = null; swapSel = null; $('cui').classList.add('hide');
+  if (r === 'win') { endFight(R, G); for (const p of G.party) if (!p.dead) V(p).c.once('Cheer', 1, 1.2); }
+  return r;
 }
-function end(win, n) { return new Promise(res => {
-  const lost = G.party.filter(p => p.dead && p.id !== 'gren').map(p => HERO[p.id].n);
-  $('mTitle').textContent = win ? '打完了' : '葛倫倒下了';
-  $('mBody').innerHTML = `<p>${win ? `四場都打完了。${lost.length ? `但是失去了${lost.join('和')}。` : '三個人都還站著。'}` : `第 ${n + 1} 戰倒下了。`}</p><p class="dim">想聽你說（一句話就好）：</p><p>1. 每一回合，你會不會想一下再出牌？</p><p>2. 打完一場，會不會想再打一場？</p><p>3. 跟之前的自動戰鬥比，哪個好玩？</p>`;
-  $('mBtns').innerHTML = '<button class="btn main" id="again">再打一次</button>'; $('modal').classList.remove('hide');
-  $('again').onclick = () => { $('modal').classList.add('hide'); res('again'); };
+export const alive = id => { const v = vis.get('p:' + id); return v && !v.vdead; };
+// 一般的選擇卡（門、事件）：[{ ic, t, d }]，回傳第幾個
+export function pickDoor(title, sub, opts) { return new Promise(res => {
+  const box = $('reward'); box.classList.remove('hide');
+  box.innerHTML = `<h3>${title}</h3><div class="sub">${sub}</div>${opts.map((c, i) => `<button class="door" data-i="${i}"><b>${c.ic ? c.ic + ' ' : ''}${c.t}</b><span>${c.d}</span></button>`).join('')}`;
+  for (const b of box.querySelectorAll('.door')) b.onclick = () => { smp('gate', 0.3); box.classList.add('hide'); res(+b.dataset.i); };
 }); }
+// 撿餘燼：變成一張牌、上面有一個名字
+export function pickEmber(title, sub) { return new Promise(res => {
+  const opts = offerEmbers(R), nm = NAMES.slice().sort(() => Math.random() - 0.5);
+  const box = $('reward'); box.classList.remove('hide');
+  box.innerHTML = `<h3>${title}</h3><div class="sub">${sub || '撿一個，它會變成一張牌加進牌組（這一趟有效）。撿起來的時候，好像有人小聲說了一個名字。'}</div><div class="row">${opts.map((k, i) => cardHTML({ k, nm: nm[i] }, i, 1).replace('class="card', 'class="card big')).join('')}</div><div class="sub" id="lines">${lineSummary()}</div>`;
+  for (const b of box.querySelectorAll('.card')) b.onclick = () => { const k = opts[+b.dataset.i]; R.deck.push({ k, nm: nm[+b.dataset.i] }); smp('chest', 0.5); box.classList.add('hide'); banner(`撿起了「${CARD[k].n}」`, nm[+b.dataset.i]); res(k); };
+}); }
+function lineSummary() { const n = {}; for (const d of R.deck) { const l = CARD[d.k || d].line; if (l) n[l] = (n[l] || 0) + 1; } const t = Object.keys(n).map(l => `${LINE[l]} ×${n[l]}`).join('　'); return t ? '你們手上的餘燼：' + t + '（同一條線的牌放在一起，打法會變）' : ''; }
+
+// ---------- 營火 ----------
+let camp = 0, pit = null;
+const FIRE = { x: LX - 0.2 * T, y: WY(3.6 * T) };
+export function setCamp(on, glow = 1) {
+  camp = on ? glow : 0; G = on ? null : G; if (pit) pit.visible = !!on; $('cui').classList.add('hide');
+  for (const [k, v] of [...vis]) if (k.startsWith('e:')) { v.c.dispose(); vis.delete(k); }
+  const spot = { gren: [-1.15, 0, 0], al: [0.15, 1.15, -Math.PI / 2 - 0.5], fia: [0.15, -1.15, Math.PI / 2 + 0.5] };
+  for (const id in spot) { const v = vis.get('p:' + id); if (!v) continue; if (on) { v.camp = [FIRE.x + spot[id][0] * T, FIRE.y + spot[id][1] * T, spot[id][2]]; v.vdead = false; v.c.root.visible = true; v.c.lock = 0; v.c.play('Idle'); } else v.camp = null; }
+}
+// 在場景裡演：[[誰（null＝旁白）, 一句話, 動作?]]，點一下下一句
+// iPhone 的 Safari：點空白處不會觸發 click，所以演出時蓋一層「可以點」的透明層
+const tap = () => new Promise(r => { const el = $('tap'); el.classList.remove('hide'); let ok = false; const t0 = performance.now();
+  const go = e => { if (ok || performance.now() - t0 < 220) return; ok = true; if (e.cancelable) e.preventDefault(); el.onpointerup = el.ontouchend = el.onclick = null; r(); };
+  el.onpointerup = go; el.ontouchend = go; el.onclick = go; });
+let actN = 0;
+export async function act(lines) {
+  ui.busy = true; const my = ++actN;
+  for (const [id, s, an] of lines) {
+    bubbles.length = 0; const v = id && vis.get('p:' + id);
+    if (v && v.c.root.visible && !v.vdead) { bubbles.push({ id, s, t: 1e9, big: 1 }); $('cap').classList.add('hide'); if (an) v.c.once(an, 1, 1.4); tone(rand(300, 420), 0.05, 'triangle', 0.02); }
+    else { $('cap').textContent = s; $('cap').classList.remove('hide'); }
+    await tap();
+  }
+  bubbles.length = 0; $('cap').classList.add('hide'); ui.busy = false; setTimeout(() => { if (actN === my) $('tap').classList.add('hide'); }, 400);
+}
+export { say as bark };
+export const choose = engChoose;
 export const _t = { fit, get G() { return G; }, get R() { return R; }, play, endTurn, swap, why, liveE, liveP, scr: (u) => { const v = V(u); return project(v.wx, 1.4, v.wy); } };

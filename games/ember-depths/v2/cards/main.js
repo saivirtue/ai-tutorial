@@ -1,6 +1,7 @@
-// 卡牌草稿入口：載入 → 片頭 → 四場戰鬥
-import { $, S, ui, loadAssets, resize, render, fade, hideFx, hideBalls } from './engine.js?v=k1a';
-import * as cards from './cards.js?v=k1a';
+// 入口：載入 → 片頭 → 營火與一趟一趟往下
+import { $, S, loadAssets, resize, render, fade, hideFx, hideBalls, audioInit, setDrone } from './engine.js?v=k2a';
+import * as cards from './cards.js?v=k2a';
+import { trip } from './trip.js?v=k2a';
 
 let on = false, last = performance.now();
 function frame(now) {
@@ -9,12 +10,14 @@ function frame(now) {
   if (!on) return;
   cards.update(dt); render(dt, cards.focus(), cards.draw);
 }
-let n = 0;
 async function go() {
+  $('title').classList.remove('hide'); setDrone('calm');
+  await new Promise(r => { $('title').onclick = () => { audioInit(); r(); }; });
+  $('title').classList.add('hide'); await fade(true);
   for (;;) {
     hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0;
     cards.setup(); on = true;
-    const r = await cards.run(n++ > 0);
+    const r = await trip();
     await fade(true); cards.teardown();
     if (r !== 'again') break;
   }

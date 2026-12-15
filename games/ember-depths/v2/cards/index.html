@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#05040a">
-  <title>餘燼地城・卡牌草稿</title>
+  <title>餘燼地城・第一章</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     :root { --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --gold: #ffcf6b; --ember: #ff8a3a; --ink: #e8e0d4; --dim: #a89c90; }
@@ -57,6 +57,14 @@
     #title .go { color: var(--dim); font-size: 13px; opacity: 0; animation: tin 1s 3.8s forwards, blink 1.6s 4.8s infinite; }
     @keyframes tin { to { opacity: 1; } } @keyframes blink { 50% { opacity: .35; } }
     #loadBar { width: 200px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; } #loadBar i { display: block; height: 100%; width: 0; background: var(--ember); }
+    #tap { position: fixed; z-index: 6; inset: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    #cap { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 40px 24px calc(34px + var(--sb)); background: linear-gradient(transparent, #000c 45%); color: #e4d8c8; font-size: 17px; line-height: 1.7; font-style: italic; text-align: center; pointer-events: none; }
+    #cap::after { content: '點一下繼續'; display: block; font-size: 11px; color: var(--dim); font-style: normal; margin-top: 6px; }
+    .opt { text-align: left; padding: 13px 14px; font-size: 16px; background: #241a2c; color: var(--ink); border: 1px solid #8a6a4a; border-radius: 12px; }
+    .door { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 12px; background: #241a2c; color: var(--ink); border: 1px solid #7a5a3a; border-radius: 12px; font-size: 14px; line-height: 1.5; }
+    .door b { display: block; font-size: 16px; color: var(--gold); } .door span { color: #d8ccc0; } .door:active { transform: scale(.97); }
+    .card .ln { position: absolute; right: 4px; top: 3px; font-style: normal; font-size: 11px; }
+    #title .sub2 { color: var(--gold); letter-spacing: 4px; margin-top: -8px; font-size: 14px; }
   </style>
 </head>
 <body>
@@ -64,17 +72,20 @@
   <div id="cui" class="hide"><div id="hint"></div><div id="hand"></div><div id="bar"><div id="energy"></div><div id="pile"></div><button class="btn main" id="btnEnd">結束回合</button></div></div>
   <div id="reward" class="hide"></div>
   <div id="banner"><b></b><span></span></div>
+  <div id="cap" class="hide"></div>
+  <div id="tap" class="hide"></div>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext">點一下繼續</div></div>
   <div id="modal" class="hide"><div id="mBox"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mBtns"></div></div></div>
   <div id="title">
     <h1>餘燼地城</h1>
+    <p class="sub2">第一章・往下的路</p>
     <p class="l">鐵匠葛倫的女兒米拉，三天前下到地底，沒有回來。</p>
     <p class="l">他帶著兩個孩子——阿爾和菲雅——往下走。</p>
-    <p class="l">第一個轉角，骨頭就站起來了。</p>
+    <p class="l">地底的骨頭，會站起來。</p>
     <div id="loadBar"><i></i></div>
     <p class="go hide" id="tgo">點一下開始</p>
   </div>
-  <div id="fade"></div><div id="ver">卡牌草稿・k1a</div>
-  <script type="module" src="main.js?v=k1a"></script>
+  <div id="fade"></div><div id="ver">第一章・k2a</div>
+  <script type="module" src="main.js?v=k2a"></script>
 </body>
 </html>
