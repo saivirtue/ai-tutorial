@@ -1,0 +1,142 @@
+// 卡牌戰鬥的規則（不碰畫面，方便模擬調難度）。
+// 三個人站成一排（0＝前排、1＝中排、2＝後排）；敵人也站一排，0 最靠近你們。
+// 每回合 3 點火力、抽 5 張。敵人頭上先寫好下一步要做什麼、打「哪個位置」——打的時候誰站在那裡，就是誰挨打。
+// 每回合可以免費換一次位置（之後每次換位要 1 點火力）。
+// 誰倒下，他的牌就抽不到。葛倫倒下＝輸。
+
+export const HERO = { gren: { n: '葛倫', hp: 36 }, al: { n: '阿爾', hp: 20 }, fia: { n: '菲雅', hp: 22 } };
+export const POS = ['前排', '中排', '後排'];
+
+// tg：none＝不用選目標；enemy＝點一個敵人；ally＝點一個自己人
+// need(G, me)：能不能出這張牌，不行就回傳原因
+export const CARD = {
+  chop: { who: 'gren', n: '劈砍', cost: 1, tg: 'none', d: '砍最前面的敵人 6 點', need: (G, me) => me.pos > 1 && '葛倫要在前排或中排', play: (G, me) => hit(G, front(G), 6, me) },
+  guard: { who: 'gren', n: '舉盾', cost: 1, tg: 'none', d: '葛倫得到 7 點護盾', play: (G, me) => shield(G, me, 7) },
+  stand: { who: 'gren', n: '擋在前面', cost: 1, tg: 'none', d: '葛倫走到前排，得到 4 點護盾', play: (G, me) => { moveTo(G, me, 0); shield(G, me, 4); } },
+  fireball: { who: 'al', n: '火球', cost: 1, tg: 'enemy', d: '選一個敵人，5 點', play: (G, me, t) => hit(G, t, 5, me) },
+  ward: { who: 'al', n: '護火', cost: 1, tg: 'ally', d: '選一個人，6 點護盾', play: (G, me, t) => shield(G, t, 6) },
+  aim: { who: 'fia', n: '瞄準', cost: 1, tg: 'enemy', d: '選一個敵人，5 點（菲雅站前排只有 2 點）', play: (G, me, t) => hit(G, t, me.pos === 0 ? 2 : 5, me) },
+  band: { who: 'fia', n: '繃帶', cost: 1, tg: 'ally', d: '選一個人，回 6 點生命', play: (G, me, t) => heal(G, t, 6) },
+  // ↓ 餘燼（打完一場撿到的牌）
+  burnarrow: { who: 'fia', n: '火箭', cost: 1, tg: 'enemy', ember: 1, d: '3 點，並讓他燃燒 3（每次輪到敵人結束時受傷，每次少 1）', play: (G, me, t) => { hit(G, t, 3, me); burn(t, 3); } },
+  volley: { who: 'fia', n: '連射', cost: 1, tg: 'none', ember: 1, d: '隨機射 3 箭，每箭 2 點', need: (G, me) => me.pos === 0 && '菲雅不能在前排', play: (G, me) => { for (let i = 0; i < 3; i++) { const fs = liveE(G); if (fs.length) hit(G, fs[Math.floor(G.rng() * fs.length)], 2, me); } } },
+  leap: { who: 'al', n: '跳躍的火', cost: 2, tg: 'none', ember: 1, d: '所有敵人各 4 點', play: (G, me) => { for (const f of liveE(G)) hit(G, f, 4, me); } },
+  ashcoat: { who: 'al', n: '灰燼外衣', cost: 1, tg: 'none', ember: 1, d: '三個人各 3 點護盾', play: G => { for (const p of liveP(G)) shield(G, p, 3); } },
+  circle: { who: 'al', n: '圍著火', cost: 1, tg: 'none', ember: 1, d: '三個人各回 4 點生命', play: G => { for (const p of liveP(G)) heal(G, p, 4); } },
+  smelt: { who: 'gren', n: '熔鐵一擊', cost: 2, tg: 'none', ember: 1, d: '砍最前面的敵人 13 點', need: (G, me) => me.pos > 1 && '葛倫要在前排或中排', play: (G, me) => hit(G, front(G), 13, me) },
+  taunt: { who: 'gren', n: '挑釁', cost: 1, tg: 'none', ember: 1, d: '葛倫走到前排、5 點護盾；這一輪敵人全部改打葛倫', play: (G, me) => { moveTo(G, me, 0); shield(G, me, 5); G.taunt = true; } },
+  chain: { who: 'gren', n: '鎖鏈', cost: 1, tg: 'enemy', ember: 1, d: '把一個敵人拉到最前面，3 點', play: (G, me, t) => { G.foes.splice(G.foes.indexOf(t), 1); G.foes.unshift(t); G.ev.push(['pull', t]); hit(G, t, 3, me); } },
+  breath: { who: 'any', n: '深呼吸', cost: 0, tg: 'none', ember: 1, d: '抽 2 張牌', play: G => draw(G, 2) },
+  tinder: { who: 'any', n: '火種', cost: 0, tg: 'none', ember: 1, once: 1, d: '火力 +2（這場只能用一次）', play: G => { G.energy += 2; } },
+  counter: { who: 'gren', n: '反擊架式', cost: 1, tg: 'none', ember: 1, d: '6 點護盾；這一輪葛倫每被打一次，回砍對方 3 點', play: (G, me) => { shield(G, me, 6); me.counter = 3; } },
+};
+export const BASE_DECK = ['chop', 'chop', 'guard', 'stand', 'fireball', 'fireball', 'ward', 'aim', 'aim', 'band'];
+export const EMBERS = Object.keys(CARD).filter(k => CARD[k].ember);
+
+// 敵人：每回合先決定下一步（intent），畫在頭上
+// at：打哪裡（front 前排、back 後排、two 前兩個、low 血最少的人）
+export const FOE = {
+  minion: { n: '骷髏', hp: 16, ai: () => ({ k: 'atk', at: 'front', v: 5 }) },
+  archer: { n: '弓手', hp: 11, ai: () => ({ k: 'atk', at: 'back', v: 4 }) },
+  shield: { n: '骨盾兵', hp: 20, ai: (G, f) => (f.turn % 2 ? { k: 'atk', at: 'front', v: 3 } : { k: 'guard', v: 4 }) },
+  brute: { n: '重兵', hp: 34, ai: (G, f) => (f.turn % 2 ? { k: 'atk', at: 'two', v: 8 } : { k: 'wind' }) },
+  shade: { n: '影子', hp: 14, ai: () => ({ k: 'atk', at: 'low', v: 5 }) },
+};
+export const FIGHTS = [['minion', 'archer'], ['shield', 'minion', 'archer'], ['brute', 'minion', 'archer'], ['shield', 'brute', 'shade']];
+
+// ---------- 狀態 ----------
+export function rngOf(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+export function newRun(seed = Date.now()) {
+  const rng = rngOf(seed);
+  return { rng, deck: BASE_DECK.slice(), hp: { gren: HERO.gren.hp, al: HERO.al.hp, fia: HERO.fia.hp }, order: ['gren', 'fia', 'al'], fight: 0 };
+}
+export function newFight(R, foes) {
+  const G = { rng: R.rng, turn: 0, energy: 0, ev: [], done: null, swapFree: true, taunt: false, used: new Set(),
+    party: R.order.map(id => ({ id, team: 'p', pos: 9, hp: R.hp[id], mhp: HERO[id].hp, sh: 0, dead: R.hp[id] <= 0 })),
+    foes: foes.map((k, i) => ({ id: k, uid: i, team: 'e', hp: FOE[k].hp, mhp: FOE[k].hp, sh: 0, burn: 0, turn: 0, dead: false })),
+    draw: shuffle(R.deck.map((d, i) => ({ k: d.k || d, nm: d.nm, uid: i })), R.rng), hand: [], disc: [] };
+  G.party.filter(p => !p.dead).forEach((p, i) => { p.pos = i; });
+  for (const f of G.foes) f.intent = FOE[f.id].ai(G, f);
+  startTurn(G); return G;
+}
+export const liveP = G => G.party.filter(p => !p.dead).sort((a, b) => a.pos - b.pos);
+export const liveE = G => G.foes.filter(f => !f.dead);
+export const front = G => liveE(G)[0];
+const shuffle = (a, rng) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const ownerUp = (G, k) => { const w = CARD[k].who; return w === 'any' || G.party.some(p => p.id === w && !p.dead); };
+export function draw(G, n) {
+  for (let i = 0; i < n; i++) {
+    if (!G.draw.length) { if (!G.disc.length) break; G.draw = shuffle(G.disc, G.rng); G.disc = []; }
+    const c = G.draw.pop(); if (!ownerUp(G, c.k) || (CARD[c.k].once && G.used.has(c.uid))) { G.ev.push(['lost', c]); i--; continue; } G.hand.push(c);
+  }
+}
+function startTurn(G) {
+  G.turn++; G.energy = 3; G.swapFree = true; G.taunt = false;
+  for (const p of G.party) { p.sh = 0; p.counter = 0; }
+  draw(G, 5); G.ev.push(['turn', G.turn]);
+}
+// 能不能出：回傳 null（可以）或原因
+export function why(G, c) {
+  const C = CARD[c.k], me = C.who === 'any' ? null : G.party.find(p => p.id === C.who);
+  if (me && me.dead) return '倒下了';
+  if (C.cost > G.energy) return '火力不夠';
+  if (C.need && me) { const r = C.need(G, me); if (r) return r; }
+  return null;
+}
+export function play(G, c, t) {
+  if (G.done || why(G, c)) return false;
+  const C = CARD[c.k], me = C.who === 'any' ? null : G.party.find(p => p.id === C.who);
+  if (C.tg === 'enemy' && (!t || t.team !== 'e' || t.dead)) return false;
+  if (C.tg === 'ally' && (!t || t.team !== 'p' || t.dead)) return false;
+  G.energy -= C.cost; G.hand.splice(G.hand.indexOf(c), 1); if (C.once) G.used.add(c.uid); G.disc.push(c);
+  G.ev.push(['play', c, me, t]); C.play(G, me, t); check(G); return true;
+}
+// 換位：免費一次，之後 1 點火力
+export function swapCost(G) { return G.swapFree ? 0 : 1; }
+export function swap(G, a, b) {
+  if (G.done || a === b || a.dead || b.dead) return false; const k = swapCost(G); if (k > G.energy) return false;
+  G.energy -= k; G.swapFree = false; [a.pos, b.pos] = [b.pos, a.pos]; G.ev.push(['swap', a, b]); return true;
+}
+function moveTo(G, me, pos) { const o = G.party.find(p => p.pos === pos); if (o && o !== me) { o.pos = me.pos; } me.pos = pos; G.ev.push(['move', me]); }
+function shield(G, u, n) { if (!u || u.dead) return; u.sh += n; G.ev.push(['shield', u, n]); }
+function heal(G, u, n) { if (!u || u.dead) return; const a = Math.min(n, u.mhp - u.hp); u.hp += a; G.ev.push(['heal', u, a]); }
+function burn(u, n) { if (u && !u.dead) u.burn = Math.max(u.burn, n); }
+export function hit(G, u, n, src) {
+  if (!u || u.dead) return; let d = n;
+  if (u.sh > 0) { const a = Math.min(u.sh, d); u.sh -= a; d -= a; if (a) G.ev.push(['block', u, a]); }
+  u.hp -= d; G.ev.push(['hit', u, d, src]);
+  if (u.hp <= 0) { u.hp = 0; u.dead = true; G.ev.push(['die', u]); if (u.team === 'p') { G.hand = G.hand.filter(c => { if (CARD[c.k].who === u.id) { G.ev.push(['lost', c]); G.disc.push(c); return false; } return true; }); const ps = liveP(G); ps.forEach((p, i) => { p.pos = i; }); } }
+  else if (u.team === 'p' && u.counter && src && src.team === 'e') { G.ev.push(['counter', u, src]); hit(G, src, u.counter, u); }
+}
+function check(G) {
+  if (!liveE(G).length) G.done = 'win';
+  else if (G.party.find(p => p.id === 'gren').dead) G.done = 'lose';
+}
+// 敵人的目標：照「現在」誰站在那個位置
+export function targets(G, f) {
+  const ps = liveP(G), I = f.intent; if (!I || I.k !== 'atk' || !ps.length) return [];
+  if (G.taunt) { const g = ps.find(p => p.id === 'gren'); if (g) return I.at === 'two' ? [g] : [g]; }
+  if (I.at === 'front') return [ps[0]];
+  if (I.at === 'back') return [ps[ps.length - 1]];
+  if (I.at === 'two') return ps.slice(0, 2);
+  if (I.at === 'low') return [ps.slice().sort((a, b) => a.hp - b.hp)[0]];
+  return [];
+}
+// 結束回合：敵人照頭上寫的做，然後換下一步
+export function endTurn(G) {
+  if (G.done) return; G.disc.push(...G.hand); G.hand = [];
+  G.ev.push(['enemy']);
+  for (const f of liveE(G)) {
+    if (G.done) break; const I = f.intent; G.ev.push(['act', f, I, targets(G, f)]);
+    if (I.k === 'atk') for (const p of targets(G, f)) hit(G, p, I.v, f);
+    if (I.k === 'guard') for (const o of liveE(G)) shield(G, o, I.v);
+    check(G);
+  }
+  for (const f of liveE(G)) if (f.burn > 0) { G.ev.push(['burnT', f]); hit(G, f, f.burn, null); f.burn--; }
+  for (const f of liveE(G)) f.sh = f.intent && f.intent.k === 'guard' ? f.sh : 0;
+  check(G); if (G.done) return;
+  for (const f of liveE(G)) { f.turn++; f.intent = FOE[f.id].ai(G, f); }
+  startTurn(G);
+}
+// 打完：把剩下的血帶回這一趟
+export function endFight(R, G) { for (const p of G.party) R.hp[p.id] = p.hp; R.order = G.party.slice().sort((a, b) => a.pos - b.pos).map(p => p.id); }
