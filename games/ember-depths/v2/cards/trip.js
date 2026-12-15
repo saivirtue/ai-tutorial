@@ -1,9 +1,9 @@
 // 一趟：營火 → 撿一點餘燼 → 打一場 → 兩扇門選路（兩次）→ 守門 → 回營火。
 // 每次回到營火推進一章（倒下也推進，但不自然：火變亮、有人忘掉一點東西）。看過的不重演。
 // 劇情沿用第一章（c1b）寫好的部分；戰鬥換成卡牌。
-import { fade, setDrone, wait, banner } from './engine.js?v=k3a';
-import { POOL, CARD, newRun, mhpOf } from './rules.js?v=k3a';
-import { setRun, fight, pickDoor, pickEmber, pickUpgrade, setCamp, act, choose, alive, bark, setOnBurn } from './cards.js?v=k3a';
+import { fade, setDrone, wait, banner, smp, duck } from './engine.js?v=k3b';
+import { POOL, CARD, newRun, mhpOf } from './rules.js?v=k3b';
+import { setRun, fight, pickDoor, pickEmber, pickUpgrade, setCamp, act, choose, alive, bark, setOnBurn } from './cards.js?v=k3b';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' };
 const KEY = 'ember-v2-k3';
@@ -132,11 +132,11 @@ async function dive(G) {
     bonus: (id, n) => { R.bonus[id] = (R.bonus[id] || 0) + n; if (R.hp[id] > 0) R.hp[id] += n; },
     ember: async (title, sub) => { const k = await pickEmber(title, sub); G.embers++; const nm = CARD[k].person[0]; G.met[nm] = CARD[k].person[1]; save(G); },
   };
-  setCamp(false); await fade(false);
+  setCamp(false); setDrone('explore'); await fade(false);
   await T.ember('出發前，撿起一點餘燼', G.runs === 1 ? '每一點餘燼，撿起來都會聽見一個人的聲音。它會變成一張牌，只在這一趟有效。出牌的時候可以「燒盡」：效果兩倍，但那個人這一趟就不在了。右上角是它屬於哪一條線：🔥 燃燒、🛡 護盾、⇄ 站位。' : null);
   const fightNode = async (foes, title, sub, first, rm) => {
     const r = await fight(foes, title, sub, first, rm);
-    if (r !== 'win') { G.last = { how: 'fall', downs: downs() }; save(G); await act([[null, '葛倫倒下了。']]); return false; }
+    if (r !== 'win') { G.last = { how: 'fall', downs: downs() }; save(G); smp('lose', 0.7); await act([[null, '葛倫倒下了。']]); return false; }
     const a = AFTER.find(x => !G.seen[x.id] && x.l.every(l => !l[0] || alive(l[0])));
     if (a && Math.random() < 0.7) { G.seen[a.id] = 1; save(G); await wait(500); await act(a.l); } else await wait(900);
     const k = R.hp.fia > 0 ? 0.25 : 0.12; T.heal(k);
@@ -164,11 +164,12 @@ async function dive(G) {
     if (elite) await T.ember('還有一點，比剛剛的更亮');
   }
   // 守門：開打前先喘口氣
-  T.heal(0.35);
+  T.heal(0.35); setDrone('quiet');
   await act(up([[null, '迴廊的盡頭有一扇很高的門。門前，站著一排骷髏。'], ['fia', '……先喘口氣。'], [null, '（守門戰前休息：全員回復 35% 生命）']]));
   if (!await fightNode(POOL.gate, '迴廊盡頭的骷髏隊長', '他會把站最前面的人推到最後面', false, 'gate')) return;
+  setDrone('quiet');
   if (!G.flags.z1) {
-    G.flags.z1 = 1; save(G);
+    G.flags.z1 = 1; save(G); smp('belld', 0.5, 0.7);
     await act(up([[null, '迴廊的盡頭，牆上有一行字。字刻得很深，像是用髮簪一筆一筆挖出來的。'], [null, '你認得這個字跡。你教她寫字的時候，她總是把「火」的最後一筆，拉得很長。'],
       [null, '「不要再點火了」'], [null, '下面還有一行，很小，像是後來才補上的：'], [null, '「我數到四十六」'],
       ['fia', '……這是什麼意思？'], ['al', '字的旁邊……沒有血。她刻的時候，還好好的。']]));

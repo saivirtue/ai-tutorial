@@ -1,11 +1,11 @@
 // 入口：載入 → 片頭 → 營火與一趟一趟往下
-import { $, S, loadAssets, resize, render, fade, hideFx, hideBalls, audioInit, setDrone, toggleMute, isMuted } from './engine.js?v=k3a';
+import { $, S, loadAssets, resize, render, fade, hideFx, hideBalls, audioInit, setDrone, toggleMute, isMuted } from './engine.js?v=k3b';
 // iPhone：讓網頁聲音不受靜音鍵影響（Safari 16.4 以後支援）；第一次碰螢幕就開聲音
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });
-import * as cards from './cards.js?v=k3a';
-import { trip } from './trip.js?v=k3a';
+import * as cards from './cards.js?v=k3b';
+import { trip } from './trip.js?v=k3b';
 
 let on = false, last = performance.now();
 function frame(now) {
@@ -15,7 +15,7 @@ function frame(now) {
   cards.update(dt); render(dt, cards.focus(), cards.draw);
 }
 async function go() {
-  $('title').classList.remove('hide'); setDrone('calm');
+  $('title').classList.remove('hide'); setDrone('title');
   await new Promise(r => { $('title').onclick = () => { audioInit(); r(); }; });
   $('title').classList.add('hide'); await fade(true);
   for (;;) {

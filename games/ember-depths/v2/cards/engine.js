@@ -11,33 +11,61 @@ export const T = 40, U = 0.1;
 export const S = { time: 0, shake: 0, parts: [], fxs: [], texts: [], W: 0, H: 0, dpr: 1 };
 
 // ---------- 音效 ----------
-let actx = null, master = null, drone = null, muted = false;
+// 三條匯流：音效 / 配樂 / 環境。配樂與環境聲都是「L 秒 + 尾段」，每 L 秒重疊排下一段，所以循環沒有縫。
+let actx = null, master = null, muted = false, BUS = {}, BANK = null;
 try { muted = localStorage.getItem('ember-v2-mute') === '1'; } catch (e) { /* 沒差 */ }
 const SMP = {}, SMPN = { hit: 3, crit: 2, bones: 3, swing: 2, coin: 2, step: 3, boom: 3, hurt: 2, card: 3, chest: 3, gate: 3, block: 2 };
+const SND = './snd/', LOOPBUF = {}, VOL = { sfx: 0.9, mus: 0.42, amb: 0.5 };
+const getBuf = url => fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Promise((ok, no) => actx.decodeAudioData(b, ok, no)));
 export function audioInit() {
   if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
   try {
-    actx = new (window.AudioContext || window.webkitAudioContext)(); master = actx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(actx.destination);
-    for (const k in SMPN) for (let i = 0; i < SMPN[k]; i++) fetch(`../../sfx/${k}${i}.mp3`).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Promise((ok, no) => actx.decodeAudioData(b, ok, no))).then(buf => { if (buf) (SMP[k] = SMP[k] || []).push(buf); }).catch(() => {});
-    const g = actx.createGain(), lp = actx.createBiquadFilter(); g.gain.value = 0; lp.type = 'lowpass'; lp.frequency.value = 340; lp.Q.value = 3; lp.connect(g); g.connect(master);
-    const os = [[55, 'sawtooth', 0.2], [82.4, 'sawtooth', 0.13], [27.6, 'sine', 0.5], [65.4, 'triangle', 0.06], [77.8, 'triangle', 0]].map(([f, ty, v]) => { const o = actx.createOscillator(), og = actx.createGain(); o.type = ty; o.frequency.value = f; o.detune.value = rand(-7, 7); og.gain.value = v; o.connect(og); og.connect(lp); o.start(); return og; });
-    const lfo = actx.createOscillator(), lg = actx.createGain(); lfo.frequency.value = 0.06; lg.gain.value = 160; lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
-    drone = { g, lp, os }; setDrone('calm');
+    actx = new (window.AudioContext || window.webkitAudioContext)(); master = actx.createGain(); master.gain.value = muted ? 0 : 0.9;
+    const comp = actx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; master.connect(comp); comp.connect(actx.destination);
+    for (const k in VOL) { BUS[k] = actx.createGain(); BUS[k].gain.value = VOL[k]; BUS[k].connect(master); }
+    for (const k in SMPN) for (let i = 0; i < SMPN[k]; i++) getBuf(`../../sfx/${k}${i}.mp3`).then(buf => { if (buf) (SMP[k] = SMP[k] || []).push(buf); }).catch(() => {});
+    fetch(SND + 'bank.json').then(r => r.json()).then(j => { BANK = j;
+      for (const k in j.bank) for (let i = 0; i < j.bank[k]; i++) getBuf(`${SND}${k}${i}.mp3`).then(buf => { if (buf) (SMP[k] = SMP[k] || []).push(buf); }).catch(() => {});
+      setScene(want, true); }).catch(() => {});
+    setInterval(pump, 700);
   } catch (e) { actx = null; }
 }
-export function smp(k, vol = 0.5, rate = 1) { if (!actx || !SMP[k]) return; const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = pick(SMP[k]); s.playbackRate.value = rate * rand(0.94, 1.06); g.gain.value = vol; s.connect(g); g.connect(master); s.start(); }
+let lastV = {};
+export function smp(k, vol = 0.5, rate = 1, delay = 0) { if (!actx || !SMP[k]) return; const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = pick(SMP[k]); s.playbackRate.value = rate * rand(0.95, 1.05); g.gain.value = vol; s.connect(g); g.connect(BUS.sfx); s.start(actx.currentTime + delay); }
+// 人聲：同一個人 0.5 秒內不重複，避免吵
+export function voice(k, vol = 0.6, p = 1) { if (!actx || Math.random() > p) return; const t = actx.currentTime; if (lastV[k[0]] && t - lastV[k[0]] < 0.5) return; lastV[k[0]] = t; smp(k, vol); }
+// 配樂與環境：ch = mus / amb / amb2
+const CHN = {};
+function loopOn(ch, name, vol) {
+  const c = CHN[ch];
+  if (c && c.name === name) { c.g.gain.setTargetAtTime(vol, actx.currentTime, 0.6); return; }
+  if (c) { c.g.gain.setTargetAtTime(0, actx.currentTime, 0.5); const old = c; setTimeout(() => { for (const s of old.srcs) try { s.stop(); } catch (e) { /* 已停 */ } old.g.disconnect(); }, 2600); delete CHN[ch]; }
+  if (!name) return;
+  const L = BANK && (BANK.music[name] || BANK.amb[name]); if (!L) return;
+  const g = actx.createGain(); g.gain.value = 0; g.connect(BUS[ch === 'mus' ? 'mus' : 'amb']); g.gain.setTargetAtTime(vol, actx.currentTime + 0.1, 0.7);
+  const n = { name, g, L, next: 0, srcs: [] }; CHN[ch] = n;
+  (LOOPBUF[name] = LOOPBUF[name] || getBuf(SND + name + '.mp3')).then(buf => { if (CHN[ch] !== n || !buf) return; n.buf = buf; n.next = actx.currentTime + 0.05; pump(); }).catch(() => {});
+}
+function pump() {
+  if (!actx) return; const now = actx.currentTime;
+  for (const ch in CHN) { const n = CHN[ch]; if (!n.buf) continue;
+    if (n.next < now) n.next = now + 0.05;
+    while (n.next < now + 3) { const s = actx.createBufferSource(); s.buffer = n.buf; s.connect(n.g); s.start(n.next); n.srcs.push(s); s.onended = () => { const i = n.srcs.indexOf(s); if (i >= 0) n.srcs.splice(i, 1); }; n.next += n.L; } }
+}
+// 場景：title / camp / fight / gate / off（舊名 calm 等同 camp）
+const SCENE = { title: ['m_camp', 0.7, 'amb_fire', 0.5, 'amb_night', 0.35], camp: ['m_camp', 1, 'amb_fire', 0.7, 'amb_night', 0.4], fight: ['m_descent', 1, 'amb_cave', 0.6, null, 0], gate: ['m_gate', 1, 'amb_cave', 0.5, null, 0], explore: ['m_descent', 0.5, 'amb_cave', 0.7, null, 0], quiet: [null, 0, 'amb_cave', 0.8, null, 0], off: [null, 0, null, 0, null, 0] };
+let want = 'title';
+export function setScene(mode, force) { mode = mode === 'calm' ? 'camp' : mode; if (mode === want && !force) return; want = mode; if (!actx || !BANK) return; const S0 = SCENE[mode] || SCENE.off;
+  loopOn('mus', S0[0], S0[1]); loopOn('amb', S0[2], S0[3]); loopOn('amb2', S0[4], S0[5]); }
+export const setDrone = setScene;
+// 回憶、重大時刻：配樂壓低一下
+export function duck(sec = 3, to = 0.25) { if (!actx) return; const g = BUS.mus.gain, t = actx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(VOL.mus * to, t, 0.15); g.setTargetAtTime(VOL.mus, t + sec, 0.8); }
 export function tone(f, dur, type = 'sine', vol = 0.05, slide = 0) {
   if (!actx) return; const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
   o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.linearRampToValueAtTime(Math.max(20, f + slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.05);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(BUS.sfx); o.start(t); o.stop(t + dur + 0.05);
 }
-export function setDrone(mode) {
-  if (!drone) return; const t = actx.currentTime;
-  drone.g.gain.setTargetAtTime(mode === 'off' ? 0 : 0.15, t, 1);
-  drone.lp.frequency.setTargetAtTime(mode === 'fight' ? 720 : 320, t, 0.8);
-  drone.os[4].gain.setTargetAtTime(mode === 'fight' ? 0.07 : 0, t, 0.6);
-}
-export function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.8; try { localStorage.setItem('ember-v2-mute', muted ? '1' : '0'); } catch (e) { /* 沒差 */ } return muted; }
+export function toggleMute() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.9; try { localStorage.setItem('ember-v2-mute', muted ? '1' : '0'); } catch (e) { /* 沒差 */ } return muted; }
 export const isMuted = () => muted;
 
 // ---------- 3D ----------
@@ -284,3 +312,4 @@ export function modal(title, body, btns) {
 }
 export const wait = ms => new Promise(r => setTimeout(r, ms));
 export function fade(on) { $('fade').style.opacity = on ? 1 : 0; return wait(700); }
+window.__aud = () => ({ st: actx && actx.state, smp: Object.keys(SMP).length, ch: Object.fromEntries(Object.entries(CHN).map(([k, n]) => [k, n.name + (n.buf ? '*' : '') + ' srcs' + n.srcs.length])) });
