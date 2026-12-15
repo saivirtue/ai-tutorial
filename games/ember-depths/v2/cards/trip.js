@@ -1,13 +1,13 @@
 // 一趟：營火 → 撿一點餘燼 → 打一場 → 兩扇門選路（兩次）→ 守門 → 回營火。
 // 每次回到營火推進一章（倒下也推進，但不自然：火變亮、有人忘掉一點東西）。看過的不重演。
 // 劇情沿用第一章（c1b）寫好的部分；戰鬥換成卡牌。
-import { fade, setDrone, wait } from './engine.js?v=k2a';
-import { POOL, newRun, mhpOf } from './rules.js?v=k2a';
-import { setRun, fight, pickDoor, pickEmber, setCamp, act, choose, alive } from './cards.js?v=k2a';
+import { fade, setDrone, wait, banner } from './engine.js?v=k3a';
+import { POOL, CARD, newRun, mhpOf } from './rules.js?v=k3a';
+import { setRun, fight, pickDoor, pickEmber, pickUpgrade, setCamp, act, choose, alive, bark, setOnBurn } from './cards.js?v=k3a';
 
 const NM = { gren: '葛倫', al: '阿爾', fia: '菲雅' };
-const KEY = 'ember-v2-k2';
-const fresh = () => ({ v: 1, runs: 0, falls: 0, embers: 0, seen: {}, flags: {}, last: null });
+const KEY = 'ember-v2-k3';
+const fresh = () => ({ v: 1, runs: 0, falls: 0, embers: 0, seen: {}, flags: {}, last: null, met: {}, burned: {}, relic: {} });
 function load() { try { const g = JSON.parse(localStorage.getItem(KEY)); if (g && g.v === 1) return g; } catch (e) { /* 沒存過 */ } return fresh(); }
 function save(G) { try { localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) { /* 無痕模式存不了，照樣能玩 */ } }
 const rnd = a => a[Math.floor(Math.random() * a.length)];
@@ -72,13 +72,13 @@ const AFTER = [
 const EVENTS = {
   mark: { t: '牆上的記號', d: '轉角的牆上，好像畫了什麼', run: async (G, T) => {
     await act(up([[null, '轉角的牆上，有一個炭筆畫的箭頭，指著往下的路。'], ['al', '跟地圖上的線……是一樣的炭筆。'], ['fia', '米拉來過這裡！', 'Cheer'], [null, '箭頭的尾巴糊掉了一點，像是被袖子擦過。']]));
-    const c = await pickDoor('牆上的記號', '要怎麼做？', [{ ic: '🗺️', t: '讓阿爾描進地圖', d: '阿爾很認真地描。（多撿一個餘燼）' }, { ic: '✋', t: '摸一摸那個箭頭', d: '炭粉沾在你的手指上。（全員回復 30% 生命）' }]);
-    if (c === 0) { await act(up([['al', '描好了。……她的線，真的很直。']])); await T.ember('阿爾在箭頭旁邊，撿到一點餘燼'); }
+    const c = await pickDoor('牆上的記號', '要怎麼做？', [{ ic: '✏️', t: '撿起地上那截炭筆', d: '是米拉的。阿爾把它收進地圖袋裡。（得到「米拉的炭筆」：之後每一趟，每場第一回合多抽 1 張）' }, { ic: '✋', t: '摸一摸那個箭頭', d: '炭粉沾在你的手指上。（全員回復 30% 生命）' }]);
+    if (c === 0) { G.relic.chalk = 1; T.R.relic.chalk = 1; save(G); await act(up([['al', '她的炭筆……斷成一半了。'], ['al', '我、我幫她收著。等找到她，再還給她。']])); banner('得到「米拉的炭筆」', '之後每一趟：每場第一回合多抽 1 張'); }
     else { T.heal(0.3); await act([[null, '炭粉還是軟的。她走過這裡，沒有很久。']]); } } },
   lamp: { t: '抱著提燈的人', d: '牆邊坐著一個人影，一動也不動', run: async (G, T) => {
     await act(up([[null, '牆邊靠坐著一具骷髏，懷裡抱著一盞熄掉的提燈。'], [null, '他的手腕上綁著一圈褪色的紅繩。村裡被選上的人，出發前都會綁一圈。'], ['fia', '……他也是下來點火的。'], ['al', '他沒有走到。']]));
-    const c = await pickDoor('抱著提燈的人', '要怎麼做？', [{ ic: '🩹', t: '讓菲雅幫他把手放好', d: '菲雅撕下一小段繃帶，綁在他手上。（菲雅這一趟生命上限 +5）' }, { ic: '🛢️', t: '拿走提燈裡剩下的油', d: '下面很冷，油很珍貴。（全員回復 40% 生命）' }]);
-    if (c === 0) { T.bonus('fia', 5); await act(up([['fia', '……一路好走。'], ['fia', '我爸說，綁了繃帶的人，就不會走丟。']])); }
+    const c = await pickDoor('抱著提燈的人', '要怎麼做？', [{ ic: '🩹', t: '讓菲雅幫他把手放好', d: '菲雅撕下一小段繃帶，綁在他手上。他手腕上的紅繩鬆開了，落在菲雅手裡。（得到「褪色的紅繩」：之後每一趟，菲雅生命上限 +5）' }, { ic: '🛢️', t: '拿走提燈裡剩下的油', d: '下面很冷，油很珍貴。（全員回復 40% 生命）' }]);
+    if (c === 0) { G.relic.cord = 1; save(G); T.bonus('fia', 5); await act(up([['fia', '……一路好走。'], ['fia', '我爸說，綁了繃帶的人，就不會走丟。'], [null, '菲雅把那圈紅繩，綁在自己的手腕上。']])); banner('得到「褪色的紅繩」', '之後每一趟：菲雅生命上限 +5'); }
     else { T.heal(0.4); await act(up([['al', '……對不起。借我們用一下。'], [null, '阿爾對著骷髏鞠了一個躬，鞠得很低。']])); } } },
 };
 
@@ -107,26 +107,35 @@ export async function trip() {
       if (ch && (!ch.need || ch.need(G))) { G.seen[ch.id] = 1; body = ch.lines(G); } else if (ch && ch.hint) body = ch.hint;
       save(G); await act([...pre, ...body]); G.last = null; save(G);
     }
-    const c = await choose(null, G.runs ? `第 ${G.runs + 1} 趟。` : '準備好了。', ['往下走', '清除進度，從頭開始']);
-    if (c === 1) { const ok = await choose(null, '確定要清除進度嗎？看過的劇情也會重來。', ['不要清除', '清除']); if (ok) { try { localStorage.removeItem(KEY); } catch (e) { /* 沒差 */ } return 'again'; } continue; }
+    const nMet = Object.keys(G.met).length;
+    const c = await choose(null, G.runs ? `第 ${G.runs + 1} 趟。` : '準備好了。', ['往下走', ...(nMet ? [`看看阿爾記下的名字（${nMet}）`] : []), '清除進度，從頭開始']);
+    if (nMet && c === 1) { await names(G); continue; }
+    if (c === (nMet ? 2 : 1)) { const ok = await choose(null, '確定要清除進度嗎？看過的劇情也會重來。', ['不要清除', '清除']); if (ok) { try { localStorage.removeItem(KEY); } catch (e) { /* 沒差 */ } return 'again'; } continue; }
     await fade(true); await dive(G); await fade(true);
   }
+}
+
+// ---------- 阿爾記下的名字 ----------
+async function names(G) {
+  const L = Object.entries(G.met).map(([nm, mem]) => [null, `${nm}${G.burned[nm] ? `（燒盡過 ${G.burned[nm]} 次）` : ''}：「${mem}」`]);
+  await act([[null, '阿爾在地圖的背面，記下每一點餘燼說過的話。'], ...L, ...(L.length >= 4 ? [['al', '……葛倫叔。他們，是誰啊？']] : [])]);
 }
 
 // ---------- 一趟 ----------
 async function dive(G) {
   G.runs++; save(G);
-  const R = newRun(); R.bonus = {}; setRun(R);
+  const R = newRun(); R.relic = G.relic; if (G.relic.cord) R.bonus.fia = 5; for (const id in R.bonus) R.hp[id] = mhpOf(R, id); setRun(R);
+  setOnBurn(c => { const [nm] = CARD[c.k].person; G.burned[nm] = (G.burned[nm] || 0) + 1; save(G); if (!G.seen.burn1 && alive('al')) { G.seen.burn1 = 1; setTimeout(() => bark('al', '……剛剛，好像有人說了「謝謝」。'), 900); } });
   const downs = () => ['al', 'fia'].filter(id => R.hp[id] <= 0);
-  const T = {
+  const T = { R,
     heal: k => { for (const id in R.hp) if (R.hp[id] > 0) R.hp[id] = Math.min(mhpOf(R, id), Math.round(R.hp[id] + k * mhpOf(R, id))); },
     bonus: (id, n) => { R.bonus[id] = (R.bonus[id] || 0) + n; if (R.hp[id] > 0) R.hp[id] += n; },
-    ember: async (title, sub) => { await pickEmber(title, sub); G.embers++; save(G); },
+    ember: async (title, sub) => { const k = await pickEmber(title, sub); G.embers++; const nm = CARD[k].person[0]; G.met[nm] = CARD[k].person[1]; save(G); },
   };
   setCamp(false); await fade(false);
-  await T.ember('出發前，撿起一點餘燼', G.runs === 1 ? '餘燼會變成一張牌，加進你們的牌組，只在這一趟有效。上面的記號是它屬於哪一條線：🔥 燃燒、🛡 護盾、⇄ 站位。同一條線的牌放在一起，打法會變。' : null);
-  const fightNode = async (foes, title, sub, first) => {
-    const r = await fight(foes, title, sub, first);
+  await T.ember('出發前，撿起一點餘燼', G.runs === 1 ? '每一點餘燼，撿起來都會聽見一個人的聲音。它會變成一張牌，只在這一趟有效。出牌的時候可以「燒盡」：效果兩倍，但那個人這一趟就不在了。右上角是它屬於哪一條線：🔥 燃燒、🛡 護盾、⇄ 站位。' : null);
+  const fightNode = async (foes, title, sub, first, rm) => {
+    const r = await fight(foes, title, sub, first, rm);
     if (r !== 'win') { G.last = { how: 'fall', downs: downs() }; save(G); await act([[null, '葛倫倒下了。']]); return false; }
     const a = AFTER.find(x => !G.seen[x.id] && x.l.every(l => !l[0] || alive(l[0])));
     if (a && Math.random() < 0.7) { G.seen[a.id] = 1; save(G); await wait(500); await act(a.l); } else await wait(900);
@@ -135,10 +144,10 @@ async function dive(G) {
     return true;
   };
   // 第一場
-  if (!await fightNode(rnd(POOL.first), '灰燼迴廊・第 1 層', G.runs === 1 ? '敵人頭上寫著他下一步要做什麼' : '', G.runs === 1)) return;
+  if (!await fightNode(rnd(POOL.first), '灰燼迴廊・第 1 層', G.runs === 1 ? '敵人頭上寫著他下一步要做什麼' : '', G.runs === 1, 'hall')) return;
   await T.ember('骷髏散掉的地方，留下了一點餘燼');
   // 兩次選路
-  const DOOR = { fight: { ic: '⚔️', t: '戰鬥', d: '打完撿一點餘燼' }, elite: { ic: '💀', t: '強敵', d: '重兵在裡面。比較難打，打完撿兩點餘燼' }, rest: { ic: '🔥', t: '休息', d: '生一小堆火，全員回復 50% 生命' } };
+  const DOOR = { fight: { ic: '⚔️', t: '戰鬥', d: '打完撿一點餘燼' }, elite: { ic: '💀', t: '強敵', d: '重兵在裡面。比較難打，打完撿兩點餘燼' }, rest: { ic: '🔥', t: '休息', d: '生一小堆火：全員回復 50% 生命，或是升級一張牌' } };
   for (let step = 1; step <= 2; step++) {
     const pool = ['fight', 'fight', 'elite', 'rest', ...Object.keys(EVENTS).filter(e => !G.seen['ev_' + e]).map(e => 'ev:' + e)];
     const a = rnd(pool); let b = rnd(pool.filter(x => x !== a)); if (a !== 'fight' && b !== 'fight' && Math.random() < 0.6) b = 'fight';
@@ -147,17 +156,17 @@ async function dive(G) {
     const c = await pickDoor('前面有兩條路', hpS, [card(a), card(b), { ic: '↩️', t: '回營火', d: '這一趟先到這裡' }]);
     if (c === 2) { G.last = { how: 'back', downs: downs() }; save(G); return; }
     const kind = [a, b][c];
-    if (kind === 'rest') { T.heal(0.5); await act(up(rnd([[['al', '火生好了。……這次，我沒有燒到眉毛。'], ['fia', '進步了耶。']], [['fia', '腳伸出來。……你的鞋底都破了。'], [null, '菲雅用繃帶把你的鞋綁了兩圈。']], [[null, '三個人擠在一小堆火旁邊。誰都沒說話，但沒有人覺得冷。']]]))); continue; }
+    if (kind === 'rest') { const h = await pickDoor('生一小堆火', '要怎麼用這段時間？', [{ ic: '❤️', t: '好好休息', d: '全員回復 50% 生命' }, { ic: '⚒️', t: '磨利武器', d: '升級一張牌（這一趟有效）' }]); if (h === 0) T.heal(0.5); else await pickUpgrade('磨利武器'); await act(up(rnd([[['al', '火生好了。……這次，我沒有燒到眉毛。'], ['fia', '進步了耶。']], [['fia', '腳伸出來。……你的鞋底都破了。'], [null, '菲雅用繃帶把你的鞋綁了兩圈。']], [[null, '三個人擠在一小堆火旁邊。誰都沒說話，但沒有人覺得冷。']]]))); continue; }
     if (kind.startsWith('ev:')) { const e = kind.slice(3); G.seen['ev_' + e] = 1; save(G); await EVENTS[e].run(G, T); continue; }
     const elite = kind === 'elite';
-    if (!await fightNode(rnd(elite ? POOL.elite : POOL.fight), `灰燼迴廊・第 ${step + 1} 層`, elite ? '強敵：重兵會先蓄力一回合' : '')) return;
+    if (!await fightNode(rnd(elite ? POOL.elite : POOL.fight), `灰燼迴廊・第 ${step + 1} 層`, elite ? '強敵：重兵會先蓄力一回合' : '', false, step === 1 ? 'fallen' : 'store')) return;
     await T.ember('骷髏散掉的地方，留下了一點餘燼');
     if (elite) await T.ember('還有一點，比剛剛的更亮');
   }
   // 守門：開打前先喘口氣
   T.heal(0.35);
   await act(up([[null, '迴廊的盡頭有一扇很高的門。門前，站著一排骷髏。'], ['fia', '……先喘口氣。'], [null, '（守門戰前休息：全員回復 35% 生命）']]));
-  if (!await fightNode(POOL.gate, '迴廊盡頭的守門骷髏', '四個一起上')) return;
+  if (!await fightNode(POOL.gate, '迴廊盡頭的骷髏隊長', '他會把站最前面的人推到最後面', false, 'gate')) return;
   if (!G.flags.z1) {
     G.flags.z1 = 1; save(G);
     await act(up([[null, '迴廊的盡頭，牆上有一行字。字刻得很深，像是用髮簪一筆一筆挖出來的。'], [null, '你認得這個字跡。你教她寫字的時候，她總是把「火」的最後一筆，拉得很長。'],
