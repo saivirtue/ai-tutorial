@@ -23,7 +23,6 @@ const AN = k => FM[k][0].startsWith('m_') ? { atk: 'Punch', die: 'Death', idle: 
 export function setup() {
   setTheme('ash'); buildArena(9, 14);
   for (const [m, x, y] of [['pillar', 2.2, 4], ['pillar', 8.8, 4], ['pillar', 2.2, 9], ['pillar', 8.8, 9], ['barrel_large', 1.7, 14.3]]) addProp(m, x * T, y * T, 1);
-  pit = addProp('rubble_half', FIRE.x, FIRE.y, 0.45); pit.visible = false;
   for (const id of ['gren', 'al', 'fia']) vis.set('p:' + id, { c: mkHero(id), x: 0, tx: 0, wx: LX, wy: 0, dhp: HERO[id].hp, dsh: 0, id });
 }
 export function teardown() { for (const v of vis.values()) v.c.dispose(); vis.clear(); $('cui').classList.add('hide'); }
@@ -137,7 +136,7 @@ function fitCam(dt) {
   if (!n || !cam.ready) return;
   const k = Math.min(1, dt * 3), perPx = 2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect * cam.dist / U / S.W;
   fit.y -= ((a + b) / 2 - S.W / 2) * perPx * k;
-  const want = (b - a + (camp ? 130 : 84)) / (S.W - 16); fit.d = clamp(fit.d * (1 + clamp(want - 1, -0.5, 0.5) * k), 16, 48); fit.y = clamp(fit.y, WY(9 * T), WY(2 * T));
+  const want = (b - a + (camp ? 70 : 84)) / (S.W - 16); fit.d = clamp(fit.d * (1 + clamp(want - 1, -0.5, 0.5) * k), 16, 48); fit.y = clamp(fit.y, WY(9 * T), WY(2 * T));
 }
 function say(id, s) { bubbles = bubbles.filter(b => b.id !== id); bubbles.push({ id, s, t: 2.6 }); }
 export function draw(o) {
@@ -198,10 +197,10 @@ export function pickEmber(title, sub) { return new Promise(res => {
 function lineSummary() { const n = {}; for (const d of R.deck) { const l = CARD[d.k || d].line; if (l) n[l] = (n[l] || 0) + 1; } const t = Object.keys(n).map(l => `${LINE[l]} ×${n[l]}`).join('　'); return t ? '你們手上的餘燼：' + t + '（同一條線的牌放在一起，打法會變）' : ''; }
 
 // ---------- 營火 ----------
-let camp = 0, pit = null;
+let camp = 0;
 const FIRE = { x: LX - 0.2 * T, y: WY(3.6 * T) };
 export function setCamp(on, glow = 1) {
-  camp = on ? glow : 0; G = on ? null : G; if (pit) pit.visible = !!on; $('cui').classList.add('hide');
+  camp = on ? glow : 0; G = on ? null : G; $('cui').classList.add('hide');
   for (const [k, v] of [...vis]) if (k.startsWith('e:')) { v.c.dispose(); vis.delete(k); }
   const spot = { gren: [-1.15, 0, 0], al: [0.15, 1.15, -Math.PI / 2 - 0.5], fia: [0.15, -1.15, Math.PI / 2 + 0.5] };
   for (const id in spot) { const v = vis.get('p:' + id); if (!v) continue; if (on) { v.camp = [FIRE.x + spot[id][0] * T, FIRE.y + spot[id][1] * T, spot[id][2]]; v.vdead = false; v.c.root.visible = true; v.c.lock = 0; v.c.play('Idle'); } else v.camp = null; }
