@@ -1,7 +1,7 @@
 // f3：兩個地方、同樣三個人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f4a';
-import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f4a';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f4b';
+import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f4b';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
@@ -74,7 +74,7 @@ export function setup() {
   intro = 2.4; G.ev.length = 0; $('hud').classList.remove('hide'); $('top').classList.remove('hide'); $('end').classList.add('hide'); $('end').classList.remove('on'); hint('');
   cam.ready = false; cam.pitch = 62; cam.dist = 30; setDrone('gate'); waveLabel();
   after(0.5, () => { smp('bones', 0.5); smp('bone', 0.4, 0.8, 0.2); banner(...PL.intro); });
-  const L0 = run && run.carry ? memLines(run.carry) : PL.lines; L0.forEach(([id, t, d], i) => after(1.2 + i * 1.1, () => say(id, t, d)));
+  const L0 = run && run.carry ? memLines(run.carry) : PL.lines; L0.forEach(([id, t, d, k], i) => after(1.2 + i * 1.1, () => { say(id, t, d); const M = k && memOf(id, k); if (M) caption(id, PLACETXT[k], LOOK[id].col, 2.4, '💭 ', M.why); }));
   buildEnergyBar();
 }
 let L1 = null, L2 = null;
@@ -116,7 +116,7 @@ function upHud() {
   const cells = $('enBar').children; for (let i = 0; i < cells.length; i++) cells[i].firstElementChild.style.width = clamp(e - i, 0, 1) * 100 + '%';
   const R = relevant();
   for (const b of document.querySelectorAll('.sk')) { const k = b.dataset.k, s = SKILL[k], u = hero(s.who), dead = !u || u.dead, can = canUse(G, k);
-    b.classList.toggle('dead', dead); b.classList.toggle('ready', can); b.classList.toggle('hot', can && R[k] && intro <= 0); b.classList.toggle('want', !!focusF && focusF.want === k);
+    b.classList.toggle('dead', dead); b.classList.toggle('ready', can); b.classList.toggle('hot', can && R[k] && intro <= 0 && !learn[k]); // 學會了就相信你 b.classList.toggle('want', !!focusF && focusF.want === k);
     b.querySelector('.fill').style.height = dead ? 0 : clamp(e / s.cost, 0, 1) * 100 + '%';
     let st = '🔥' + s.cost; if (dead) st = '倒下了'; else if (G.ord[k]) st = k === 'guard' ? '跑過去…' : k === 'snipe' ? '找位置…' : st; else if (k === 'guard' && G.guard > 0) st = '🔥3・站穩'; else if (k === 'fire' && G.fireT > 0) st = u.scared ? '手在抖…' : '念咒…'; else if (k === 'fire' && u.scared) st = '🔥6・😱 在怕';
     b.querySelector('.cost').textContent = st; }
@@ -267,8 +267,9 @@ const MEM = {
       : m.n ? { say: '那傢伙，沒有我不行。', why: '上一場也是她幫他綁的' } : { say: '阿爾，你流血了，別逞強。', why: '上一場阿爾傷得不輕' }) }) },
   gren: { guard: m => ({ say: `……是我沒護住${NM(m.who)}。`, t: '不再離開他們', fx: '更貼著孩子、更搶著護', why: `上一場沒護住${NM(m.who)}` }) },
 };
+const PLACETXT = { trust: '躲在葛倫身後', brave: '往前站一步', shaken: '縮在最後面的角落', carer: '守在阿爾旁邊', bold: '往前站一步', guard: '緊跟著孩子' };
 const memOf = (id, k) => { const m = run && run.carry && run.carry.tr[id].find(m => m.k === k); return m ? MEM[id][k](m) : null; };
-const memLines = c => { const L = []; for (const id of ['gren', 'fia', 'al']) for (const m of c.tr[id]) L.push([id, MEM[id][m.k](m).say, 2.6]); if (!c.tr.gren.length) L.push(['gren', '走吧，跟緊我。', 2.2]); return L.length > 1 ? L : PLACE[lv].lines; };
+const memLines = c => { const L = []; for (const id of ['gren', 'fia', 'al']) for (const m of c.tr[id]) L.push([id, MEM[id][m.k](m).say, 2.6, m.k]); if (!c.tr.gren.length) L.push(['gren', '走吧，跟緊我。', 2.2]); return L.length > 1 ? L : PLACE[lv].lines; };
 // 記得的事派上用場：上方一行「做什麼——為什麼」；第一次出現放慢一下
 function memCap(id, k, s) { const M = memOf(id, k); if (!M) return false; memN[k] = (memN[k] || 0) + 1; const first = !memSeen[id + k]; memSeen[id + k] = 1;
   caption(id, s, LOOK[id].col, first ? 3 : 2.2, '💭 ', M.why); if (first) { beat(1); smp('bell', 0.25, 1.5); } return true; }
@@ -278,6 +279,7 @@ function intent(u, kind, tgt, m) {
   const v = u.v; if (!v || u.dead) return; const col = LOOK[u.id].col;
   marks.push({ v, t: 0.9, col }); if (u.goal) paths.push({ u, g: { x: u.goal.x, y: u.goal.y }, t: 1.2, col });
   if (kind === 'cover' || kind === 'intercept' || kind === 'save' || kind === 'duck' && u.id === 'fia' || kind === 'dodge' || kind === 'vent' || kind === 'help' || kind === 'hide' || kind === 'stand') line(u.id, kind, 1.6);
+  if (kind === 'place') { memCap(u.id, m, PLACETXT[m]); return; }
   if (CAP[kind] && tgt !== undefined && !(m && memCap(u.id, m, CAP[kind](u, tgt || {})))) caption(u.id, CAP[kind](u, tgt || {}), col);
   if (u.id === 'gren') { smp('cloth', 0.45, 0.8); voice('g_eff', 0.3, 0.5); } else if (u.id === 'fia') { smp('whoosh', 0.35, 2.3); smp('step', 0.3, 1.4); } else { smp('whisper', 0.25, 1.7); smp('step', 0.25, 1.1); }
   if (kind === 'save') { beat(0.9); smp('chain', 0.3, 1.3); }

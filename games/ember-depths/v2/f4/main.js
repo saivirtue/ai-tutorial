@@ -1,6 +1,6 @@
 // 入口：載入 → 標題 → 一趟兩場（書庫門口 → 休息 → 熔爐前廳）或單場 → 結算
-import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted } from './engine.js?v=f4a';
-import * as fight from './fight.js?v=f4a';
+import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted } from './engine.js?v=f4b';
+import * as fight from './fight.js?v=f4b';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });

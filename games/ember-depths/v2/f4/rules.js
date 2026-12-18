@@ -14,7 +14,8 @@ export const LEVELS = {
     waves: [[['minion', CX - 1.0 * T, 6.1 * T], ['minion', CX + 1.0 * T, 6.1 * T], ['archer', CX - 1.5 * T, 4.5 * T], ['scribe', CX + 1.5 * T, 4.4 * T]],
       [['brute', CX, 2.2 * T, CX, 5.2 * T], ['minion', CX - 0.8 * T, 2.0 * T, CX - 1.6 * T, 5.4 * T], ['archer', CX + 0.8 * T, 2.0 * T, CX + 1.4 * T, 4.2 * T]]] },
   // hp：這個地方的敵人血量（鐵柵會燙敵人，所以熔爐這邊的骷髏耐打一點）
-  forge: { n: '熔爐前廳', hp: { minion: 42, brute: 190 }, big: { brute: 22 }, cover: // big：熔爐的重兵砸得更重（擋下就沒事）
+  forge: { n: '熔爐前廳', hp: { minion: 42, brute: 190 }, runHp: { minion: 48, brute: 205 }, // runHp：一趟的第二場（他們帶著記得的事，站位和心情都比較好，敵人也耐打一點）
+    big: { brute: 22 }, cover: // big：熔爐的重兵砸得更重（擋下就沒事）
     [{ x: CX - 1.45 * T, y: 7.3 * T, r: 0.42 * T }],
     // 鐵柵：每 every 秒噴一次；噴之前 warn 秒會發紅
     vents: [{ x: CX + 0.2 * T, y: 6.9 * T, ph: 2.0 }, { x: CX + 1.0 * T, y: 9.0 * T, ph: 5.5 }, { x: CX - 1.5 * T, y: 4.7 * T, ph: 3.6 }, { x: CX - 0.6 * T, y: 8.9 * T, ph: 9.0 }],
@@ -57,12 +58,21 @@ export function newGame(lv = 'lib', carry = null) {
   for (const id of ['gren', 'fia', 'al']) { const h = HERO[id], tr = carry && carry.tr[id] ? carry.tr[id].map(m => m.k) : [], hp = carry && carry.hp[id] ? carry.hp[id] : h.hp;
     const fear = clamp(40 + (tr.includes('brave') ? MEMFX.braveFear : 0) + (tr.includes('shaken') ? MEMFX.shakenFear : 0), 0, 64);
     G.party.push({ id, team: 'p', x: P0[id][0], y: P0[id][1], gx: P0[id][0], gy: P0[id][1], r: h.r, hp, mhp: h.hp, t: rand(0.2, 0.9), dead: false, fear, scared: false, band: 0, bandCd: 0, bold: 0, said: {}, goal: null, age: 0, think: rand(0, 0.3), arr: true, tr }); }
+  for (const u of [G.party[2], G.party[0], G.party[1]]) { const pl = placeOf(G, u); if (pl) { u.x = u.gx = pl[1].x; u.y = u.gy = pl[1].y; } } // 一開場就站在記得的位置
   spawn(G, 0); return G;
 }
 const has = (u, k) => !!(u && u.tr && u.tr.includes(k));
+// 記得的事會讓他們想站在不一樣的地方（一眼看得出來跟上一場不一樣）
+// （都在後排附近：熔爐對站位很敏感，站太前面會一直被打。差別主要在左右、前後一點點）
+const SPOT = { trust: G => { const g = hero(G, 'gren'); return g && { x: g.x + 0.15 * T, y: g.y + MEMFX.trustY * T }; }, // 貼在葛倫正後方
+  brave: () => ({ x: CX + 1.0 * T, y: MEMFX.fwdY * T }), // 離開後排，往前站（右前）
+  shaken: () => ({ x: CX + 1.1 * T, y: 9.6 * T }), // 縮在最後面的角落
+  carer: G => { const a = hero(G, 'al'); return a && { x: a.x - 0.7 * T, y: a.y }; }, // 守在阿爾旁邊
+  bold: () => ({ x: CX - 1.0 * T, y: MEMFX.fwdY * T }) }; // 離開後排，往前站（左前）
+const placeOf = (G, u) => { for (const k of u.tr || []) if (SPOT[k]) { const q = SPOT[k](G, u); if (q) return [k, clampP(q)]; } return null; };
 // 記得的事有多大的影響（只改權重和心情）
 // （模擬調過：阿爾怕不怕對熔爐影響很大，所以好的記憶只給一點點）
-export const MEMFX = { trustCalm: 25, braveFear: -12, braveCast: 1.4, shakenFear: 25, shakenGain: 1.25, shakenCalm: 16, boldAim: 1.2, carerAt: 0.7, carerCd: 6, guardStay: 1.8, guardProtect: 1.2 };
+export const MEMFX = { trustCalm: 25, trustGain: 0.6, braveFear: -12, braveGain: 0.7, braveCast: 1.4, shakenFear: 25, shakenGain: 1.25, shakenCalm: 16, boldAim: 1.2, place: 0.3, trustY: 0.8, fwdY: 8.3, carerAt: 0.7, carerCd: 6, guardStay: 1.8, guardProtect: 1.2 };
 // 一場打完：每個人記得「這一場最深的一件事」（照順序找第一個發生過的）。回傳下一場的 carry
 //   阿爾：倒下過 → 嚇壞了；怕的時候還是放出了火團 → 比較敢；葛倫替他擋了兩下以上 → 信任葛倫；傷得重或縮起來三次 → 嚇壞了；……
 //   菲雅：阿爾倒下、或她幫阿爾綁過繃帶 → 照顧阿爾；點射打斷三次以上 → 有自信（被瞄準也不太躲，繼續射；也比較容易中招）；阿爾傷得重 → 照顧阿爾
@@ -82,7 +92,7 @@ export function remember(G) {
 }
 function spawn(G, w) {
   G.wave = w;
-  for (const [k, x, y, hx, hy] of WAVES[w]) { const f = FOE[k], hp = w && (k === 'archer' || k === 'hook') ? 50 : (LV.hp && LV.hp[k]) || f.hp;
+  for (const [k, x, y, hx, hy] of WAVES[w]) { const f = FOE[k], H = G.carry && LV.runHp ? LV.runHp : LV.hp, hp = w && (k === 'archer' || k === 'hook') ? 50 : (H && H[k]) || f.hp;
     G.foes.push({ id: k, team: 'e', slot: G.foes.length, w, x, y, hx: hx ?? x, hy: hy ?? y, gx: x, gy: y, r: f.r, hp, mhp: hp, t: rand(0.6, 1.4) + (w ? 1.6 : 0),
       big: k === 'archer' ? (w ? 99 : 0.9) : k === 'hook' ? (w ? 99 : 2.6) : (f.every || 0) * (k === 'brute' ? 0.6 : 0.6) + rand(0, 1) + (w ? 1.5 : 0), chan: 0, stun: 0, burn: 0, weak: 0, dead: false, on: true, tg: null, rt: 0 }); }
   G.ev.push(['wave', w]);
@@ -218,8 +228,9 @@ const WANT = {
     w.shoot = t && los(p, t) && dist(p, t) < HERO.fia.range ? 1.5 : 0;
     w.team = g ? -0.6 * Math.max(0, dist(p, g) - 2.5 * T) / T : 0;
     w.back = -0.8 * Math.max(0, (f.bold > 0 ? 7.8 : 8.6) * T - p.y) / T;
+    const pl = placeOf(G, f); w.place = pl ? -MEMFX.place * dist(p, pl[1]) / T : 0;
     w.help = a && f.bandCd <= 0 && a.hp < a.mhp * (has(f, 'carer') ? MEMFX.carerAt : 0.5) ? 2.5 * near01(dist(p, a), 0.6 * T, 3 * T) : 0; w.room = w.help ? 0 : room(G, f, p); return w; },
-  al(G, a, p) { const g = hero(G, 'gren'), k = a.fear / 100, w = {};
+  al(G, a, p) { const g = hero(G, 'gren'), k = a.fear / 100, w = {}, pl = placeOf(G, a); w.place = pl ? -MEMFX.place * dist(p, pl[1]) / T : 0;
     w.safe = -(a.scared ? 4 : 1 + 2 * k) * danger(G, a, p);
     w.close = g ? -(a.scared ? 2 : 0.3 + 1.5 * k) * Math.max(0, dist(p, g) - 0.9 * T) / T : 0;
     w.back = a.scared ? 0 : -0.8 * Math.max(0, 9 * T - p.y) / T - 0.2 * Math.abs(p.x - ((g ? g.x : CX) + 0.7 * T)) / T; w.room = room(G, a, p); return w; },
@@ -229,7 +240,7 @@ const room = (G, u, p) => { let r = 0; for (const o of liveP(G)) if (o !== u) { 
 const total = w => Object.values(w).reduce((s, v) => s + v, 0);
 // 要評分的位置：身邊一圈圈、現在要去的地方、柱子後面、葛倫身邊、敵人身邊、箭和孩子中間
 function spots(G, u) { const L = [{ x: u.x, y: u.y }], g = hero(G, 'gren');
-  if (u.goal) L.push(u.goal);
+  if (u.goal) L.push(u.goal); const pl = placeOf(G, u); if (pl) L.push(pl[1]);
   for (const r of [0.6, 1.2, 2]) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + r; L.push({ x: u.x + Math.cos(a) * r * T, y: u.y + Math.sin(a) * r * T }); }
   for (const e of liveE(G)) { for (const c of COVER) { const dx = c.x - e.x, dy = c.y - e.y, D = Math.hypot(dx, dy) || 1; L.push({ x: c.x + dx / D * (c.r + 0.4 * T), y: c.y + dy / D * (c.r + 0.4 * T) }); }
     if (MELEE(e) || e.reel) { const dx = u.x - e.x, dy = u.y - e.y, D = Math.hypot(dx, dy) || 1, k = e.r + u.r + 0.05 * T; L.push({ x: e.x + dx / D * k, y: e.y + dy / D * k }); }
@@ -248,7 +259,9 @@ function think(G, u, dt) {
       // 為什麼換：哪個「想要」變好最多（只用來決定他說什麼話）
       let why = null, gain = 0.4; for (const k in bw) if (bw[k] - here[k] > gain) { gain = bw[k] - here[k]; why = k; }
       if (dist(best, u.goal || u) > 0.3 * T) u.age = 0;
-      u.goal = best; u.why = why; react(G, u, why); } }
+      u.goal = best; u.why = why; react(G, u, why); }
+    // 站的地方很危險（例如鐵柵要噴了），就算離目的地只差一點也要走過去，不算「已經到了」
+    if (u.arr && u.id !== 'gren' && dist(u.goal, u) > 0.08 * T && danger(G, u, u) > 2) u.arr = false; } // 葛倫本來就站在危險的地方
   goTo(u, u.goal.x, u.goal.y);
 }
 // 說話：只是把「他為什麼動」說出來
@@ -260,8 +273,9 @@ function react(G, u, why) { const F = liveE(G); let kind = null, tgt = null;
     if (s) { kind = 'dodge'; tgt = s; } else if (v) { kind = 'vent'; tgt = v; } else if (a) { kind = 'duck'; tgt = a; } }
   if (u.id === 'fia' && why === 'help') { kind = 'help'; tgt = hero(G, 'al'); }
   if (u.id === 'al' && why === 'close' && u.scared) { kind = 'hide'; tgt = hero(G, 'gren'); }
+  let pk = null; if (!kind && why === 'place') { const pl = placeOf(G, u); if (pl && !(G.t - (u.placeT ?? -99) < 8)) { kind = 'place'; pk = pl[0]; u.placeT = G.t; } }
   if (!kind) return;
-  const m = u.id === 'gren' && has(u, 'guard') && (kind === 'save' || kind === 'cover' || kind === 'intercept') ? 'guard' : u.id === 'fia' && has(u, 'carer') && kind === 'help' ? 'carer'
+  const m = pk || u.id === 'gren' && has(u, 'guard') && (kind === 'save' || kind === 'cover' || kind === 'intercept') ? 'guard' : u.id === 'fia' && has(u, 'carer') && kind === 'help' ? 'carer'
     : u.id === 'al' && kind === 'hide' ? (has(u, 'trust') ? 'trust' : has(u, 'shaken') ? 'shaken' : null) : null;
   if (u.lastK === kind && u.lastTg === tgt && G.t - (u.lastKT || 0) < 2.5) return; // 同一件事不重複喊
   u.lastK = kind; u.lastTg = tgt; u.lastKT = G.t; G.ev.push(['intent', u, kind, tgt, m]); }
@@ -294,7 +308,8 @@ const shootTarget = (G, f) => { const F = liveE(G);
 function al(G, dt) {
   const a = hero(G, 'al'); if (!a) return; const F = liveE(G), g = hero(G, 'gren');
   // 怕：敵人靠近、被打、有人倒下都會加；葛倫在旁邊就慢慢定下來
-  const close = F.filter(e => dist(e, a) < 2.2 * T).length; a.fear += (close * 28 * (has(a, 'shaken') ? MEMFX.shakenGain : 1) - (g && dist(g, a) < 1.9 * T ? (has(a, 'trust') ? MEMFX.trustCalm : has(a, 'shaken') ? MEMFX.shakenCalm : 22) : 6)) * dt; a.fear = clamp(a.fear, 0, 100);
+  const close = F.filter(e => dist(e, a) < 2.2 * T).length; const nearG = g && dist(g, a) < 1.9 * T; // 信任葛倫：葛倫在旁邊，敵人靠近也沒那麼怕
+  a.fear += (close * 28 * (has(a, 'shaken') ? MEMFX.shakenGain : has(a, 'trust') && nearG ? MEMFX.trustGain : has(a, 'brave') ? MEMFX.braveGain : 1) - (nearG ? (has(a, 'trust') ? MEMFX.trustCalm : has(a, 'shaken') ? MEMFX.shakenCalm : 22) : 6)) * dt; a.fear = clamp(a.fear, 0, 100);
   if (!a.scared && a.fear > 66) { a.scared = true; G.mem.scared++; a.think = Math.min(a.think, 0.15); say(G, a, 'scared'); G.ev.push(['scared', a]); } else if (a.scared && a.fear < 35 && G.fireT <= 0) { a.scared = false; say(G, a, 'calm'); G.ev.push(['calm', a]); }
   if (G.fireT > 0) { a.goal = null; goTo(a, a.x, a.y); return; }
   think(G, a, dt);
