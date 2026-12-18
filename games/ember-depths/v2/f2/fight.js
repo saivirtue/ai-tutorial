@@ -1,7 +1,7 @@
 // f2：同一場戰鬥，三個人像真的人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2b';
-import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2b';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2c';
+import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2c';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
@@ -140,13 +140,14 @@ function moveV(u, dt) {
   let face; const tg = u.team === 'e' ? u.tg : null;
   if (moving) face = Math.atan2(u.gy - u.y, u.gx - u.x);
   else if (v.look && v.lookT > 0) face = Math.atan2(v.look.y - v.y, v.look.x - v.x);
+  else if (u.foe && !u.foe.dead) face = Math.atan2(u.foe.y - u.y, u.foe.x - u.x); // 葛倫：看著正在打的那一個
   else if (tg && !tg.dead) face = Math.atan2(tg.y - u.y, tg.x - u.x);
   else { const dd = o => Math.hypot(o.x - u.x, o.y - u.y), n0 = (u.team === 'p' ? liveE(G) : liveP(G)).sort((a, b) => dd(a) - dd(b))[0];
     // 看著的人不會一直換：新的要近很多才轉頭
     if (!v.watch || v.watch.dead || (n0 && dd(n0) < dd(v.watch) - 0.6 * T)) v.watch = n0; const n = v.watch; face = n ? Math.atan2(n.y - u.y, n.x - u.x) : (u.team === 'p' ? -Math.PI / 2 : Math.PI / 2); }
   if (u.id === 'al' && u.scared && !moving) face += Math.PI; // 怕到不敢看
   if (v.lookT > 0) v.lookT -= dt;
-  v.face += angD(face, v.face) * Math.min(1, dt * 10);
+  { const d = angD(face, v.face), mx = 7 * dt; v.face += clamp(d * Math.min(1, dt * 10), -mx, mx); } // 轉身有速度上限：不會一格就甩過去
   const shake = u.id === 'al' && (u.scared || (G.fireT > 0 && u.scared)) && !v.dead ? Math.sin(S.time * 60) * 1.6 : 0;
   v.c.place(v.x + v.lx * lk + shake, v.y + v.ly * lk, v.face); v.c.lock -= dt;
   if (!v.dead && v.c.lock <= 0) v.c.play(moving ? 'Running_A' : u.team === 'e' && u.stun > 0 ? 'Hit_A' : u.team === 'e' ? 'Idle_Combat' : u.id === 'al' && u.scared ? 'Hit_A' : 'Idle', true, moving ? 1.2 : u.id === 'al' && u.scared ? 0.35 : 1);
@@ -162,7 +163,7 @@ function look(v, t, s = 0.6) { v.look = { x: t.x, y: t.y }; v.lookT = s; }
 function telegraphs() {
   for (const f of G.foes) { const v = f.v; if (!v) continue; const on = !f.dead && f.chan > 0;
     if (!on && v.fx) { dropFx(v.fx); v.fx = null; continue; } if (!on) continue;
-    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2b10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
+    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2c10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
     else { const c = f.id === 'scribe' && !f.curse ? f.corpse : null, tg = c ? null : f.tg;
       if (c && c.v) { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: c.v.x, y: c.v.y, r: 0.7 * T, t: f.chan, max: f.chanMax, col: 0x7a8aff }); }
       else if (tg && tg.v) { const a = Math.atan2(tg.v.y - v.y, tg.v.x - v.x), len = Math.hypot(tg.v.y - v.y, tg.v.x - v.x);
@@ -221,11 +222,11 @@ function cast(al, scared) { const v = al.v; stats.fire++; v.c.once('Spellcast_Ra
 function atk(u, t) {
   const v = u.v; if (!v || !t || !t.v) return; const tv = t.v;
   if (u.team === 'p') {
-    if (u.id === 'gren') { lunge(v, tv, 0.4 * T); v.c.once(pick(['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal']), 1.6, 0.4); smp('sword', 0.4); voice('g_eff', 0.3, 0.25); }
+    if (u.id === 'gren') { lunge(v, tv, 0.22 * T); v.c.once(pick(['1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal']), 1.6, 0.4); smp('sword', 0.4); voice('g_eff', 0.3, 0.25); }
     else if (u.id === 'fia') { look(v, tv); v.c.once('1H_Ranged_Shoot', 1.8, 0.4); smp('whoosh', 0.3, 2); }
     else { look(v, tv); v.c.once('Spellcast_Shoot', 1.6, 0.45); smp('spell', 0.25, 1.4); }
   } else {
-    if (u.id === 'minion' || u.id === 'brute') { lunge(v, tv, 0.35 * T); v.c.once(u.id === 'brute' ? '1H_Melee_Attack_Chop' : pick(['1H_Melee_Attack_Chop', 'Unarmed_Melee_Attack_Punch_A']), 1.5, 0.45); smp('whoosh', 0.3, u.id === 'brute' ? 0.7 : 1); }
+    if (u.id === 'minion' || u.id === 'brute') { lunge(v, tv, 0.2 * T); v.c.once(u.id === 'brute' ? '1H_Melee_Attack_Chop' : pick(['1H_Melee_Attack_Chop', 'Unarmed_Melee_Attack_Punch_A']), 1.5, 0.45); smp('whoosh', 0.3, u.id === 'brute' ? 0.7 : 1); }
     else { look(v, tv); v.c.once('Spellcast_Shoot', 1.6, 0.45); smp('whoosh', 0.25, u.id === 'scribe' ? 1.2 : 1.9); }
   }
 }
@@ -236,7 +237,7 @@ function hit(u, d, src, tag) {
   if (u.team === 'p' && u.id !== 'gren' && (tag === 'curse')) stats.landed.curse++;
   floatT(v.x + rand(-8, 8), v.y, '-' + d, u.team === 'p' ? '#ff6050' : tag === 'burn' ? '#ffa040' : big ? '#fff0a0' : '#ffffff', big ? 24 : u.team === 'p' ? 16 : 14);
   if (tag !== 'burn') { v.c.emissive(u.team === 'p' ? 0xff2010 : 0xffffff, big ? 1.4 : 0.8); v.flash = big ? 0.12 : 0.08; burst(v.x, v.y, u.team === 'p' ? '#ff5040' : '#ffe0b0', big ? 14 : 6, big ? 160 : 100, 0.4); glow(v.x, 1.4 * v.sc, v.y, u.team === 'p' ? 0xff3020 : 0xffd090, big ? 2.2 : 1.1, 0.18); }
-  if (u.team === 'p') { S.shake = Math.max(S.shake, big ? 9 : 4); smp('thud', 0.5, 0.9); if (d >= 3) voice(VO[u.id] + '_hurt', 0.55, 0.7); if (d >= 5) { $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180); }
+  if (u.team === 'p') { S.shake = Math.max(S.shake, big ? 9 : d >= 4 || u.id !== 'gren' ? 3 : 0); smp('thud', 0.5, 0.9); if (d >= 3) voice(VO[u.id] + '_hurt', 0.55, 0.7); if (d >= 5) { $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180); }
     if (!u.dead && u.id !== 'gren' && u.hp <= u.mhp * 0.35 && !u.warned) { u.warned = true; say(u.id, u.id === 'al' ? '好、好痛……' : '嘖，我還行！', 2); } }
   else { smp(tag === 'snipe' ? 'knife' : 'thud', tag === 'snipe' ? 0.6 : 0.4, rand(0.95, 1.15)); if (u.id === 'brute') { smp('anvil', 0.15, 1.6); if (big) voice('ogre', 0.4, 0.6); } else if (Math.random() < 0.35) smp('bone', 0.2, 1.4);
     if (big) S.shake = Math.max(S.shake, 5); if (!u.dead && v.c.lock <= 0.1 && !(u.chan > 0) && u.id !== 'brute') v.c.once('Hit_A', 1.6, 0.3); }

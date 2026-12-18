@@ -164,7 +164,10 @@ function gren(G, dt) {
     if (n && dist(n, c) < (isK(g, 'engage') ? 4.2 : 3.6) * T) O.push({ k: 'engage', p: 50, ...leash(G, g, beside(g, n)), re: 0.3 * T });
     if (e) { const dx = e.x - c.x, dy = e.y - c.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'hold', p: 10, ...leash(G, g, { x: c.x + dx / L * 1.2 * T, y: c.y + dy / L * 1.2 * T }), re: 0.6 * T }); }
     decide(G, g, dt, O); }
-  if ((g.t -= dt) <= 0) { const m = nearest(g, F); if (m && dist(g, m) < HERO.gren.reach + m.r) { g.t = HERO.gren.cd; G.ev.push(['atk', g, m]); hurt(G, m, HERO.gren.atk, 'gren'); } else g.t = 0.1; }
+  // 打架也一樣：盯上一個就打到它倒下或離開，不會左右輪流砍
+  const inR = m => m && !m.dead && m.on && dist(g, m) < HERO.gren.reach + m.r + 0.15 * T;
+  if (!inR(g.foe)) { const m = nearest(g, F); g.foe = m && dist(g, m) < HERO.gren.reach + m.r ? m : null; }
+  if ((g.t -= dt) <= 0) { const m = g.foe; if (m) { g.t = HERO.gren.cd; G.ev.push(['atk', g, m]); hurt(G, m, HERO.gren.atk, 'gren'); } else g.t = 0.1; }
 }
 function fia(G, dt) {
   const f = hero(G, 'fia'); if (!f) return; const F = liveE(G), al2 = hero(G, 'al'), g = hero(G, 'gren');
