@@ -1,7 +1,7 @@
 // f3：兩個地方、同樣三個人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f3d';
-import { T, CX, COVER, VENTS, VENT, LEVELS, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f3d';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f3e';
+import { T, CX, COVER, VENTS, VENT, LEVELS, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f3e';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
@@ -9,12 +9,12 @@ const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'ske
 const VO = { gren: 'g', al: 'a', fia: 'f' };
 // 他們自己的話（照個性）
 const LINES = {
-  gren: { cover: ['躲我後面！', '我在這！', '低頭！'], intercept: ['你的對手是我！', '別碰他們！', '滾開！'], guard: ['交給我！', '來吧！'], cut: ['放開他！', '給我鬆手！'], block: ['……就這樣？', '別想碰他們。'] },
-  fia: { hooked: ['放開我！', '嘖——！'], duck: ['躲！', '柱子後面——！'], dodge: ['閃開！', '好險！'], bandage: ['別亂動，我幫你綁。', '忍一下，很快就好。'], snipe: ['看我的！', '交給我！'], kill: ['下一個！', '倒了！'] },
-  al: { hooked: ['哇啊——！', '救、救命——！'], scared: ['葛、葛倫叔……', '我、我不行……', '不要過來……'], calm: ['……我沒事了。', '我、我還可以。'], dodge: ['哇啊！'], shake: ['手、手在抖……', '我、我試試……'], brave: ['我……我做到了！', '燒、燒起來了！'], fire: ['燒起來——！', '火，聽我的！'], thanks: ['謝、謝謝……'] },
+  gren: { cover: ['躲我後面！', '我在這！', '低頭！'], intercept: ['你的對手是我！', '別碰他們！', '滾開！'], save: ['撐住，我來了！', '別怕——我來！'], guard: ['交給我！', '來吧！'], cut: ['放開他！', '給我鬆手！'], block: ['……就這樣？', '別想碰他們。'] },
+  fia: { vent: ['燙——！', '差點……'], help: ['阿爾，別動！', '等我一下！'], hooked: ['放開我！', '嘖——！'], duck: ['躲！', '柱子後面——！'], dodge: ['閃開！', '好險！'], bandage: ['別亂動，我幫你綁。', '忍一下，很快就好。'], snipe: ['看我的！', '交給我！'], kill: ['下一個！', '倒了！'] },
+  al: { vent: ['要、要噴了……', '好燙……'], duck: ['躲、躲起來……'], hide: ['葛倫叔……', '我、我躲這裡……'], hooked: ['哇啊——！', '救、救命——！'], scared: ['葛、葛倫叔……', '我、我不行……', '不要過來……'], calm: ['……我沒事了。', '我、我還可以。'], dodge: ['哇啊！'], shake: ['手、手在抖……', '我、我試試……'], brave: ['我……我做到了！', '燒、燒起來了！'], fire: ['燒起來——！', '火，聽我的！'], thanks: ['謝、謝謝……'] },
 };
 
-let focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
+let beatT = 0, beatCd = 0, marks = [], paths = [], cap = null, bodyN = 0, focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
 const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-f3-learn') || '{}'); } catch (e) { return {}; } })();
 const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-f3-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
 
@@ -57,7 +57,7 @@ export function setLevel(k) { lv = k; }
 export function setup() {
   const PL = PLACE[lv]; setTheme(PL.theme); buildArena(7, 11); hemi.intensity = lv === 'forge' ? 0.95 : 1.05; lights();
   for (const [k, x, y, s] of PL.props) addProp(k, x * T, y * T, s || 1);
-  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; ts = 1; slowT = 0; focusF = null; bothN = 0; $('hud').classList.remove('focus');
+  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; ts = 1; slowT = 0; focusF = null; bothN = 0; beatT = 0; beatCd = 0; marks = []; paths = []; cap = null; bodyN = 0; $('hud').classList.remove('focus');
   G = newGame(lv);
   for (const c of COVER) { addProp('pillar', c.x, c.y, 0.75); }
   for (const m of ventMesh) scene.remove(m); ventMesh = [];
@@ -125,7 +125,8 @@ export function update(dtReal) {
   if (!G) return;
   if (slowT > 0) { slowT -= dtReal; if (slowT <= 0) hint(''); }
   if (focusF && (focusF.f.dead || !(focusF.f.chan > 0))) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
-  const want = focusF ? 0.03 : slowT > 0 ? 0.22 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF ? 1 : 0;
+  if (beatT > 0) beatT -= dtReal; if (beatCd > 0) beatCd -= dtReal;
+  const want = focusF ? 0.03 : slowT > 0 ? 0.22 : beatT > 0 ? 0.33 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF ? 1 : 0;
   const dt = dtReal * ts;
   for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0) { later.splice(i, 1); l.f(); } }
   if (intro > 0) { intro -= dt; if (intro <= 0) G.ev.length = 0; }
@@ -135,6 +136,7 @@ export function update(dtReal) {
   upShots(dt); for (const g of glows) if (g.sp.visible && !shots.some(s => s.g === g)) upGlow(g, dt);
   for (const t of tracers) t.t -= dtReal; tracers = tracers.filter(t => t.t > 0);
   for (const b of bubbles) b.t -= dt; bubbles = bubbles.filter(b => b.t > 0);
+  for (const m of marks) m.t -= dtReal; marks = marks.filter(m => m.t > 0); for (const q of paths) q.t -= dtReal; paths = paths.filter(q => q.t > 0); if (cap && (cap.t -= dtReal) <= 0) cap = null;
   telegraphs(); ventFx(dt);
   for (const f of liveE(G)) if (f.burn > 0 && Math.random() < 0.5) { burst(f.v.x + rand(-8, 8), f.v.y + rand(-6, 6), pick(['#ff7a20', '#ffb040', '#ff5020']), 1, 20, 0.6, rand(0.4, 1.8), 5); if (Math.random() < 0.15) glow(f.v.x, 1.2, f.v.y, 0xff6a20, 1.4, 0.3); }
   const g = hero('gren'); if (g && !g.dead) { if (G.guard > 0 && Math.random() < 0.6) glow(g.v.x + rand(-12, 12), rand(0.4, 2.2), g.v.y - 10, 0xffc050, rand(0.5, 1), 0.4, { vh: 1 });
@@ -189,7 +191,7 @@ function ventFx(dt) {
 function telegraphs() {
   for (const f of G.foes) { const v = f.v; if (!v) continue; const on = !f.dead && f.chan > 0;
     if (!on && v.fx) { dropFx(v.fx); v.fx = null; continue; } if (!on) continue;
-    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff3d10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
+    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff3e10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
     else { const c = f.id === 'scribe' && !f.curse ? f.corpse : null, tg = c ? null : f.tg;
       if (c && c.v) { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: c.v.x, y: c.v.y, r: 0.7 * T, t: f.chan, max: f.chanMax, col: 0x7a8aff }); }
       else if (tg && tg.v) { const a = Math.atan2(tg.v.y - v.y, tg.v.x - v.x), len = Math.hypot(tg.v.y - v.y, tg.v.x - v.x);
@@ -214,7 +216,7 @@ function playEvents() {
     else if (k === 'escaped') { if (u.id !== 'gren') { stats.escaped++; floatT(u.x, u.y, '躲開了', '#c8ffb0', 14); } }
     else if (k === 'blocked') blocked(u);
     else if (k === 'thunk') { stats.thunk++; smp('chop', 0.5, 1.2); smp('knife', 0.3, 0.7); for (let i = 0; i < 8; i++) glow(u.x, 1.4, u.y, 0xd8c8a0, 0.3, 0.35, { vx: rand(-80, 80), vy: rand(-80, 80), vh: rand(0, 3) }); floatT(u.x, u.y, '篤！', '#e8d8b0', 15); }
-    else if (k === 'bodyblock') { stats.body++; const g = u.v; smp('clash', 0.6, 1.2); smp('anvil', 0.4, 1.4); for (let i = 0; i < 10; i++) glow(g.x, 1.5, g.y - 8, 0xffe090, 0.4, 0.35, { vx: rand(-120, 120), vy: rand(-120, 40), vh: rand(1, 4) }); floatT(g.x, g.y - 10, '用盾接住', '#ffe070', 16); g.c.once('Hit_A', 1.4, 0.3);
+    else if (k === 'bodyblock') { stats.body++; if (++bodyN <= 2) beat(0.6); const g = u.v; smp('clash', 0.6, 1.2); smp('anvil', 0.4, 1.4); for (let i = 0; i < 10; i++) glow(g.x, 1.5, g.y - 8, 0xffe090, 0.4, 0.35, { vx: rand(-120, 120), vy: rand(-120, 40), vh: rand(1, 4) }); floatT(g.x, g.y - 10, '用盾接住', '#ffe070', 16); g.c.once('Hit_A', 1.4, 0.3);
       const k2 = liveP(G).filter(p => p.id !== 'gren').sort((p, q) => Math.hypot(p.x - u.x, p.y - u.y) - Math.hypot(q.x - u.x, q.y - u.y))[0]; if (k2 && Math.random() < 0.5) after(0.6, () => k2.id === 'al' ? line('al', 'thanks') : say('fia', '……謝了。', 1.4)); }
     else if (k === 'say') { const id = u.id; if (u.dead) continue; if (id === 'al' && a === 'scared') stats.scared++; if (id === 'fia' && a === 'bandage') stats.band++; line(id, a, a === 'scared' ? 2.2 : 1.8); }
     else if (k === 'scared') { smp('whisper', 0.3, 1.4); }
@@ -226,18 +228,19 @@ function playEvents() {
     else if (k === 'hooked') { const kid = a, kv = kid.v; stats.landed.hook++; stats.hookedBy[kid.id] = (stats.hookedBy[kid.id] || 0) + 1; u.v.c.once('2H_Ranged_Shoot', 1.6, 0.5); smp('chain', 0.8, 0.9); smp('whoosh', 0.5, 0.8); voice(VO[kid.id] + '_hurt', 0.6); S.shake = Math.max(S.shake, 8);
       after(0.45, () => floatT(kid.v.x, kid.v.y, '被鉤走了！', '#9ac8ff', 18)); line(kid.id, 'hooked', 1.8); tracers.push({ a: u.v, b: kv, col: '#9ac8ff', t: 0.4, w: 4 }); if (kid.id === 'al') after(0.9, () => say('fia', '阿爾！', 1.4)); }
     else if (k === 'released') { /* 鍊子鬆開：畫面上鍊子消失就好 */ }
-    else if (k === 'cut') { stats.cut++; const g = hero('gren'); smp('clash', 0.7, 0.9); smp('chain', 0.6, 1.4); floatT(u.v.x, u.v.y, '鍊子斷了！', '#ffe070', 20); if (g && !g.dead) { line('gren', 'cut', 1.6); for (let i = 0; i < 10; i++) glow(u.v.x, 1.4, u.v.y, 0xc8d8ff, 0.4, 0.4, { vx: rand(-120, 120), vy: rand(-120, 120), vh: rand(0, 3) }); } }
-    else if (k === 'hookMiss') { stats.hookMiss++; u.v.c.once('2H_Ranged_Shoot', 1.6, 0.5); smp('chain', 0.6, 1.2); smp('anvil', 0.35, 1.6); floatT(a.x, a.y, '噹！', '#c8d8ff', 16); for (let i = 0; i < 8; i++) glow(a.x, 1.4, a.y, 0xc8d8ff, 0.3, 0.35, { vx: rand(-80, 80), vy: rand(-80, 80), vh: rand(0, 3) }); }
+    else if (k === 'cut') { stats.cut++; beat(0.8); caption('gren', '砍斷鍊子', LOOK.gren.col); const g = hero('gren'); smp('clash', 0.7, 0.9); smp('chain', 0.6, 1.4); floatT(u.v.x, u.v.y, '鍊子斷了！', '#ffe070', 20); if (g && !g.dead) { line('gren', 'cut', 1.6); for (let i = 0; i < 10; i++) glow(u.v.x, 1.4, u.v.y, 0xc8d8ff, 0.4, 0.4, { vx: rand(-120, 120), vy: rand(-120, 120), vh: rand(0, 3) }); } }
+    else if (k === 'hookMiss') { stats.hookMiss++; beat(0.6); u.v.c.once('2H_Ranged_Shoot', 1.6, 0.5); smp('chain', 0.6, 1.2); smp('anvil', 0.35, 1.6); floatT(a.x, a.y, '噹！', '#c8d8ff', 16); for (let i = 0; i < 8; i++) glow(a.x, 1.4, a.y, 0xc8d8ff, 0.3, 0.35, { vx: rand(-80, 80), vy: rand(-80, 80), vh: rand(0, 3) }); }
     else if (k === 'hookShield') { u.v.c.once('2H_Ranged_Shoot', 1.6, 0.5); smp('chain', 0.6, 1.1); smp('clash', 0.5, 1.2); floatT(a.v.x, a.v.y, '勾在盾上', '#ffe070', 15); }
     else if (k === 'ventWarn') { if (!learn.vent && !G.done) { learned('vent'); hint('地上的鐵柵在發紅——要噴火了<small>他們看得到，會自己躲開</small>'); slowT = 1.6; } smp('power', 0.18, 0.5); }
     else if (k === 'ventFire') { smp('boom', 0.35, 1.5); smp('spell', 0.25, 0.5); flash(u.x, u.y, 0xff6a20, 0.25, 90); S.shake = Math.max(S.shake, 2); }
     else if (k === 'ventDodge') { stats.ventDodge++; }
     else if (k === 'ventHit') { if (u.team === 'p') stats.ventHit++; }
+    else if (k === 'intent') intent(u, a, e[3]);
     else if (k === 'call') call(u, a);
     else if (k === 'brace') brace(u);
     else if (k === 'snipe') snipe(u, a);
     else if (k === 'cast') cast(u, a);
-    else if (k === 'break') { const v = u.v; stats.broke++; learned(u.id === 'hook' ? 'hook' : 'snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3d0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); }); }
+    else if (k === 'break') { const v = u.v; stats.broke++; learned(u.id === 'hook' ? 'hook' : 'snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3e0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); }); }
     else if (k === 'boom') boom();
     else if (k === 'wave') wave(u);
     else if (k === 'guardEnd') { const g = hero('gren'); if (g && !g.dead) floatT(g.v.x, g.v.y, '架勢解除', '#c8b890', 12); }
@@ -245,6 +248,20 @@ function playEvents() {
       if (bothN === 1) { banner('兩邊一起來！', G.energy >= 5 ? `火夠兩個都接——先擋重擊，再打斷${nm}` : '火只夠一邊——保誰？'); if (!learn.both && !focusF) { slowT = 2.2; hint(G.energy >= 5 ? `重擊和${nm}一起來！<small>擋下 3＋點射 2，兩個都按</small>` : `重擊和${nm}一起來，火只夠一邊！<small>葛倫可能會自己去擋箭——但那樣誰擋重擊？</small>`); learned('both'); } } }
   }
   G.ev.length = 0;
+}
+// 他們自己決定的那一刻：頭上一個「！」、一句話、要去哪的虛線、上方一行字、每個人自己的一聲；重要的放慢一下
+const NM = id => LOOK[id] ? LOOK[id].n : '';
+const CAP = { save: (u, t) => `去救${NM(t.id)}`, cover: (u, t) => `替${NM(t.id)}擋箭`, intercept: (u, t) => `攔住撲向${NM(t.id)}的骷髏`, help: () => '去幫阿爾綁繃帶', hide: () => '躲到葛倫身後',
+  duck: () => '躲開瞄準', vent: () => '避開要噴火的鐵柵', dodge: () => '躲開重擊' };
+function beat(t = 0.7) { if (focusF || slowT > 0 || beatCd > 0 || G.done) return; beatT = t; beatCd = 3; }
+function caption(id, s, col) { cap = { s: `${NM(id)}：${s}`, col, t: 1.8 }; }
+function intent(u, kind, tgt) {
+  const v = u.v; if (!v || u.dead) return; const col = LOOK[u.id].col;
+  marks.push({ v, t: 0.9, col }); if (u.goal) paths.push({ u, g: { x: u.goal.x, y: u.goal.y }, t: 1.2, col });
+  if (kind === 'cover' || kind === 'intercept' || kind === 'save' || kind === 'duck' && u.id === 'fia' || kind === 'dodge' || kind === 'vent' || kind === 'help' || kind === 'hide') line(u.id, kind, 1.6);
+  if (CAP[kind] && tgt !== undefined) caption(u.id, CAP[kind](u, tgt || {}), col);
+  if (u.id === 'gren') { smp('cloth', 0.45, 0.8); voice('g_eff', 0.3, 0.5); } else if (u.id === 'fia') { smp('whoosh', 0.35, 2.3); smp('step', 0.3, 1.4); } else { smp('whisper', 0.25, 1.7); smp('step', 0.25, 1.1); }
+  if (kind === 'save') { beat(0.9); smp('chain', 0.3, 1.3); }
 }
 // 你喊，他們回應
 function call(k, u) {
@@ -383,6 +400,13 @@ export function draw(o) {
   if (t && t.v && !G.done) { const [x, y, ok] = project(t.v.x, 1.3 * t.v.sc, t.v.y); if (ok) { const r = 16 + Math.sin(S.time * 6) * 2, a = S.time * 2, can = canUse(G, 'snipe');
     o.strokeStyle = can ? '#c8ff90' : '#c8ff9055'; o.lineWidth = 2; o.beginPath(); o.arc(x, y, r, 0, 7); o.stroke();
     for (let i = 0; i < 4; i++) { const q = a + i * Math.PI / 2; o.beginPath(); o.moveTo(x + Math.cos(q) * (r - 5), y + Math.sin(q) * (r - 5)); o.lineTo(x + Math.cos(q) * (r + 6), y + Math.sin(q) * (r + 6)); o.stroke(); } } }
+  for (const q of paths) { const v = q.u.v; if (!v || v.dead) continue; const [x1, y1, ok1] = project(v.x, 0.15, v.y), [x2, y2, ok2] = project(q.g.x, 0.15, q.g.y); if (!ok1 || !ok2 || Math.hypot(x2 - x1, y2 - y1) < 14) continue;
+    o.globalAlpha = clamp(q.t * 1.6, 0, 0.9); o.strokeStyle = q.col; o.lineWidth = 3; o.setLineDash([6, 6]); o.lineDashOffset = -S.time * 40; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); o.setLineDash([]);
+    o.beginPath(); o.arc(x2, y2, 7, 0, 7); o.stroke(); o.globalAlpha = 1; }
+  for (const m of marks) { const v = m.v; if (v.dead) continue; const [x, y, ok] = project(v.x, 2.5 * v.sc, v.y); if (!ok) continue; const k = 1 - m.t / 0.9, sc = k < 0.15 ? k / 0.15 * 1.3 : 1.3 - Math.min(0.3, (k - 0.15) * 2), yy = y - 12; // 名字右邊（上面常有對話框）
+    o.globalAlpha = clamp(m.t * 3, 0, 1); const xx = x + 40; o.fillStyle = '#000c'; o.beginPath(); o.arc(xx, yy, 11 * sc, 0, 7); o.fill(); o.strokeStyle = m.col; o.lineWidth = 2.5; o.stroke();
+    o.fillStyle = m.col; o.font = `bold ${Math.round(16 * sc)}px sans-serif`; o.textBaseline = 'middle'; o.fillText('！', xx + 1, yy + 1); o.textBaseline = 'alphabetic'; o.globalAlpha = 1; }
+  if (cap) { o.font = 'bold 14px sans-serif'; const w = o.measureText(cap.s).width + 26, y = $('top').getBoundingClientRect().bottom + 20; o.globalAlpha = clamp(cap.t * 3, 0, 1); o.fillStyle = '#000b'; o.beginPath(); o.roundRect(S.W / 2 - w / 2, y - 13, w, 26, 13); o.fill(); o.strokeStyle = cap.col; o.lineWidth = 1.5; o.stroke(); o.fillStyle = cap.col; o.fillText(cap.s, S.W / 2, y + 5); o.globalAlpha = 1; }
   for (const b of bubbles) drawBubble(o, b);
 }
 function pill(o, x, y, s, k, col, fs) {

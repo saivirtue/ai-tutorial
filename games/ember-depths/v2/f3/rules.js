@@ -226,10 +226,17 @@ function think(G, u, dt) {
   goTo(u, u.goal.x, u.goal.y);
 }
 // 說話：只是把「他為什麼動」說出來
-function react(G, u, why) { const F = liveE(G);
-  if (u.id === 'gren' && why === 'protect') { const a = F.find(e => RANGED(e) && e.chan > 0 && e.tg && e.tg.id !== 'gren'); if (a && u.cov !== a) { u.cov = a; say(G, u, 'cover'); } else { const m = F.find(e => MELEE(e) && e.tg && e.tg.id !== 'gren' && dist(e, e.tg) < 1.6 * T); if (m && u.intc !== m) { u.intc = m; say(G, u, 'intercept'); } } }
-  if (why === 'safe' && u.id !== 'gren') { const s = F.find(e => e.id === 'brute' && e.chan > 0 && dist(e, u) < FOE.brute.aoe + 0.6 * T); const a = F.find(e => RANGED(e) && e.chan > 0 && e.tg === u);
-    if (s && u.ev !== s) { u.ev = s; say(G, u, 'dodge'); } else if (!s && a && u.id === 'fia' && u.duck !== a) { u.duck = a; say(G, u, 'duck'); } } }
+// 說出來：他為什麼動（只給畫面用：記號、一句話、要去哪；不影響決定）
+function react(G, u, why) { const F = liveE(G); let kind = null, tgt = null;
+  if (u.id === 'gren' && why === 'protect') { const r = F.find(e => e.reel), a = F.find(e => RANGED(e) && !FOE[e.id].lob && e.chan > 0 && e.tg && e.tg.id !== 'gren'), m = F.find(e => MELEE(e) && e.tg && e.tg.id !== 'gren' && dist(e, e.tg) < 1.6 * T);
+    if (r) { kind = 'save'; tgt = r.reel; } else if (a) { kind = 'cover'; tgt = a.tg; } else if (m) { kind = 'intercept'; tgt = m.tg; } }
+  if (why === 'safe' && u.id !== 'gren') { const s = F.find(e => e.id === 'brute' && e.chan > 0 && dist(e, u) < FOE.brute.aoe + 0.6 * T), a = F.find(e => RANGED(e) && e.chan > 0 && e.tg === u), v = VENTS.find(v => v.st !== 'idle' && dist(v, u) < VENT.r + 1 * T);
+    if (s) { kind = 'dodge'; tgt = s; } else if (v) { kind = 'vent'; tgt = v; } else if (a) { kind = 'duck'; tgt = a; } }
+  if (u.id === 'fia' && why === 'help') { kind = 'help'; tgt = hero(G, 'al'); }
+  if (u.id === 'al' && why === 'close' && u.scared) { kind = 'hide'; tgt = hero(G, 'gren'); }
+  if (!kind) return;
+  if (u.lastK === kind && u.lastTg === tgt && G.t - (u.lastKT || 0) < 2.5) return; // 同一件事不重複喊
+  u.lastK = kind; u.lastTg = tgt; u.lastKT = G.t; G.ev.push(['intent', u, kind, tgt]); }
 function gren(G, dt) {
   const g = hero(G, 'gren'); if (!g) return; const F = liveE(G);
   if (G.ord.guard || G.guard > 0) { g.goal = null; if (G.guard > 0) goTo(g, g.x, g.y); } else think(G, g, dt);
