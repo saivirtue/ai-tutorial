@@ -1,7 +1,7 @@
 // f3：兩個地方、同樣三個人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f3c';
-import { T, CX, COVER, VENTS, VENT, LEVELS, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f3c';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f3d';
+import { T, CX, COVER, VENTS, VENT, LEVELS, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f3d';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
@@ -189,7 +189,7 @@ function ventFx(dt) {
 function telegraphs() {
   for (const f of G.foes) { const v = f.v; if (!v) continue; const on = !f.dead && f.chan > 0;
     if (!on && v.fx) { dropFx(v.fx); v.fx = null; continue; } if (!on) continue;
-    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff3c10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
+    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff3d10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
     else { const c = f.id === 'scribe' && !f.curse ? f.corpse : null, tg = c ? null : f.tg;
       if (c && c.v) { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: c.v.x, y: c.v.y, r: 0.7 * T, t: f.chan, max: f.chanMax, col: 0x7a8aff }); }
       else if (tg && tg.v) { const a = Math.atan2(tg.v.y - v.y, tg.v.x - v.x), len = Math.hypot(tg.v.y - v.y, tg.v.x - v.x);
@@ -237,7 +237,7 @@ function playEvents() {
     else if (k === 'brace') brace(u);
     else if (k === 'snipe') snipe(u, a);
     else if (k === 'cast') cast(u, a);
-    else if (k === 'break') { const v = u.v; stats.broke++; learned(u.id === 'hook' ? 'hook' : 'snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3c0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); }); }
+    else if (k === 'break') { const v = u.v; stats.broke++; learned(u.id === 'hook' ? 'hook' : 'snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3d0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); }); }
     else if (k === 'boom') boom();
     else if (k === 'wave') wave(u);
     else if (k === 'guardEnd') { const g = hero('gren'); if (g && !g.dead) floatT(g.v.x, g.v.y, '架勢解除', '#c8b890', 12); }
@@ -352,7 +352,7 @@ function showEnd() {
   if (L.volley) tips.push('弓手瞄準（紅線）時用「點射」打斷他；葛倫來得及也會自己去擋。');
   if (stats.scared && !tips.length) tips.push('阿爾怕的時候，火團要念比較久。葛倫在他旁邊，他會比較快定下來。');
   if (!tips.length) tips.push(win ? (n === 3 ? '完美。再快一點？' : '') : '火不要一有就花光——重兵的重擊要留 3 點擋。');
-  $('endTip').innerHTML = (told.length ? `<span style="color:#e8dcc8">${told.join('・')}</span><br>` : '') + (tips[0] || '');
+  $('endTip').innerHTML = (told.length ? `<div style="color:#e8dcc8;font-size:13px;line-height:1.7;text-align:left;display:inline-block;margin-bottom:8px">${told.map(t => '・' + t).join('<br>')}</div><br>` : '') + (tips[0] || '');
   $('endInfo').innerHTML = `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}擋下 ${stats.blocked}・打斷 ${stats.broke}・火團 ${stats.fire}${stats.weakFire ? '（破綻 ' + stats.weakFire + '）' : ''}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}${nb ? '（新紀錄）' : ''}` : '');
   $('hud').classList.add('hide'); $('end').classList.remove('hide'); requestAnimationFrame(() => $('end').classList.add('on'));
   if (onEnd) onEnd(G.done);

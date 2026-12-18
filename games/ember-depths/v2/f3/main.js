@@ -1,6 +1,6 @@
 // 入口：載入 → 標題（選一場）→ 戰鬥 → 結算 → 再打一次／換另一場
-import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted } from './engine.js?v=f3c';
-import * as fight from './fight.js?v=f3c';
+import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted } from './engine.js?v=f3d';
+import * as fight from './fight.js?v=f3d';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });
