@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#05040a">
+  <title>餘燼地城・一趟兩場</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    :root { --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --gold: #ffcf6b; --ember: #ff8a3a; --ink: #e8e0d4; --dim: #a89c90; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #05040a; color: var(--ink); font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", system-ui, sans-serif;
+      user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; overscroll-behavior: none; position: fixed; inset: 0; }
+    #cv, #ov { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #ov { pointer-events: none; z-index: 1; }
+    #vig { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 50%, rgba(0,0,0,.75) 100%); }
+    #hurt { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .25s; box-shadow: inset 0 0 120px 40px rgba(190, 20, 10, .55); }
+    #slow { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s; background: radial-gradient(ellipse at center, transparent 40%, rgba(20,30,60,.55) 100%); }
+    #fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 1; pointer-events: none; transition: opacity .6s; }
+    .hide { display: none !important; }
+    button { font-family: inherit; }
+
+    #top { position: fixed; z-index: 3; top: calc(8px + var(--st)); left: 0; right: 0; text-align: center; pointer-events: none; font-size: 13px; color: var(--dim); text-shadow: 0 1px 3px #000; letter-spacing: 1px; }
+    #top b { color: var(--gold); font-size: 15px; }
+
+    /* 下方：火（能量）＋三個招式 */
+    #hud { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 10px calc(12px + var(--sb)); background: linear-gradient(transparent, #07050ae8 28%); }
+    #en { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; }
+    #enN { width: 46px; flex: none; font-size: 22px; font-weight: bold; color: #ffb050; text-shadow: 0 0 10px #ff6a10; text-align: right; }
+    #enN small { font-size: 12px; color: var(--dim); font-weight: normal; }
+    #enBar { flex: 1; display: flex; gap: 3px; height: 14px; }
+    #enBar i { flex: 1; background: #2a1c18; border-radius: 3px; position: relative; overflow: hidden; border: 1px solid #4a3020; }
+    #enBar i u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(#ffd070, #ff7a20); box-shadow: 0 0 8px #ff8a30; }
+    #sk { display: flex; gap: 8px; }
+    .sk { flex: 1; min-width: 0; position: relative; overflow: hidden; height: 82px; border-radius: 14px; border: 2px solid #4a3a3a; background: #1a1420; color: #fff; padding: 5px 4px 4px; touch-action: manipulation; transition: transform .08s, border-color .2s, opacity .2s; }
+    .sk .who { font-size: 12px; opacity: .8; } .sk .nm { font-size: 22px; font-weight: bold; letter-spacing: 2px; margin: 2px 0; position: relative; z-index: 1; }
+    .sk .cost { font-size: 13px; color: #ffb050; position: relative; z-index: 1; letter-spacing: 1px; }
+    .sk .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(#ff8a3a33, #ff8a3a66); transition: height .1s; }
+    .sk .tag { position: absolute; top: 5px; right: 6px; font-size: 11px; font-weight: bold; color: #fff; background: #d0402a; border-radius: 6px; padding: 1px 5px; opacity: 0; z-index: 2; }
+    .sk.ready { border-color: #ffb050; background: #2c1c18; } .sk.ready .fill { background: linear-gradient(#ff8a3a44, #ff8a3a88); }
+    .sk.hot { border-color: #fff0a0; box-shadow: 0 0 18px 4px #ffb040, inset 0 0 18px #ff8a3a; animation: hot .35s infinite alternate; } .sk.hot .tag { opacity: 1; }
+    #hud.focus .sk:not(.want) { opacity: .18; } #hud.focus .sk.want { border-color: #fff; box-shadow: 0 0 26px 8px #ffb040; animation: hot .3s infinite alternate; }
+    .sk.dead { opacity: .3; filter: grayscale(1); } .sk:active { transform: scale(.94); }
+    .sk.flash { animation: fl .3s; }
+    @keyframes hot { to { transform: scale(1.04); } } @keyframes fl { 0% { background: #fff8; } 100% { background: #2c1c18; } }
+
+    #hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(140px + var(--sb)); text-align: center; pointer-events: none; font-size: 18px; font-weight: bold; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; line-height: 1.5; opacity: 0; transition: opacity .2s; }
+    #hint small { display: block; font-size: 13px; font-weight: normal; color: #ffd8a0; }
+    #banner { position: fixed; z-index: 4; top: 13%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 8px #000; }
+    #banner b { display: block; font-size: 28px; color: var(--gold); letter-spacing: 4px; } #banner span { font-size: 14px; }
+
+    #menu, #end { position: fixed; z-index: 16; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center; }
+    #menu { background: radial-gradient(ellipse at 50% 60%, #2a140a 0%, #05040a 70%); }
+    #menu h1 { font-size: 30px; letter-spacing: 6px; color: var(--gold); text-shadow: 0 0 20px #ff6a20; }
+    #menu .sub2 { color: var(--gold); letter-spacing: 4px; margin-top: -6px; font-size: 14px; }
+    #menu p { color: var(--dim); font-size: 14px; line-height: 1.8; max-width: 340px; }
+    #menu .l { color: #d8ccbc; font-size: 15px; line-height: 1.9; opacity: 0; animation: tin 1s forwards; } #menu .l:nth-of-type(3) { animation-delay: .6s; } #menu .l:nth-of-type(4) { animation-delay: 1.3s; }
+    #tgo { display: flex; flex-direction: column; gap: 10px; align-items: center; opacity: 0; animation: tin 1s 1.6s forwards; } #tgo.hide { display: none; }
+    #tgo .lv { width: 280px; padding: 14px 10px; border-radius: 14px; border: 1px solid #ffb070; background: linear-gradient(#b4581e, #6e2c10); color: #fff; font-size: 18px; font-weight: bold; box-shadow: 0 0 18px #ff6a2066; }
+    #tgo .lv small { display: block; font-size: 12px; font-weight: normal; color: #ffe0c0; margin-top: 4px; }
+    #tgo .lv.sub { background: #1a120c; border-color: #6a5040; font-size: 15px; box-shadow: none; } #tgo .lv.sub small { color: #a89888; }
+    #tgo .lv:active { transform: scale(.96); } #tgo .go2 { font-size: 12px; color: var(--dim); }
+    #other { font-size: 14px; padding: 10px 26px; border-radius: 12px; border: 1px solid #6a5040; background: #1a120c; color: #e8d8c8; }
+    #menu .go { color: var(--dim); font-size: 13px; opacity: 0; animation: tin 1s 2s forwards, blink 1.6s 3s infinite; }
+    #menu .credit { position: absolute; bottom: calc(10px + var(--sb)); left: 0; right: 0; font-size: 10px; color: #6a6058; line-height: 1.5; max-width: none; }
+    #loadBar { width: 200px; height: 4px; background: #222; border-radius: 2px; overflow: hidden; } #loadBar i { display: block; height: 100%; width: 0; background: var(--ember); }
+    @keyframes tin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } } @keyframes blink { 50% { opacity: .4; } }
+
+    #end { background: #000a; opacity: 0; transition: opacity .5s; } #end.on { opacity: 1; }
+    #end h2 { font-size: 34px; letter-spacing: 8px; color: var(--gold); text-shadow: 0 0 24px #ff6a20; }
+    #end h2.lose { color: #d06050; text-shadow: 0 0 24px #a01010; }
+    #stars { display: flex; flex-direction: column; gap: 6px; font-size: 15px; text-align: left; }
+    #stars div { opacity: .45; } #stars div.on { opacity: 1; color: #ffe0a0; } #stars div b { display: inline-block; width: 26px; }
+    #stars { max-width: 340px; } #stars div.mem { opacity: 1; background: #1a120ccc; border: 1px solid #4a3a2a; border-radius: 12px; padding: 8px 12px; line-height: 1.5; }
+    #stars div.mem b { width: auto; display: block; font-size: 15px; } #stars div.mem i { font-style: normal; color: #f0e4d0; display: block; } #stars div.mem small { color: #b8a890; font-size: 12px; }
+    #endInfo { font-size: 13px; color: var(--dim); line-height: 1.7; max-width: 320px; }
+    #endTip { font-size: 14px; color: #ffd8a0; line-height: 1.6; max-width: 320px; }
+    #again { margin-top: 6px; font-size: 20px; font-weight: bold; padding: 16px 40px; border-radius: 14px; border: 1px solid #ffb070; background: linear-gradient(#b4581e, #6e2c10); color: #fff; box-shadow: 0 0 20px #ff6a2088; }
+    #again:active { transform: scale(.95); }
+
+    #mute { position: fixed; z-index: 18; top: calc(6px + var(--st)); left: 8px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid #5a4636; background: #0008; color: #fff; font-size: 17px; }
+    #ver { position: fixed; z-index: 17; bottom: calc(2px + var(--sb)); right: 8px; font-size: 10px; color: #554; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="cv"></canvas><canvas id="ov"></canvas>
+  <div id="vig"></div><div id="hurt"></div><div id="slow"></div>
+  <div id="top" class="hide"><b id="wave"></b></div>
+  <div id="hint"></div>
+  <div id="banner"><b></b><span></span></div>
+  <div id="hud" class="hide">
+    <div id="en"><div id="enN">3</div><div id="enBar"></div></div>
+    <div id="sk">
+      <button class="sk" data-k="guard"><span class="tag">現在！</span><div class="fill"></div><div class="who" style="color:#ffcf6b">葛倫</div><div class="nm">擋下</div><div class="cost">🔥3</div></button>
+      <button class="sk" data-k="snipe"><span class="tag">現在！</span><div class="fill"></div><div class="who" style="color:#9fe08a">菲雅</div><div class="nm">點射</div><div class="cost">🔥2</div></button>
+      <button class="sk" data-k="fire"><span class="tag">現在！</span><div class="fill"></div><div class="who" style="color:#ff9a5a">阿爾</div><div class="nm">火團</div><div class="cost">🔥6</div></button>
+    </div>
+  </div>
+  <div id="end" class="hide">
+    <h2 id="endT">勝利</h2>
+    <div id="stars"></div>
+    <div id="endTip"></div>
+    <div id="endInfo"></div>
+    <button id="again">再打一次</button>
+    <button id="other">換另一場</button>
+  </div>
+  <div id="menu">
+    <h1>餘燼地城</h1>
+    <p class="sub2">一趟兩場</p>
+    <p class="l">葛倫、阿爾和菲雅往下走。<br>他們會自己判斷：躲、擋、救人、害怕。</p>
+    <p class="l">你手上有「火」，會慢慢累積。<br>看準了，喊他們，他們會用自己的方式去做。</p>
+    <div id="loadBar"><i></i></div>
+    <div id="tgo" class="hide">
+      <button class="lv" data-lv="run">出發：一趟兩場<small>書庫門口 → 熔爐前廳。上一場發生的事，他們會記得</small></button>
+      <button class="lv sub" data-lv="forge">單場・熔爐前廳</button>
+      <button class="lv sub" data-lv="lib">單場・書庫門口</button>
+      <p class="go2">有音效，建議開聲音</p>
+    </div>
+    <p class="credit">音效：Oculus Audio Pack 01（Oculus VR, LLC，CC BY 4.0）、Kenney（CC0）<br>配樂：原創，以 Meta Nylon Guitar 取樣（CC0）演奏</p>
+  </div>
+  <button id="mute" aria-label="靜音">🔊</button>
+  <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext"></div></div>
+  <div id="modal" class="hide"><div id="mTitle"></div><div id="mBody"></div><div id="mBtns"></div></div>
+  <div id="fade"></div><div id="ver">f5</div>
+  <script type="module" src="main.js?v=f5"></script>
+</body>
+</html>
