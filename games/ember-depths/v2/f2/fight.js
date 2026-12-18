@@ -1,9 +1,9 @@
 // f2：同一場戰鬥，三個人像真的人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2a';
-import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2a';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2b';
+import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2b';
 
-const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3 };
+const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
 const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'skel_rogue', sc: 1.2, w: 'w_crossbow' }, scribe: { model: 'skel_mage', sc: 1.2, w: 'w_staff', tint: 0x9ab0ff }, brute: { model: 'skel_warrior', sc: 1.65, w: 'w_axe', sh: 'w_shield_large_a', tint: 0xd8c0b0 } };
 const VO = { gren: 'g', al: 'a', fia: 'f' };
@@ -128,7 +128,8 @@ export function update(dtReal) {
   // 鏡頭跟著戰況：看大家在哪，往那邊移一點（不要讓誰跑出畫面）
   const all = [...liveP(G), ...liveE(G)].filter(u => u.y > 3 * T), my = all.length ? all.reduce((s, u) => s + u.y, 0) / all.length : 8 * T, mx = all.length ? all.reduce((s, u) => s + u.x, 0) / all.length : CX;
   const P = liveP(G), lo = P.length ? Math.max(...P.map(p => p.y)) : 9 * T, ty = clamp(lo - 1.5 * T, 6.6 * T, CAM.y * T);
-  camUpdate(dtReal, clamp(mx, CX - 0.4 * T, CX + 0.4 * T), intro > 0 ? CAM.y * T : ty, 0, intro > 1.2 ? CAM.p + 14 : CAM.p, CAM.d, portrait ? CAM.w : 0);
+  const xs = P.map(p => p.x), kx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : mx; // 左右以我們三個人的兩端為準，誰都不切掉
+  camUpdate(dtReal, clamp(kx, CX - 0.4 * T, CX + 0.4 * T), intro > 0 ? CAM.y * T : ty, 0, intro > 1.2 ? CAM.p + 14 : CAM.p, CAM.d, portrait ? CAM.w : 0);
   return dt;
 }
 function moveV(u, dt) {
@@ -140,7 +141,9 @@ function moveV(u, dt) {
   if (moving) face = Math.atan2(u.gy - u.y, u.gx - u.x);
   else if (v.look && v.lookT > 0) face = Math.atan2(v.look.y - v.y, v.look.x - v.x);
   else if (tg && !tg.dead) face = Math.atan2(tg.y - u.y, tg.x - u.x);
-  else { const n = (u.team === 'p' ? liveE(G) : liveP(G)).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0]; face = n ? Math.atan2(n.y - u.y, n.x - u.x) : (u.team === 'p' ? -Math.PI / 2 : Math.PI / 2); }
+  else { const dd = o => Math.hypot(o.x - u.x, o.y - u.y), n0 = (u.team === 'p' ? liveE(G) : liveP(G)).sort((a, b) => dd(a) - dd(b))[0];
+    // 看著的人不會一直換：新的要近很多才轉頭
+    if (!v.watch || v.watch.dead || (n0 && dd(n0) < dd(v.watch) - 0.6 * T)) v.watch = n0; const n = v.watch; face = n ? Math.atan2(n.y - u.y, n.x - u.x) : (u.team === 'p' ? -Math.PI / 2 : Math.PI / 2); }
   if (u.id === 'al' && u.scared && !moving) face += Math.PI; // 怕到不敢看
   if (v.lookT > 0) v.lookT -= dt;
   v.face += angD(face, v.face) * Math.min(1, dt * 10);
@@ -159,7 +162,7 @@ function look(v, t, s = 0.6) { v.look = { x: t.x, y: t.y }; v.lookT = s; }
 function telegraphs() {
   for (const f of G.foes) { const v = f.v; if (!v) continue; const on = !f.dead && f.chan > 0;
     if (!on && v.fx) { dropFx(v.fx); v.fx = null; continue; } if (!on) continue;
-    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2a10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
+    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2b10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
     else { const c = f.id === 'scribe' && !f.curse ? f.corpse : null, tg = c ? null : f.tg;
       if (c && c.v) { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: c.v.x, y: c.v.y, r: 0.7 * T, t: f.chan, max: f.chanMax, col: 0x7a8aff }); }
       else if (tg && tg.v) { const a = Math.atan2(tg.v.y - v.y, tg.v.x - v.x), len = Math.hypot(tg.v.y - v.y, tg.v.x - v.x);
