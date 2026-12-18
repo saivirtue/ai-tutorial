@@ -14,8 +14,8 @@ const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'ske
 const VO = { gren: 'g', al: 'a', fia: 'f' };
 
 let focusF = null, bothN = 0, G = null, vis = [], ts = 1, slowT = 0, later = [], intro = 0, endT = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
-const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-f1-learn') || '{}'); } catch (e) { return {}; } })();
-const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-f1-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
+const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-f1b-learn') || '{}'); } catch (e) { return {}; } })();
+const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-f1b-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
 
 // ---------- 發光（沒有 bloom，用疊加的光點代替） ----------
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
