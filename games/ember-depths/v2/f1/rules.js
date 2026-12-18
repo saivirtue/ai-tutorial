@@ -7,18 +7,19 @@ export const HERO = {
   al: { n: '阿爾', hp: 18, atk: 3, cd: 1.9 },
 };
 export const SKILL = {
-  guard: { who: 'gren', n: '擋下', cost: 3, d: '2.5 秒內所有攻擊都衝著葛倫來，傷害只剩四成。重擊會被整個擋下，重兵會站不穩。' },
+  guard: { who: 'gren', n: '擋下', cost: 3, d: '2.5 秒內所有攻擊都衝著葛倫來，傷害只剩四成。重擊會被整個擋下，重兵露出破綻。' },
   snipe: { who: 'fia', n: '點射', cost: 2, d: '一箭 12 點，打斷正在準備大招的敵人（瞄準、召喚）。' },
-  fire: { who: 'al', n: '火團', cost: 6, d: '炸所有敵人 8 點，再燒 3 秒（每秒 2 點）。' },
+  fire: { who: 'al', n: '火團', cost: 6, d: '炸所有敵人 8 點，再燒 3 秒（每秒 2 點）。露出破綻的敵人吃三倍。' },
 };
 export const FOE = {
   minion: { n: '骷髏', hp: 48, atk: 2, cd: 1.6 },
   archer: { n: '弓手', hp: 30, atk: 2, cd: 2.4, aim: 1.8, every: 7, big: 10 },
   scribe: { n: '抄寫者', hp: 40, atk: 2, cd: 3, chan: 2.2, every: 8 },
-  brute: { n: '重兵', hp: 220, atk: 4, cd: 2.8, wind: 2.4, every: 9, big: 12 },
+  brute: { n: '重兵', hp: 220, atk: 4, cd: 2.8, wind: 2.4, every: 9, big: 10 },
 };
 // 兩波：先是骷髏、弓手、抄寫者；清掉一半以後，重兵帶著兩個骷髏從門後出來
 export const WAVES = [['minion', 'minion', 'archer', 'scribe'], ['brute', 'minion', 'archer']];
+export const WEAK = 3.5, WEAK_MUL = 3;
 export const E_MAX = 10, E_RATE = 1 / 2.2;
 
 export const liveP = G => G.party.filter(u => !u.dead), liveE = G => G.foes.filter(u => !u.dead && u.on);
@@ -28,14 +29,14 @@ export function newGame() {
   spawn(G, 0); return G;
 }
 function spawn(G, w) {
-  G.wave = w; WAVES[w].forEach((k, i) => { const f = FOE[k]; G.foes.push({ id: k, team: 'e', slot: G.foes.length, w, hp: f.hp, mhp: f.hp, t: rand(0.6, 1.4) + (w ? 1.2 : 0), big: (f.every || 0) * (k === 'brute' ? 0.55 : 0.6) + rand(0, 1), chan: 0, stun: 0, burn: 0, dead: false, on: true }); });
+  G.wave = w; WAVES[w].forEach((k, i) => { const f = FOE[k]; const hp = w && k === 'archer' ? 50 : f.hp; G.foes.push({ id: k, team: 'e', slot: G.foes.length, w, hp, mhp: hp, t: rand(0.6, 1.4) + (w ? 1.2 : 0), big: k === 'archer' ? (w ? 99 : 0.9) : (f.every || 0) * (k === 'brute' ? 0.55 : 0.6) + rand(0, 1), chan: 0, weak: 0, stun: 0, burn: 0, dead: false, on: true }); });
   G.ev.push(['wave', w]);
 }
 const tgtGren = G => G.party.find(p => p.id === 'gren' && !p.dead);
 function hurt(G, u, d, src, tag) {
   if (u.dead || d <= 0) return;
   if (u.team === 'p' && u.id === 'gren' && G.guard > 0) d = Math.max(1, Math.round(d * 0.4));
-  if (u.team === 'e' && u.stun > 0 && u.id === 'brute') d = Math.round(d * 1.5);
+  if (u.team === 'e' && u.weak > 0) d = Math.round(d * (tag === 'fire' || tag === 'burn' ? WEAK_MUL : 1.5));
   u.hp -= d; G.ev.push(['hit', u, d, src, tag]);
   if (u.hp <= 0) { u.hp = 0; u.dead = true; u.chan = 0; G.ev.push(['die', u]); }
 }
@@ -70,16 +71,20 @@ export function step(G, dt) {
     G.ev.push(['atk', u, t]); hurt(G, t, u.atk, u.id); if (u.id === 'al' && !t.dead) t.burn = Math.max(t.burn, 1.5); }
   // 敵人
   for (const f of liveE(G)) { const D = FOE[f.id];
+    if (f.weak > 0) f.weak -= dt;
     if (f.stun > 0) { f.stun -= dt; continue; }
     if (f.chan > 0) { f.chan -= dt; if (f.chan <= 0) bigMove(G, f); continue; }
-    if (D.every && (f.big -= dt) <= 0) { f.big = D.every; f.chan = D.aim || D.chan || D.wind; f.chanMax = f.chan; G.ev.push(['tele', f]); continue; }
+    if (D.every && (f.big -= dt) <= 0) { f.big = D.every; f.chan = D.aim || D.chan || D.wind; f.chanMax = f.chan; G.ev.push(['tele', f]);
+      // 兩難：重兵舉斧的同時，弓手也開始瞄準（兩邊大約同時落下）
+      if (f.id === 'brute') { const a = liveE(G).find(g => (g.id === 'archer' || g.id === 'scribe') && !(g.chan > 0) && !(g.stun > 0)); if (a) { a.big = a.id === 'scribe' ? 0.15 : 0.55; a.sync = true; G.ev.push(['both', f, a]); } }
+      continue; }
     if ((f.t -= dt) > 0) continue; f.t = D.cd; const t = aimAt(G, f.id); if (!t) continue; G.ev.push(['atk', f, t]); hurt(G, t, D.atk, f);
   }
 }
 function bigMove(G, f) {
   const D = FOE[f.id];
   if (f.id === 'brute') { G.ev.push(['slam', f]);
-    if (G.guard > 0 && tgtGren(G)) { G.stats.blocked++; f.stun = 3; G.ev.push(['blocked', f]); G.stop = 0.15; return; }
+    if (G.guard > 0 && tgtGren(G)) { G.stats.blocked++; f.stun = WEAK; f.weak = WEAK; G.ev.push(['blocked', f]); G.stop = 0.15; return; }
     for (const p of liveP(G)) hurt(G, p, D.big, f, 'slam'); G.stop = 0.1; return; }
   if (f.id === 'archer') { const t = aimAt(G, 'archer'); G.ev.push(['volley', f, t]); if (t) hurt(G, t, D.big, f, 'volley'); return; }
   if (f.id === 'scribe') { const c = G.foes.find(g => g.dead && g.on && !g.raised && (g.id === 'minion' || g.id === 'archer'));

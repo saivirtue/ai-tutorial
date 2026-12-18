@@ -39,6 +39,7 @@
     .sk .tag { position: absolute; top: 5px; right: 6px; font-size: 11px; font-weight: bold; color: #fff; background: #d0402a; border-radius: 6px; padding: 1px 5px; opacity: 0; z-index: 2; }
     .sk.ready { border-color: #ffb050; background: #2c1c18; } .sk.ready .fill { background: linear-gradient(#ff8a3a44, #ff8a3a88); }
     .sk.hot { border-color: #fff0a0; box-shadow: 0 0 18px 4px #ffb040, inset 0 0 18px #ff8a3a; animation: hot .35s infinite alternate; } .sk.hot .tag { opacity: 1; }
+    #hud.focus .sk:not(.want) { opacity: .18; } #hud.focus .sk.want { border-color: #fff; box-shadow: 0 0 26px 8px #ffb040; animation: hot .3s infinite alternate; }
     .sk.dead { opacity: .3; filter: grayscale(1); } .sk:active { transform: scale(.94); }
     .sk.flash { animation: fl .3s; }
     @keyframes hot { to { transform: scale(1.04); } } @keyframes fl { 0% { background: #fff8; } 100% { background: #2c1c18; } }
@@ -107,7 +108,7 @@
   <button id="mute" aria-label="靜音">🔊</button>
   <div id="dlg" class="hide"><div id="dlgWho"></div><div id="dlgTxt"></div><div id="dlgOpts"></div><div id="dlgNext"></div></div>
   <div id="modal" class="hide"><div id="mTitle"></div><div id="mBody"></div><div id="mBtns"></div></div>
-  <div id="fade"></div><div id="ver">f1a</div>
-  <script type="module" src="main.js?v=f1a"></script>
+  <div id="fade"></div><div id="ver">f1b</div>
+  <script type="module" src="main.js?v=f1b"></script>
 </body>
 </html>

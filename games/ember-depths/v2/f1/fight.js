@@ -1,7 +1,7 @@
 // 一場戰鬥（f1）：畫面、手感、聲音。規則在 rules.js。
 // 鏡頭在三個人背後，敵人在前面。敵人每個大招都先亮出來（地上的紅圈／紅線＋頭上的倒數），你用「火」決定誰出手。
-import { THREE, $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f1a';
-import { newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, WAVES, E_MAX } from './rules.js?v=f1a';
+import { THREE, $, S, T, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f1b';
+import { newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, WAVES, E_MAX, WEAK } from './rules.js?v=f1b';
 
 const CX = 4.5 * T;
 const PPOS = { gren: [CX, 8.85 * T], fia: [CX - 0.95 * T, 9.55 * T], al: [CX + 0.95 * T, 9.55 * T] };
@@ -13,7 +13,7 @@ const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a',
 const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'skel_rogue', sc: 1.2, w: 'w_crossbow' }, scribe: { model: 'skel_mage', sc: 1.2, w: 'w_staff', tint: 0x9ab0ff }, brute: { model: 'skel_warrior', sc: 1.65, w: 'w_axe', sh: 'w_shield_large_a', tint: 0xd8c0b0 } };
 const VO = { gren: 'g', al: 'a', fia: 'f' };
 
-let G = null, vis = [], ts = 1, slowT = 0, later = [], intro = 0, endT = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
+let focusF = null, bothN = 0, G = null, vis = [], ts = 1, slowT = 0, later = [], intro = 0, endT = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
 const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-f1-learn') || '{}'); } catch (e) { return {}; } })();
 const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-f1-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
 
@@ -45,8 +45,8 @@ const after = (t, f) => later.push({ t, f });
 export function setup() {
   setTheme('lib'); buildArena(7, 11); hemi.intensity = 1.05; lights();
   for (const [k, x, y, s] of [['shelf_small_candles', 1.5, 2.2], ['shelf_small_candles', 7.5, 2.6], ['candle_triple', 1.6, 5.2], ['table_medium', 7.4, 6.8], ['stool', 1.7, 8.6], ['candle_triple', 7.4, 9.6], ['shelf_small_candles', 1.5, 11.2]]) addProp(k, x * T, y * T, s || 1);
-  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; vis = []; ts = 1; slowT = 0; endT = 0;
-  G = newGame(); stats = { landed: { slam: 0, volley: 0, raise: 0, curse: 0 }, blocked: 0, broke: 0, fire: 0, kidsHit: 0 };
+  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; vis = []; ts = 1; slowT = 0; endT = 0; focusF = null; bothN = 0; $('hud').classList.remove('focus');
+  G = newGame(); stats = { landed: { slam: 0, volley: 0, raise: 0, curse: 0 }, weakFire: 0, blocked: 0, broke: 0, fire: 0, kidsHit: 0 };
   for (const u of G.party) { const L = LOOK[u.id], c = new Char(L.model, CLIPS.hero); if (L.w) c.hold('handslotr', L.w); if (L.sh) c.hold('handslotl', L.sh, 0.85); c.play('Idle'); const sc = u.id === 'gren' ? 1.2 : 0.95; c.root.scale.setScalar(sc); const [x, y] = PPOS[u.id]; u.v = mkV(c, x, y, u); u.v.sc = sc; u.v.face = -Math.PI / 2; }
   for (const f of G.foes) addFoe(f, false);
   intro = 2.4; G.ev.length = 0; $('hud').classList.remove('hide'); $('top').classList.remove('hide'); $('end').classList.add('hide'); $('end').classList.remove('on'); hint('');
@@ -81,20 +81,22 @@ const say = (id, s, t) => { const u = hero(id); if (u && !u.dead) bubble(u.v, s,
 for (const b of document.querySelectorAll('.sk')) b.addEventListener('pointerdown', e => { e.preventDefault(); press(b.dataset.k, b); });
 function press(k, b) {
   if (!G || G.done || intro > 0) return;
+  if (focusF && k !== focusF.want) { smp('no', 0.35); return; }
   if (!use(G, k)) { smp('no', 0.35); b.classList.remove('flash'); return; }
   b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); smp('click', 0.35, 1.2);
   if (slowT > 0) { slowT = 0; hint(''); }
+  if (focusF) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
 }
 function relevant() {
   const F = liveE(G);
-  return { guard: F.some(f => f.id === 'brute' && f.chan > 0) && G.guard <= 0, snipe: F.some(f => f.id !== 'brute' && f.chan > 0), fire: F.length >= 3 && !(G.fireT > 0) };
+  return { guard: F.some(f => f.id === 'brute' && f.chan > 0) && G.guard <= 0, snipe: F.some(f => f.id !== 'brute' && f.chan > 0), fire: (F.length >= 3 || F.some(f => f.weak > 0)) && !(G.fireT > 0) };
 }
 function upHud() {
   const e = G.energy; $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
   const cells = $('enBar').children; for (let i = 0; i < cells.length; i++) cells[i].firstElementChild.style.width = clamp(e - i, 0, 1) * 100 + '%';
   const R = relevant();
   for (const b of document.querySelectorAll('.sk')) { const k = b.dataset.k, s = SKILL[k], u = hero(s.who), dead = !u || u.dead, can = canUse(G, k);
-    b.classList.toggle('dead', dead); b.classList.toggle('ready', can); b.classList.toggle('hot', can && R[k] && intro <= 0);
+    b.classList.toggle('dead', dead); b.classList.toggle('ready', can); b.classList.toggle('hot', can && R[k] && intro <= 0); b.classList.toggle('want', !!focusF && focusF.want === k);
     b.querySelector('.fill').style.height = dead ? 0 : clamp(e / s.cost, 0, 1) * 100 + '%';
     if (dead) b.querySelector('.cost').textContent = '倒下了'; else b.querySelector('.cost').textContent = '🔥' + s.cost + (k === 'guard' && G.guard > 0 ? '・擋著' : ''); }
 }
@@ -104,7 +106,8 @@ export function update(dtReal) {
   if (!G) return;
   // 第一次看到某種大招：慢動作＋提示，直到你按下去
   if (slowT > 0) { slowT -= dtReal; if (slowT <= 0) hint(''); }
-  const want = slowT > 0 ? 0.22 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 ? 1 : 0;
+  if (focusF && (focusF.f.dead || !(focusF.f.chan > 0))) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
+  const want = focusF ? 0.03 : slowT > 0 ? 0.22 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF ? 1 : 0;
   const dt = dtReal * ts;
   for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0) { later.splice(i, 1); l.f(); } }
   if (intro > 0) { intro -= dt; if (intro <= 0) { G.ev.length = 0; } }
@@ -176,6 +179,8 @@ function playEvents() {
     else if (k === 'curse') { stats.landed.curse++; u.v.c.once('Spellcast_Shoot', 1.3, 0.5); smp('whisper', 0.5); smp('spell', 0.3, 0.6); if (a) shoot(u.v, a.v, 0x8a70ff, 0.2, 0.8, 0.8, 2); }
     else if (k === 'skill') skill(u);
     else if (k === 'break') { const v = u.v; stats.broke++; learned('snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3a0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); say('fia', pick(['想都別想！', '打斷！', '慢死了！'])); }); }
+    else if (k === 'both') { const b = u, ar = a; bothN++; const nm = ar.id === 'archer' ? '弓手' : '抄寫者'; floatT(ar.v.x, ar.v.y, ar.id === 'archer' ? '弓手也在瞄準！' : '抄寫者也在念咒！', '#ff6040', 17); smp('bell', 0.35, 0.8);
+      if (bothN === 1) { banner('兩邊一起來！', G.energy >= 5 ? `火夠兩個都接——先擋重擊，再打斷${nm}` : '火只夠一邊——保誰？'); if (!learn.both && !focusF) { slowT = 2.2; hint(G.energy >= 5 ? `重擊和${nm}一起來！<small>擋下 3＋點射 2，兩個都按</small>` : `重擊和${nm}一起來，火只夠一邊！<small>擋重擊保全部人？還是點射保孩子？</small>`); learned('both'); } } }
     else if (k === 'boom') boom();
     else if (k === 'wave') wave(u);
     else if (k === 'guardEnd') { const g = hero('gren'); if (g && !g.dead) floatT(g.v.x, g.v.y, '架勢解除', '#c8b890', 12); }
@@ -194,7 +199,8 @@ function atk(u, t) {
   }
 }
 function hit(u, d, sid, tag) {
-  const v = u.v; if (!v) return; const big = tag === 'snipe' || tag === 'fire' || tag === 'slam' || tag === 'volley' || d >= 8;
+  const v = u.v; if (!v) return;
+  if (tag === 'fire' && u.weak > 0) { stats.weakFire++; learned('weak'); floatT(v.x, v.y + 6, '三倍！', '#ffd040', 30); S.shake = 18; G.stop = Math.max(G.stop, 0.18); smp('heavy', 0.8, 0.8); voice('ogre', 0.7); for (let i = 0; i < 14; i++) glow(v.x, 1.8, v.y, 0xffb030, rand(0.6, 1.2), 0.6, { vx: rand(-140, 140), vy: rand(-140, 140), vh: rand(1, 6) }); flash(v.x, v.y, 0xffc040, 0.5, 260); after(0.6, () => say('gren', '好小子。')); } const big = tag === 'snipe' || tag === 'fire' || tag === 'slam' || tag === 'volley' || d >= 8;
   floatT(v.x + rand(-8, 8), v.y, '-' + d, u.team === 'p' ? '#ff6050' : tag === 'burn' ? '#ffa040' : big ? '#fff0a0' : '#ffffff', big ? 24 : u.team === 'p' ? 16 : 14);
   if (tag !== 'burn') { v.c.emissive(u.team === 'p' ? 0xff2010 : 0xffffff, big ? 1.4 : 0.8); v.flash = big ? 0.12 : 0.08; burst(v.x, v.y, u.team === 'p' ? '#ff5040' : '#ffe0b0', big ? 14 : 6, big ? 160 : 100, 0.4); glow(v.x, 1.4 * v.sc, v.y, u.team === 'p' ? 0xff3020 : 0xffd090, big ? 2.2 : 1.1, 0.18); }
   if (u.team === 'p') { S.shake = Math.max(S.shake, big ? 9 : 4); smp('thud', 0.5, 0.9); if (d >= 3) voice(VO[u.id] + '_hurt', 0.55, 0.7); if (d >= 5) { $('hurt').style.opacity = 1; setTimeout(() => { $('hurt').style.opacity = 0; }, 180); } if (u.id !== 'gren') stats.kidsHit += d;
@@ -217,9 +223,10 @@ function tele(f) {
   // 第一次看到：慢動作＋提示
   if (!learn[want] && !G.done) {
     const tgt = f.id === 'archer' ? archerTarget() : null, nm = tgt ? LOOK[tgt.id].n : '';
-    const msg = f.id === 'brute' ? '重兵要砸下來了——你們三個都會中！<small>按「擋下」：葛倫會整個擋住，重兵還會站不穩</small>'
+    const msg = f.id === 'brute' ? '重兵要砸下來了——你們三個都會中！<small>按「擋下」：葛倫會整個擋住，重兵還會露出破綻</small>'
       : f.id === 'archer' ? `弓手在瞄準${nm}，這一箭很痛！<small>按「點射」：菲雅一箭打斷他</small>` : v.curse ? '抄寫者在念咒！<small>按「點射」打斷</small>' : '抄寫者要把倒下的骷髏叫起來！<small>按「點射」打斷</small>';
-    const cost = SKILL[want].cost; hint(G.energy >= cost ? msg : msg.replace(/<small>.*<\/small>/, `<small>火不夠（要 ${cost}）……下次記得留一點</small>`)); slowT = G.energy >= cost ? 2.4 : 1.2;
+    const cost = SKILL[want].cost; hint(G.energy >= cost ? msg : msg.replace(/<small>.*<\/small>/, `<small>火不夠（要 ${cost}）……下次記得留一點</small>`));
+    if (G.energy >= cost && f.id !== 'scribe' && !focusF) { focusF = { f, want }; $('hud').classList.add('focus'); } else slowT = G.energy >= cost ? 2.4 : 1.2;
   }
 }
 function slam(f) {
@@ -232,8 +239,9 @@ function blocked(f) {
   const g = hero('gren'), v = f.v; stats.blocked++; learned('guard');
   S.shake = 12; smp('clash', 0.8); smp('anvil', 0.8, 0.9); smp('heavy', 0.4, 1.3); duck(1.2, 0.4); flash(g.v.x, g.v.y, 0xffd070, 0.35, 220); ringFx(g.v.x, g.v.y - 8, 70, 0xffcf6b, 0.45);
   for (let i = 0; i < 16; i++) glow(g.v.x, 1.6, g.v.y - 12, 0xffe090, rand(0.3, 0.7), 0.5, { vx: rand(-160, 160), vy: rand(-160, 60), vh: rand(1, 5) });
-  floatT(g.v.x, g.v.y, '擋下了！', '#ffe070', 26); after(0.15, () => { floatT(v.x, v.y, '站不穩', '#fff0a0', 17); v.c.once('Hit_A', 0.6, 1.2); });
-  after(0.5, () => { say('gren', pick(['……就這樣？', '別想碰他們。', '再來啊。'])); }); after(1.4, () => say(pick(['fia', 'al']), pick(['葛倫叔好帥！', '趁現在打他！'])));
+  floatT(g.v.x, g.v.y, '擋下了！', '#ffe070', 26); after(0.15, () => { floatT(v.x, v.y, '破綻！', '#ffd040', 22); v.c.once('Hit_A', 0.6, 1.2); smp('bell', 0.4, 1.2); });
+  if (!learn.weak) after(0.35, () => { if (G.done) return; const ok = canUse(G, 'fire'); hint(ok ? '重兵露出破綻！<small>現在丟「火團」：打在破綻上是三倍</small>' : '重兵露出破綻！<small>火團打破綻是三倍——下次擋之前多留 6 火</small>'); slowT = ok ? 2.6 : 1.6; });
+  after(0.5, () => { say('gren', pick(['……就這樣？', '別想碰他們。', '再來啊。'])); }); after(1.4, () => say('fia', canUse(G, 'fire') ? '阿爾，現在燒他！' : '趁現在打他！'));
 }
 function skill(k) {
   if (k === 'guard') { const g = hero('gren'); g.v.c.once('Spellcast_Raise', 2, 0.5); smp('anvil', 0.4, 1.3); smp('cloth', 0.4); glow(g.v.x, 1.3, g.v.y, 0xffc050, 5, 0.3); floatT(g.v.x, g.v.y, '擋下', '#ffcf6b', 18); say('gren', pick(['躲我後面！', '衝我來！']), 1.4);
@@ -268,14 +276,15 @@ function showEnd() {
   $('endT').textContent = win ? '勝利' : '葛倫倒下了'; $('endT').className = win ? '' : 'lose';
   $('stars').innerHTML = st.map(([ok, s]) => `<div class="${ok ? 'on' : ''}"><b>${ok ? '★' : '☆'}</b>${s}</div>`).join('');
   const tips = [];
-  if (L.slam) tips.push('重兵舉起斧頭（地上變紅）的時候按「擋下」：那一下會整個被擋住，他還會站不穩，挨打加重。');
+  if (L.slam) tips.push('重兵舉起斧頭（地上變紅）的時候按「擋下」：那一下會整個被擋住，他還會露出破綻。');
+  if (stats.blocked && !stats.weakFire) tips.push('擋下重擊後，重兵會露出破綻：那時丟「火團」是三倍傷害。擋之前先存好火。');
   if (L.raise) tips.push('抄寫者念咒的時候用「點射」打斷，倒下的骷髏就不會再站起來。');
   if (L.volley) tips.push('弓手瞄準（紅線）的時候用「點射」打斷他。');
   if (L.curse && !tips.length) tips.push('抄寫者念咒（紫線）也能用「點射」打斷。');
   if (!stats.fire && tips.length < 2) tips.push('「火團」一次燒全部，敵人多的時候最划算。');
   if (!tips.length) tips.push(win ? (n === 3 ? '完美。再快一點？' : '') : '火不要一有就花光——重兵的重擊要留 3 點擋。');
   $('endTip').textContent = tips[0] || '';
-  $('endInfo').innerHTML = `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}擋下 ${stats.blocked}・打斷 ${stats.broke}・火團 ${stats.fire}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}${nb ? '（新紀錄）' : ''}` : '');
+  $('endInfo').innerHTML = `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}擋下 ${stats.blocked}・打斷 ${stats.broke}・火團 ${stats.fire}${stats.weakFire ? '（破綻 ' + stats.weakFire + '）' : ''}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}${nb ? '（新紀錄）' : ''}` : '');
   $('hud').classList.add('hide'); $('end').classList.remove('hide'); requestAnimationFrame(() => $('end').classList.add('on'));
   if (onEnd) onEnd(G.done);
 }
@@ -284,6 +293,13 @@ export function onFinish(f) { onEnd = f; }
 // ---------- 2D 疊圖：血條、大招倒數、點射的準星、話 ----------
 export function draw(o) {
   if (!G) return;
+  if (focusF) { // 第一次：整個畫面暗下來，只留大招的人和他要打的人
+    const f = focusF.f, tg = f.id === 'archer' ? archerTarget() : null, [x1, y1] = project(f.v.x, 1.2 * f.v.sc, f.v.y), [x2, y2] = tg ? project(tg.v.x, 1.2, tg.v.y) : project(CX, 1, 9.3 * T);
+    o.fillStyle = '#000a'; o.fillRect(0, 0, S.W, S.H); o.globalCompositeOperation = 'destination-out';
+    for (const [x, y, r] of [[x1, y1, f.id === 'brute' ? 80 : 50], [x2, y2, tg ? 46 : 130]]) { const g = o.createRadialGradient(x, y, r * 0.5, x, y, r); g.addColorStop(0, '#000'); g.addColorStop(1, '#0000'); o.fillStyle = g; o.beginPath(); o.arc(x, y, r, 0, 7); o.fill(); }
+    o.globalCompositeOperation = 'source-over';
+    if (tg) { o.strokeStyle = '#ff4030'; o.lineWidth = 3; o.setLineDash([10, 8]); o.lineDashOffset = -S.time * 40; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); o.setLineDash([]); }
+  }
   o.lineWidth = 3; o.strokeStyle = '#000';
   for (const t of tracers) { const [x1, y1] = project(t.a.x, 1.5, t.a.y), [x2, y2] = project(t.b.x, 1.5, t.b.y); o.globalAlpha = clamp(t.t * 5, 0, 1); o.strokeStyle = t.col; o.lineWidth = t.w; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); } o.globalAlpha = 1;
   for (const u of [...G.party, ...G.foes]) { const v = u.v; if (!v || v.dead || !u.on && u.team === 'e') continue; const top = 2.5 * v.sc; const [x, y, ok] = project(v.x, top, v.y); if (!ok) continue;
@@ -291,6 +307,7 @@ export function draw(o) {
     o.fillStyle = '#000b'; o.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); o.fillStyle = u.team === 'p' ? (u.hp < u.mhp * 0.35 ? '#ff4030' : '#60d060') : '#e04030'; o.fillRect(x - w / 2, y, w * clamp(u.hp / u.mhp, 0, 1), h);
     if (u.team === 'p') { o.font = 'bold 12px sans-serif'; o.lineWidth = 3; o.strokeStyle = '#000'; o.strokeText(LOOK[u.id].n, x, y - 9); o.fillStyle = LOOK[u.id].col; o.fillText(LOOK[u.id].n, x, y - 9); }
     if (u.team === 'e' && u.chan > 0) pill(o, x, y - 22, u.id === 'brute' ? '⚠ 重擊' : u.id === 'archer' ? '🎯 瞄準' : v.curse ? '📖 念咒' : '📖 召喚', 1 - u.chan / u.chanMax, u.id === 'brute' || u.id === 'archer' ? '#ff4a30' : '#8a80ff', u.id === 'brute' ? 18 : 14);
+    else if (u.team === 'e' && u.weak > 0) pill(o, x, y - 22, '💥 破綻 火團×3', u.weak / WEAK, '#ffc030', 15);
     else if (u.team === 'e' && u.stun > 0) { o.font = 'bold 15px sans-serif'; o.fillStyle = '#fff0a0'; o.strokeStyle = '#000'; o.lineWidth = 3; o.strokeText('💫 站不穩', x, y - 14); o.fillText('💫 站不穩', x, y - 14); }
     else if (u.team === 'e' && u.burn > 0) { o.font = '13px sans-serif'; o.fillText('🔥', x + w / 2 + 8, y + 2); }
   }
@@ -313,4 +330,4 @@ function drawBubble(o, b) {
   o.globalAlpha = clamp(b.t * 4, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 9); o.fill();
   o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 7); o.fill(); o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1); o.globalAlpha = 1;
 }
-export const _t = { get G() { return G; }, press: k => press(k, document.querySelector(`.sk[data-k="${k}"]`)), get intro() { return intro; }, get slow() { return slowT; } };
+export const _t = { get G() { return G; }, press: k => press(k, document.querySelector(`.sk[data-k="${k}"]`)), get intro() { return intro; }, get slow() { return slowT; }, get focus() { return focusF; } };
