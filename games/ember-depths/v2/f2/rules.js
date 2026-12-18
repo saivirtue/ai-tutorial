@@ -10,7 +10,7 @@ export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const COVER = [{ x: CX - 1.55 * T, y: 7.6 * T, r: 0.4 * T }, { x: CX + 1.55 * T, y: 7.4 * T, r: 0.4 * T }];
 const B = { x0: CX - 2.1 * T, x1: CX + 2.1 * T, y0: 2.0 * T, y1: 9.6 * T };
 export const HERO = {
-  gren: { n: '葛倫', hp: 115, atk: 5, cd: 1.4, sp: 2.3 * T, reach: 0.95 * T, r: 0.36 * T },
+  gren: { n: '葛倫', hp: 110, atk: 5, cd: 1.4, sp: 2.3 * T, reach: 0.95 * T, r: 0.36 * T },
   fia: { n: '菲雅', hp: 20, atk: 3, cd: 1.1, sp: 2.9 * T, range: 7 * T, r: 0.3 * T },
   al: { n: '阿爾', hp: 18, atk: 3, cd: 1.9, sp: 2.1 * T, range: 6 * T, r: 0.3 * T },
 };
@@ -20,7 +20,7 @@ export const SKILL = {
   fire: { who: 'al', n: '火團', cost: 6, call: '阿爾，燒！', d: '阿爾炸所有敵人 8 點再燒 3 秒；破綻三倍。他害怕的時候手會抖，要比較久。' },
 };
 export const FOE = {
-  minion: { n: '骷髏', hp: 52, atk: 2, cd: 1.6, sp: 1.5 * T, reach: 0.8 * T, r: 0.32 * T },
+  minion: { n: '骷髏', hp: 52, atk: 2, cd: 1.45, sp: 1.5 * T, reach: 0.8 * T, r: 0.32 * T },
   archer: { n: '弓手', hp: 30, atk: 2, cd: 2.4, aim: 1.8, every: 7, big: 10, sp: 1.6 * T, r: 0.32 * T },
   scribe: { n: '抄寫者', hp: 40, atk: 2, cd: 3, chan: 2.2, every: 8, sp: 1.4 * T, r: 0.32 * T },
   brute: { n: '重兵', hp: 225, atk: 4, cd: 2.8, wind: 2.4, every: 9, big: 12, aoe: 1.7 * T, sp: 1.1 * T, reach: 1.05 * T, r: 0.5 * T },
@@ -38,7 +38,7 @@ const say = (G, u, k) => G.ev.push(['say', u, k]);
 export function newGame() {
   const G = { t: 0, energy: 3, guard: 0, ord: {}, ev: [], party: [], foes: [], shots: [], wave: 0, done: null, stop: 0, fireT: 0, stats: { skills: 0, blocked: 0, broke: 0 } };
   const P0 = { gren: [CX, 8.5 * T], fia: [CX - 1.0 * T, 9.4 * T], al: [CX + 1.0 * T, 9.4 * T] };
-  for (const id of ['gren', 'fia', 'al']) { const h = HERO[id]; G.party.push({ id, team: 'p', x: P0[id][0], y: P0[id][1], gx: P0[id][0], gy: P0[id][1], r: h.r, hp: h.hp, mhp: h.hp, t: rand(0.2, 0.9), dead: false, fear: 40, scared: false, band: 0, bandCd: 0, bold: 0, said: {}, it: null, age: 0, think: rand(0, 0.3), arr: true }); }
+  for (const id of ['gren', 'fia', 'al']) { const h = HERO[id]; G.party.push({ id, team: 'p', x: P0[id][0], y: P0[id][1], gx: P0[id][0], gy: P0[id][1], r: h.r, hp: h.hp, mhp: h.hp, t: rand(0.2, 0.9), dead: false, fear: 40, scared: false, band: 0, bandCd: 0, bold: 0, said: {}, goal: null, age: 0, think: rand(0, 0.3), arr: true }); }
   spawn(G, 0); return G;
 }
 function spawn(G, w) {
@@ -127,92 +127,111 @@ export function step(G, dt) {
   move(G, dt);
 }
 // ---------- 三個人 ----------
-// 真人不會每一瞬間都重新決定。每個人：
-//   看到 → 反應時間後才「想」一次（葛倫 0.25 秒、菲雅 0.2 秒、阿爾 0.45 秒）
-//   想 → 把現在想得到的做法列出來、各有多急（分數）
-//   決定了就做一陣子：除非有更急的事、或這件事已經不成立，不會換；目的地也是決定當下定好，偏很多才改
-// 條件都有「進來」和「出去」兩個門檻（例如骷髏 1.4 格內才逃、退到 2 格外才算安全），不會在線上來回跳
+// 不寫「遇到什麼情況做什麼」。每個人只有幾個「想要」，每個想要給附近的每個位置打分數：
+//   葛倫：孩子安全（擋在箭和孩子中間、擋住撲向孩子的骷髏）＞ 跟敵人打 ＞ 別離孩子太遠 ＞ 自己別挨打（他很耐打）
+//   菲雅：自己別挨打 ＞ 射得到敵人 ＞ 待在後面、別離葛倫太遠；阿爾傷重時，想去幫他
+//   阿爾：自己別挨打（越怕越在意）＞ 靠近葛倫（越怕越想）＞ 待在後排
+// 「危險」是同一套算法：骷髏多近、重兵的斧頭圈、哪些弓手看得到這個位置（柱子、葛倫的身體都擋得住）
+// 他們想一下（反應時間）→ 選分數最高的位置 → 去，而且做一陣子；新位置要好很多才換
 const PERS = { gren: { react: 0.25, hold: 0.7 }, fia: { react: 0.2, hold: 0.6 }, al: { react: 0.45, hold: 0.9 } };
-const isK = (u, k) => u.it && u.it.k === k;
-function decide(G, u, dt, opts) {
-  const C = PERS[u.id]; u.age += dt; u.think -= dt;
-  const cur = u.it && opts.find(o => o.k === u.it.k);
-  if (u.think <= 0 || !u.it) { u.think = C.react * rand(0.8, 1.25); const best = opts[0];
-    const hold = cur && cur.h ? Math.max(C.hold, cur.h) : C.hold;
-    if (best && (!u.it || (!cur && u.age > hold) || (best.k !== u.it.k && best.p >= (cur ? cur.p : 0) + (u.age > hold ? 1 : 25)))) {
-      u.it = { k: best.k, x: best.x, y: best.y }; u.age = 0; u.nIt = (u.nIt || 0) + 1; if (best.on) best.on(); }
-    else if (cur && Math.hypot(cur.x - u.it.x, cur.y - u.it.y) > (cur.re ?? 0.5 * T)) { u.it.x = cur.x; u.it.y = cur.y; } }
-  if (u.it) goTo(u, u.it.x, u.it.y);
+const MELEE = e => e.id === 'minion' || e.id === 'brute', RANGED = e => e.id === 'archer' || e.id === 'scribe';
+const clampP = p => { const y = clamp(p.y, B.y0, B.y1), w = (2.1 - near01(-y, -8.6 * T, -7.6 * T)) * T; /* 越靠近鏡頭越窄 */ return { x: clamp(p.x, CX - w, CX + w), y }; };
+const near01 = (d, a, b) => d <= a ? 1 : d >= b ? 0 : 1 - (d - a) / (b - a); // a 以內 1，b 以外 0
+// 這個位置看不看得到射手：柱子擋、葛倫的身體也擋（葛倫自己除外）
+function open(G, e, p, u) { const g = hero(G, 'gren'), C = COVER.map(c => ({ x: c.x, y: c.y, r: c.r * 0.85 }));
+  if (g && u.id !== 'gren') C.push({ x: g.x, y: g.y, r: (G.guard > 0 ? 0.62 : 0.48) * T }); return !segHit(e.x, e.y, p.x, p.y, C); }
+// 站在 p 有多危險（給 u）
+function danger(G, u, p) { let d = 0;
+  for (const e of liveE(G)) { const D = dist(e, p);
+    if (MELEE(e) && !(e.stun > 0)) d += (e.id === 'brute' ? 1.5 : 1) * near01(D, FOE[e.id].reach + u.r, FOE[e.id].reach + u.r + 1.5 * T);
+    if (e.id === 'brute' && e.chan > 0 && D < FOE.brute.aoe + u.r + 0.3 * T) d += 6;
+    if (RANGED(e) && open(G, e, p, u)) d += e.chan > 0 && e.tg === u ? 3 : 0.3; }
+  return d; }
+// 每個人的「想要」：回傳 { 名字: 分數 }
+const WANT = {
+  gren(G, g, p) { const K = kids(G), F = liveE(G), c = center(K.length ? K : [g]), w = {};
+    let protect = 0;
+    for (const k of K) for (const e of F) {
+      if (RANGED(e) && e.chan > 0 && e.tg === k && dist(g, p) / HERO.gren.sp < e.chan + 0.15 && segHit(e.x, e.y, k.x, k.y, [{ x: p.x, y: p.y, r: 0.45 * T }])) protect += 4;
+      if (MELEE(e) && e.tg === k) protect += 3 * near01(dist(e, k), 1 * T, 3.5 * T) * near01(dist(p, e), e.r + g.r + 0.2 * T, e.r + g.r + 1 * T); }
+    w.protect = protect;
+    const m = nearest(c, F.filter(MELEE)); w.fight = m && dist(m, c) < 4 * T ? 1.2 * near01(dist(p, m), m.r + g.r + 0.2 * T, m.r + g.r + 1 * T) : 0;
+    const e = nearest(c, F) || { x: CX, y: c.y - T }, dx = e.x - c.x, dy = e.y - c.y, L = Math.hypot(dx, dy) || 1;
+    w.front = -0.3 * dist(p, { x: c.x + dx / L * 1.2 * T, y: c.y + dy / L * 1.2 * T }) / T;
+    w.stay = K.length ? -2 * Math.max(0, dist(p, c) - 2.3 * T) / T : 0;
+    w.safe = -0.5 * danger(G, g, p); w.room = room(G, g, p) * 0.3; return w; },
+  fia(G, f, p) { const g = hero(G, 'gren'), a = hero(G, 'al'), t = shootTarget(G, f), w = {};
+    w.safe = -1.2 * danger(G, f, p);
+    w.shoot = t && los(p, t) && dist(p, t) < HERO.fia.range ? 1.5 : 0;
+    w.team = g ? -0.6 * Math.max(0, dist(p, g) - 2.5 * T) / T : 0;
+    w.back = -0.8 * Math.max(0, (f.bold > 0 ? 7.8 : 8.6) * T - p.y) / T;
+    w.help = a && f.bandCd <= 0 && a.hp < a.mhp * 0.5 ? 2.5 * near01(dist(p, a), 0.6 * T, 3 * T) : 0; w.room = w.help ? 0 : room(G, f, p); return w; },
+  al(G, a, p) { const g = hero(G, 'gren'), k = a.fear / 100, w = {};
+    w.safe = -(a.scared ? 4 : 1 + 2 * k) * danger(G, a, p);
+    w.close = g ? -(a.scared ? 2 : 0.3 + 1.5 * k) * Math.max(0, dist(p, g) - 0.9 * T) / T : 0;
+    w.back = a.scared ? 0 : -0.8 * Math.max(0, 9 * T - p.y) / T - 0.2 * Math.abs(p.x - ((g ? g.x : CX) + 0.7 * T)) / T; w.room = room(G, a, p); return w; },
+};
+// 大家都有：別跟同伴擠在同一個地方（看同伴現在要去的地方）
+const room = (G, u, p) => { let r = 0; for (const o of liveP(G)) if (o !== u) { const q = o.goal || o; r -= 1.5 * near01(dist(p, q), 0.65 * T, 1.0 * T); } return r; };
+const total = w => Object.values(w).reduce((s, v) => s + v, 0);
+// 要評分的位置：身邊一圈圈、現在要去的地方、柱子後面、葛倫身邊、敵人身邊、箭和孩子中間
+function spots(G, u) { const L = [{ x: u.x, y: u.y }], g = hero(G, 'gren');
+  if (u.goal) L.push(u.goal);
+  for (const r of [0.6, 1.2, 2]) for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + r; L.push({ x: u.x + Math.cos(a) * r * T, y: u.y + Math.sin(a) * r * T }); }
+  for (const e of liveE(G)) { for (const c of COVER) { const dx = c.x - e.x, dy = c.y - e.y, D = Math.hypot(dx, dy) || 1; L.push({ x: c.x + dx / D * (c.r + 0.4 * T), y: c.y + dy / D * (c.r + 0.4 * T) }); }
+    if (MELEE(e)) { const dx = u.x - e.x, dy = u.y - e.y, D = Math.hypot(dx, dy) || 1, k = e.r + u.r + 0.05 * T; L.push({ x: e.x + dx / D * k, y: e.y + dy / D * k }); }
+    if (u.id === 'gren' && RANGED(e) && e.tg && e.tg.team === 'p') { const k = e.tg, dx = e.x - k.x, dy = e.y - k.y, D = Math.hypot(dx, dy) || 1; L.push({ x: k.x + dx / D * 0.85 * T, y: k.y + dy / D * 0.85 * T }); }
+    if (g && u !== g) { const dx = g.x - e.x, dy = g.y - e.y, D = Math.hypot(dx, dy) || 1; L.push({ x: g.x + dx / D * 0.75 * T, y: g.y + dy / D * 0.75 * T }); } }
+  const a = hero(G, 'al'); if (a && u.id === 'fia') L.push({ x: a.x - 0.45 * T, y: a.y });
+  return L.map(clampP); }
+// 想一下：選分數最高的位置；跟現在要去的地方比，要好很多才換（剛決定的更難換）
+function think(G, u, dt) {
+  const C = PERS[u.id]; u.age += dt;
+  if ((u.think -= dt) <= 0 || !u.goal) { u.think = C.react * rand(0.8, 1.25);
+    const W = WANT[u.id], cur = u.goal ? W(G, u, u.goal) : null, here = W(G, u, u);
+    let best = null, bs = -1e9, bw = null; for (const p of spots(G, u)) { const w = W(G, u, p), sc = total(w) - 0.15 * dist(p, u) / T; if (sc > bs) { bs = sc; best = p; bw = w; } }
+    const cs = cur ? total(cur) - 0.15 * dist(u.goal, u) / T : -1e9;
+    if (!u.goal || bs > cs + (u.age < C.hold ? 1 : 0.25)) {
+      // 為什麼換：哪個「想要」變好最多（只用來決定他說什麼話）
+      let why = null, gain = 0.4; for (const k in bw) if (bw[k] - here[k] > gain) { gain = bw[k] - here[k]; why = k; }
+      if (dist(best, u.goal || u) > 0.3 * T) u.age = 0;
+      u.goal = best; u.why = why; react(G, u, why); } }
+  goTo(u, u.goal.x, u.goal.y);
 }
-const leash = (G, g, p) => { const K = kids(G); if (!K.length) return p; const c = center(K), dx = p.x - c.x, dy = p.y - c.y, L = Math.hypot(dx, dy), M = 2.3 * T; return L > M ? { x: c.x + dx / L * M, y: c.y + dy / L * M } : p; };
-// 站到敵人身邊（貼著，不是疊上去）
-const beside = (u, m) => { const dx = u.x - m.x, dy = u.y - m.y, L = Math.hypot(dx, dy) || 1, k = m.r + u.r + 0.05 * T; return { x: m.x + dx / L * k, y: m.y + dy / L * k }; };
-const slamOn = (G, u, pad = 0.25) => liveE(G).find(f => f.id === 'brute' && f.chan > 0 && dist(f, u) < FOE.brute.aoe + pad * T);
+// 說話：只是把「他為什麼動」說出來
+function react(G, u, why) { const F = liveE(G);
+  if (u.id === 'gren' && why === 'protect') { const a = F.find(e => RANGED(e) && e.chan > 0 && e.tg && e.tg.id !== 'gren'); if (a && u.cov !== a) { u.cov = a; say(G, u, 'cover'); } else { const m = F.find(e => MELEE(e) && e.tg && e.tg.id !== 'gren' && dist(e, e.tg) < 1.6 * T); if (m && u.intc !== m) { u.intc = m; say(G, u, 'intercept'); } } }
+  if (why === 'safe' && u.id !== 'gren') { const s = F.find(e => e.id === 'brute' && e.chan > 0 && dist(e, u) < FOE.brute.aoe + 0.6 * T); const a = F.find(e => RANGED(e) && e.chan > 0 && e.tg === u);
+    if (s && u.ev !== s) { u.ev = s; say(G, u, 'dodge'); } else if (!s && a && u.id === 'fia' && u.duck !== a) { u.duck = a; say(G, u, 'duck'); } } }
 function gren(G, dt) {
-  const g = hero(G, 'gren'); if (!g) return; const F = liveE(G), K = kids(G);
-  if (G.ord.guard || G.guard > 0) { g.it = null; if (G.guard > 0) goTo(g, g.x, g.y); }
-  else { const O = [];
-    // 擋箭：弓手（或抄寫者）在瞄孩子，而且來得及
-    const a = F.find(f => (f.id === 'archer' || f.id === 'scribe') && f.chan > 0 && f.tg && f.tg.id !== 'gren' && !f.tg.dead);
-    if (a) { const k = a.tg, dx = a.x - k.x, dy = a.y - k.y, L = Math.hypot(dx, dy) || 1, p = { x: k.x + dx / L * 0.85 * T, y: k.y + dy / L * 0.85 * T };
-      if ((isK(g, 'cover') || dist(g, p) / HERO.gren.sp < a.chan + 0.15) && !F.some(m => m.id !== 'brute' && m.tg && m.tg.id !== 'gren' && dist(m, m.tg) < 1.2 * T)) O.push({ k: 'cover', p: 90, ...p, re: 0.2 * T, on: () => { g.cov = a; say(G, g, 'cover'); } }); }
-    // 攔：有敵人撲向孩子
-    const m = F.filter(f => (f.id === 'minion' || f.id === 'brute') && f.tg && f.tg.id !== 'gren').sort((p, q) => dist(p, p.tg) - dist(q, q.tg))[0];
-    if (m && dist(m, m.tg) < (isK(g, 'intercept') ? 3.6 : 3) * T) { const p = leash(G, g, beside(g, m)); O.push({ k: 'intercept', p: 80, ...p, re: 0.3 * T, on: () => { if (g.intc !== m) { g.intc = m; if (dist(m, m.tg) < 1.6 * T) say(G, g, 'intercept'); } } }); }
-    // 迎上最近的近戰敵人；沒有就站在孩子前面
-    const c = center(K.length ? K : [g]), n = nearest(c, F.filter(f => f.id === 'minion' || f.id === 'brute')), e = n || nearest(c, F);
-    if (n && dist(n, c) < (isK(g, 'engage') ? 4.2 : 3.6) * T) O.push({ k: 'engage', p: 50, ...leash(G, g, beside(g, n)), re: 0.3 * T });
-    if (e) { const dx = e.x - c.x, dy = e.y - c.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'hold', p: 10, ...leash(G, g, { x: c.x + dx / L * 1.2 * T, y: c.y + dy / L * 1.2 * T }), re: 0.6 * T }); }
-    decide(G, g, dt, O); }
-  // 打架也一樣：盯上一個就打到它倒下或離開，不會左右輪流砍
+  const g = hero(G, 'gren'); if (!g) return; const F = liveE(G);
+  if (G.ord.guard || G.guard > 0) { g.goal = null; if (G.guard > 0) goTo(g, g.x, g.y); } else think(G, g, dt);
+  // 盯上一隻就打到它倒下或離開
   const inR = m => m && !m.dead && m.on && dist(g, m) < HERO.gren.reach + m.r + 0.15 * T;
   if (!inR(g.foe)) { const m = nearest(g, F); g.foe = m && dist(g, m) < HERO.gren.reach + m.r ? m : null; }
   if ((g.t -= dt) <= 0) { const m = g.foe; if (m) { g.t = HERO.gren.cd; G.ev.push(['atk', g, m]); hurt(G, m, HERO.gren.atk, 'gren'); } else g.t = 0.1; }
 }
 function fia(G, dt) {
-  const f = hero(G, 'fia'); if (!f) return; const F = liveE(G), al2 = hero(G, 'al'), g = hero(G, 'gren');
+  const f = hero(G, 'fia'); if (!f) return; const al2 = hero(G, 'al');
   f.bandCd -= dt; f.bold -= dt;
-  if (G.ord.snipe) { f.it = null; return; } // 照你喊的做
-  if (f.band > 0) { f.band -= dt; goTo(f, f.x, f.y); if (al2 && Math.random() < dt * 3.5) { al2.hp = Math.min(al2.mhp, al2.hp + 1); G.ev.push(['heal', al2, 1]); } if (f.band <= 0 || !al2) { f.band = 0; f.bandCd = 9; f.it = null; } return; }
-  const O = [], slam = slamOn(G, f, isK(f, 'dodge') ? 0.7 : 0.25);
-  if (slam) { const dx = f.x - slam.x, dy = f.y - slam.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'dodge', p: 95, x: slam.x + dx / L * (FOE.brute.aoe + 0.6 * T), y: slam.y + dy / L * (FOE.brute.aoe + 0.6 * T), re: 1 * T, on: () => { if (f.ev !== slam) { f.ev = slam; say(G, f, 'dodge'); } } }); }
-  const aim = F.find(e => e.chan > 0 && e.tg === f && (isK(f, 'duck') || e.chanMax - e.chan > 0.3));
-  if (aim && !(g && g.cov === aim && isK(g, 'cover') && dist(g, f) < 1.4 * T)) O.push({ k: 'duck', p: 85, ...coverSpot(f, aim), re: 0.6 * T, on: () => { if (f.duck !== aim) { f.duck = aim; say(G, f, 'duck'); } } });
-  const near = nearest(f, F.filter(e => (e.id === 'minion' || e.id === 'brute') && dist(e, f) < (isK(f, 'retreat') ? 2.0 : 1.4) * T));
-  if (near) { const dx = f.x - near.x, dy = f.y - near.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'retreat', p: 70, x: f.x + dx / L * 1.4 * T + (g ? (g.x - f.x) * 0.3 : 0), y: f.y + dy / L * 1.4 * T, re: 0.8 * T }); }
-  if (al2 && f.bandCd <= 0 && (isK(f, 'band') || al2.hp < al2.mhp * 0.5) && !F.some(e => dist(e, al2) < 1.7 * T)) O.push({ k: 'band', p: 60, x: al2.x - 0.45 * T, y: al2.y, re: 0.3 * T });
-  if (g && dist(f, g) > (isK(f, 'regroup') ? 2.4 : 3.4) * T) O.push({ k: 'regroup', p: 40, x: (f.x + g.x) / 2, y: (f.y + g.y) / 2 + 0.6 * T, re: 0.8 * T });
-  const t = shootTarget(G, f);
-  if (t) { // 射擊位置：現在射得到就不動；射不到一陣子才換位置
-    if (los(f, t)) f.blind = 0; else f.blind = (f.blind || 0) + dt;
-    let p = isK(f, 'shoot') && f.blind < 0.5 ? { x: f.it.x, y: f.it.y } : losSpot(f, { x: t.x, y: t.y });
-    O.push({ k: 'shoot', p: 30, x: p.x, y: Math.max(p.y, f.bold > 0 ? 7.8 * T : 8.6 * T), re: 0.6 * T }); }
-  O.sort((a, b) => b.p - a.p); decide(G, f, dt, O);
-  if (isK(f, 'band') && al2 && dist(f, al2) < 0.75 * T) { f.band = 2.2; say(G, f, 'bandage'); G.ev.push(['bandage', f, al2]); }
+  if (G.ord.snipe) { f.goal = null; return; } // 照你喊的做
+  if (f.band > 0) { f.band -= dt; goTo(f, f.x, f.y); if (al2 && Math.random() < dt * 3.5) { al2.hp = Math.min(al2.mhp, al2.hp + 1); G.ev.push(['heal', al2, 1]); } if (f.band <= 0 || !al2 || danger(G, f, f) > 1) { f.band = 0; f.bandCd = 9; f.goal = null; } return; }
+  think(G, f, dt);
+  // 走到阿爾身邊、這裡也不危險，就幫他綁
+  if (al2 && f.bandCd <= 0 && al2.hp < al2.mhp * 0.5 && dist(f, al2) < 0.75 * T && danger(G, f, f) < 0.5) { f.band = 2.2; say(G, f, 'bandage'); G.ev.push(['bandage', f, al2]); }
   if ((f.t -= dt) <= 0) { const t = shootTarget(G, f); if (t && los(f, t) && dist(f, t) < HERO.fia.range && Math.hypot(f.gx - f.x, f.gy - f.y) < 0.6 * T) { f.t = HERO.fia.cd; G.ev.push(['atk', f, t]); fire(G, f, t, HERO.fia.atk, 'arrow', 16 * T, true); } else f.t = 0.15; }
 }
 const shootTarget = (G, f) => { const F = liveE(G);
   if (f.st && !f.st.dead && f.st.on && f.stT > G.t) return f.st; // 選了就盯一陣子
-  const t = F.filter(e => e.id === 'archer' || e.id === 'scribe').sort((a, b) => (los(f, b) - los(f, a)) || a.hp - b.hp)[0] || F.sort((a, b) => a.hp - b.hp)[0];
+  const t = F.filter(RANGED).sort((a, b) => (los(f, b) - los(f, a)) || a.hp - b.hp)[0] || F.sort((a, b) => a.hp - b.hp)[0];
   f.st = t; f.stT = G.t + 1.5; return t; };
 function al(G, dt) {
   const a = hero(G, 'al'); if (!a) return; const F = liveE(G), g = hero(G, 'gren');
   // 怕：敵人靠近、被打、有人倒下都會加；葛倫在旁邊就慢慢定下來
   const close = F.filter(e => dist(e, a) < 2.2 * T).length; a.fear += (close * 28 - (g && dist(g, a) < 1.9 * T ? 22 : 6)) * dt; a.fear = clamp(a.fear, 0, 100);
   if (!a.scared && a.fear > 66) { a.scared = true; a.think = Math.min(a.think, 0.15); say(G, a, 'scared'); G.ev.push(['scared', a]); } else if (a.scared && a.fear < 35 && G.fireT <= 0) { a.scared = false; say(G, a, 'calm'); G.ev.push(['calm', a]); }
-  if (G.fireT > 0) { a.it = null; goTo(a, a.x, a.y); return; }
-  const O = [];
-  // 怕到極點：葛倫沒在打架就躲到他身後，不然就縮到牆角（縮了就縮一陣子）
-  if (a.scared) { const busy = g && F.some(e => (e.id === 'minion' || e.id === 'brute') && dist(e, g) < (isK(a, 'hide') ? 1.6 : 2.4) * T);
-    if (g && !busy) { const e = nearest(g, F) || { x: g.x, y: g.y - T }, dx = g.x - e.x, dy = g.y - e.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'hide', p: 100, x: g.x + dx / L * 0.75 * T, y: g.y + dy / L * 0.75 * T, re: 0.5 * T }); }
-    O.push({ k: 'corner', p: 99, x: (isK(a, 'corner') ? a.it.x : a.x) < CX ? B.x0 + 0.2 * T : B.x1 - 0.2 * T, y: B.y1, h: 2.5 }); }
-  const slam = slamOn(G, a, isK(a, 'dodge') ? 0.7 : 0.25);
-  if (slam) { const dx = a.x - slam.x, dy = a.y - slam.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'dodge', p: 90, x: slam.x + dx / L * (FOE.brute.aoe + 0.5 * T), y: slam.y + dy / L * (FOE.brute.aoe + 0.5 * T), re: 1 * T, on: () => { if (a.ev !== slam) { a.ev = slam; say(G, a, 'dodge'); } } }); }
-  // 平常：站在後排、葛倫的斜後方，離近戰的敵人遠一點
-  const bx = clamp((g ? g.x : CX) + 0.7 * T, CX - 1.0 * T, CX + 1.0 * T), by = Math.max(g ? g.y + 1.2 * T : 9.2 * T, 9.0 * T), m = nearest({ x: bx, y: by }, F.filter(e => e.id === 'minion' || e.id === 'brute'));
-  if (m && dist(m, { x: bx, y: by }) < (isK(a, 'flee') ? 2.4 : 1.8) * T) { const dx = bx - m.x, dy = by - m.y, L = Math.hypot(dx, dy) || 1; O.push({ k: 'flee', p: 70, x: m.x + dx / L * 2 * T, y: m.y + dy / L * 2 * T, re: 0.8 * T }); }
-  O.push({ k: 'support', p: 20, x: bx, y: by, re: 0.8 * T });
-  decide(G, a, dt, O);
+  if (G.fireT > 0) { a.goal = null; goTo(a, a.x, a.y); return; }
+  think(G, a, dt);
   if ((a.t -= dt) <= 0) { const t = F[Math.random() * F.length | 0]; if (!a.scared && t && dist(a, t) < HERO.al.range) { a.t = HERO.al.cd; G.ev.push(['atk', a, t]); fire(G, a, t, HERO.al.atk, 'bolt', 9 * T, true); } else a.t = 0.2; }
 }
 // ---------- 敵人 ----------

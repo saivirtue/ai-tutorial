@@ -1,7 +1,7 @@
 // f2：同一場戰鬥，三個人像真的人。畫面、手感、聲音（規則在 rules.js）。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2c';
-import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2c';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=f2d';
+import { T, CX, COVER, newGame, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK } from './rules.js?v=f2d';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
@@ -163,7 +163,7 @@ function look(v, t, s = 0.6) { v.look = { x: t.x, y: t.y }; v.lookT = s; }
 function telegraphs() {
   for (const f of G.foes) { const v = f.v; if (!v) continue; const on = !f.dead && f.chan > 0;
     if (!on && v.fx) { dropFx(v.fx); v.fx = null; continue; } if (!on) continue;
-    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2c10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
+    if (f.id === 'brute') { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: f.x, y: f.y, r: FOE.brute.aoe, t: f.chan, max: f.chanMax, col: 0xff2d10 }); v.fx.x = f.x; v.fx.y = f.y; if (Math.random() < 0.4) glow(v.x + rand(-14, 14), rand(2, 3.5), v.y, 0xff3010, 0.8, 0.3); }
     else { const c = f.id === 'scribe' && !f.curse ? f.corpse : null, tg = c ? null : f.tg;
       if (c && c.v) { if (!v.fx) v.fx = teleFx({ kind: 'disc', x: c.v.x, y: c.v.y, r: 0.7 * T, t: f.chan, max: f.chanMax, col: 0x7a8aff }); }
       else if (tg && tg.v) { const a = Math.atan2(tg.v.y - v.y, tg.v.x - v.x), len = Math.hypot(tg.v.y - v.y, tg.v.x - v.x);
