@@ -117,10 +117,18 @@ function doors(region) { const ev = Object.keys(EVENTS).find(k => EVENTS[k].regi
   const pool = ['fight', 'elite', 'rest', ...(ev ? [ev, ev] : [])], a = pick(pool); let b = pick(pool); while (b === a) b = pick(pool); return [a, b]; }
 const REST_Q = [[['al', '腳、腳好痠……'], ['fia', '才走多遠。'], ['gren', '坐下。喝口水。']], [['fia', '……好安靜。'], ['al', '安靜才可怕……'], ['gren', '我在。睡一下也行。']], [['gren', '傷給我看。'], ['al', '沒、沒事……'], ['fia', '他有事。']]];
 async function restNode(region, carry) { await scene({ region, q: pick(REST_Q), carry }); }
-async function eventNode(k, carry) { const E = EVENTS[k]; SV.ev[k] = 1; save();
-  await scene({ region: E.region, q: E.lines, carry });
+// 路上的事：畫面上要看得到那個東西（坐著的人和他的提燈、插在書架上的箭、刻滿名字的牆）
+function eventLook(k) {
+  if (k === 'lantern') { const L = { x: CX + 0.75 * T, y: 6.95 * T }; return { npc: { x: CX + 1.1 * T, y: 6.6 * T, look: 'sitter', face: Math.PI * 0.75, pose: ['Death_A', 0.3] }, dimLamp: L, lamp: L, extra: [['barrel_small_stack', CX + 2.0 * T, 5.9 * T, 1, 0.6]] }; }
+  if (k === 'arrow') return { extra: [['crates_stacked', CX - 1.35 * T, 6.0 * T, 1, 0.3], ['shelf_small_candles', CX + 1.5 * T, 5.8 * T, 1, -0.4]], arrow: { x: CX - 0.95 * T, y: 6.35 * T, h: 0.85 } };
+  if (k === 'names') { const pool = REGISTRY.filter(n => SV.names.includes(n)), rest = REGISTRY.filter(n => !SV.names.includes(n)).sort(() => Math.random() - 0.5).slice(0, 18 - Math.min(6, pool.length));
+    const all = [...pool.slice(0, 6), ...rest].sort(() => Math.random() - 0.5);
+    return { note: `<div class="carve">${all.map(n => `<span class="${SV.names.includes(n) ? 'lit' : ''}" style="transform:rotate(${(Math.random() * 10 - 5).toFixed(1)}deg)">${n}</span>`).join('')}<span class="half">丨一</span></div>` }; }
+  return {}; }
+async function eventNode(k, carry) { const E = EVENTS[k]; SV.ev[k] = 1; save(); const X = eventLook(k);
+  await scene({ region: E.region, q: E.lines, carry, ...X });
   const i = await choose(E.choose), C = E.choose[i];
-  const o = await new Promise(res => fight.more({ q: C.lines, embers: C.fx === 'ember' ? 2 : 0 }, res));
+  const o = await new Promise(res => fight.more({ q: C.lines, embers: C.fx === 'ember' ? 2 : 0, lamp: X.lamp, note: X.note }, res));
   if (C.fx === 'heal') carry.hp = Object.fromEntries(Object.entries(carry.hp).map(([id, h]) => [id, Math.ceil(h + (HERO[id].hp - h) * 0.5)]));
   if (C.fx === 'arrow') carry.emb = [...carry.emb.filter(x => x !== 'arrow'), 'arrow'];
   if (C.fx === 'ember' && o && o.emb) { carry.emb = o.emb; o.picks.forEach(heard); }
@@ -142,6 +150,7 @@ async function ending() {
 async function begin() {
   $('menu').classList.add('hide');
   if (!SV.started) { await story(OPENING); SV.started = 1; save(); await scene({ region: 'hall', props: CAMP_PROPS, q: DEPART, c: { x: CX, y: 7.6 * T } }); }
+  if (EVENTS[Q.get('go')]) { const c = { tr: { gren: [], fia: [], al: [] }, hp: { fia: 20, al: 20, gren: 60 }, emb: [] }; for (;;) await eventNode(Q.get('go'), c); } // 測試用：直接看路上的事
   if (Q.get('go') === 'boss') { const c = { tr: { gren: [], fia: [], al: [] }, hp: {}, emb: (Q.get('emb') || 'pierce,counter,small').split(',') };
     await scene({ region: 'forge', q: BOSS_PRE, npc: { x: CX, y: 5.0 * T }, fire: false, c: { x: CX, y: 8.0 * T }, drone: 'gate' }); const r = await battle('forge', 'boss', 6, c); if (r === 'win') await ending(); else await waitAgain(); } // 測試用：直接打首領
   let r0 = await (SV.started && SV.runs ? camp(false) : Promise.resolve(0));

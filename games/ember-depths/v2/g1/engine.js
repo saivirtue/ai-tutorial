@@ -114,7 +114,7 @@ export class Char {
     a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ts; a.fadeIn(fade).play();
     if (this.curA && this.curA !== a) this.curA.fadeOut(fade); this.curA = a; this.cur = name;
   }
-  once(name, ts = 1, lock) { const clip = this.clips[name]; if (!clip) return; this.play(name, false, ts, 0.07); this.cur = null; this.lock = lock === undefined ? clip.duration / ts : lock; }
+  once(name, ts = 1, lock, force) { const clip = this.clips[name]; if (!clip || (this.final && !force)) return; /* 倒下之後不再被別的動作叫起來 */ this.play(name, false, ts, 0.07); this.cur = null; this.lock = lock === undefined ? clip.duration / ts : lock; }
   has(name) { return !!this.clips[name]; }
   emissive(hex, k) { for (const m of this.mats) { m.emissive.setHex(hex); m.emissiveIntensity = k; } }
   place(x, y, face) { this.root.position.set(x * U, 0, y * U); if (face !== undefined) this.root.rotation.y = Math.PI / 2 - face; }

@@ -1,12 +1,12 @@
 // 第一章完整版：戰鬥（他們自己判斷、你喊人）＋打完的慢時間（聊天、撿餘燼）＋劇情的場景（營火、區域盡頭、首領前後）。路線和存檔在 main.js。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi } from './engine.js?v=g1';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi, ownMesh } from './engine.js?v=g1';
 import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM } from './rules.js?v=g1';
 import { BOSS_PAUSE, BOSS_CALL, REGISTRY } from './story.js?v=g1';
 
 const Q = new URLSearchParams(location.search), CAM = { p: +Q.get('cp') || 48, d: +Q.get('cd') || 23, y: +Q.get('cy') || 8.0, w: +Q.get('cw') || 3.3 };
 const LOOK = { gren: { model: 'npc', w: 'h_axe_1handed', sh: 'w_shield_large_a', col: '#ffcf6b', n: '葛倫', sc: 1.2 }, fia: { model: 'h_rogue', w: 'h_crossbow', col: '#9fe08a', n: '菲雅', sc: 0.95 }, al: { model: 'h_mage', w: 'h_staff', col: '#ff9a5a', n: '阿爾', sc: 0.9 } };
-const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'skel_rogue', sc: 1.2, w: 'w_crossbow' }, scribe: { model: 'skel_mage', sc: 1.2, w: 'w_staff', tint: 0x9ab0ff }, brute: { model: 'skel_warrior', sc: 1.65, w: 'w_axe', sh: 'w_shield_large_a', tint: 0xd8c0b0 }, hook: { model: 'skel_rogue', sc: 1.2, w: 'w_axe', tint: 0xa0b8ff }, burner: { model: 'skel_minion', sc: 1.1, tint: 0xff9a60 }, hunter: { model: 'skel_rogue', sc: 1.75, w: 'w_crossbow', tint: 0xff9a68 } };
+const FLOOK = { minion: { model: 'skel_minion', sc: 1.2 }, archer: { model: 'skel_rogue', sc: 1.2, w: 'w_crossbow' }, scribe: { model: 'skel_mage', sc: 1.2, w: 'w_staff', tint: 0x9ab0ff }, brute: { model: 'skel_warrior', sc: 1.65, w: 'w_axe', sh: 'w_shield_large_a', tint: 0xd8c0b0 }, hook: { model: 'skel_rogue', sc: 1.2, w: 'w_axe', tint: 0xa0b8ff }, burner: { model: 'skel_minion', sc: 1.1, tint: 0xff9a60 }, hunter: { model: 'skel_rogue', sc: 1.75, w: 'w_crossbow', tint: 0xff9a68 }, sitter: { model: 'npc', sc: 1.0, tint: 0x8a94b0 } };
 const VO = { gren: 'g', al: 'a', fia: 'f' };
 const CALL_N = { guard: '擋下', snipe: '點射', fire: '火團' };
 // 他們自己的話（照個性）
@@ -184,6 +184,7 @@ function moveV(u, dt) {
   else { const dd = o => Math.hypot(o.x - u.x, o.y - u.y), n0 = (u.team === 'p' ? liveE(G) : liveP(G)).sort((a, b) => dd(a) - dd(b))[0];
     // 看著的人不會一直換：新的要近很多才轉頭
     if (!v.watch || v.watch.dead || (n0 && dd(n0) < dd(v.watch) - 0.6 * T)) v.watch = n0; const n = v.watch; face = n ? Math.atan2(n.y - u.y, n.x - u.x) : (u.team === 'p' ? -Math.PI / 2 : Math.PI / 2); }
+  if (u.id === 'sitter') face = v.face; /* 坐著的人不轉身 */
   if (u.id === 'al' && u.scared && !moving) face += Math.PI; // 怕到不敢看
   if (v.lookT > 0) v.lookT -= dt;
   { const d = angD(face, v.face), mx = 7 * dt; v.face += clamp(d * Math.min(1, dt * 10), -mx, mx); } // 轉身有速度上限：不會一格就甩過去
@@ -253,7 +254,7 @@ function playEvents() {
     else if (k === 'calm') { const g = hero('gren'); if (g && !g.dead && Math.hypot(g.x - u.x, g.y - u.y) < 1.9 * T) memCap('al', 'trust', '在葛倫身邊定下來了'); }
     else if (k === 'bandage') { smp('cloth', 0.5); look(u.v, a, 2.2); }
     else if (k === 'heal') floatT(u.x, u.y, '+' + a, '#7aff8a', 12);
-    else if (k === 'raise') { const c = a, w = c.v; stats.landed.raise++; w.dead = false; w.c.lock = 0; w.c.once('Spawn_Ground_Skeletons', 1.3); floatT(w.x, w.y, '又站起來了', '#9ab0ff', 17); shoot(u.v, w, 0x8a90ff, 0.3, 0.8, 1.2, 2); ringFx(w.x, w.y, 40, 0x8aa0ff, 0.5); smp('spell', 0.45, 0.7); smp('bones', 0.4, 0.8); burst(w.x, w.y, '#9ab0ff', 14, 80, 0.7); say('al', '它、它又起來了！'); }
+    else if (k === 'raise') { const c = a, w = c.v; stats.landed.raise++; w.dead = false; w.c.final = false; w.c.lock = 0; w.c.once('Spawn_Ground_Skeletons', 1.3); floatT(w.x, w.y, '又站起來了', '#9ab0ff', 17); shoot(u.v, w, 0x8a90ff, 0.3, 0.8, 1.2, 2); ringFx(w.x, w.y, 40, 0x8aa0ff, 0.5); smp('spell', 0.45, 0.7); smp('bones', 0.4, 0.8); burst(w.x, w.y, '#9ab0ff', 14, 80, 0.7); say('al', '它、它又起來了！'); }
     else if (k === 'curse') { u.v.c.once('Spellcast_Shoot', 1.3, 0.5); smp('whisper', 0.5); smp('spell', 0.3, 0.6); }
     else if (k === 'volley') { /* 箭在 shot 裡 */ }
     else if (k === 'hooked') { const kid = a, kv = kid.v; stats.landed.hook++; stats.hookedBy[kid.id] = (stats.hookedBy[kid.id] || 0) + 1; u.v.c.once('2H_Ranged_Shoot', 1.6, 0.5); smp('chain', 0.8, 0.9); smp('whoosh', 0.5, 0.8); voice(VO[kid.id] + '_hurt', 0.6); S.shake = Math.max(S.shake, 8);
@@ -389,9 +390,9 @@ function hit(u, d, src, tag) {
 }
 function die(u) {
   const v = u.v; if (!v || v.dead) return; v.dead = true; if (v.fx) { dropFx(v.fx); v.fx = null; }
-  if (u.team === 'e') { v.c.once('Death_C_Skeletons', 1.3, 99); burst(v.x, v.y, '#ffb060', 18, 160, 0.7); glow(v.x, 1.2, v.y, 0xffa040, 3, 0.35);
+  if (u.team === 'e') { v.c.once('Death_C_Skeletons', 1.3, 99, 1); v.c.final = true; burst(v.x, v.y, '#ffb060', 18, 160, 0.7); glow(v.x, 1.2, v.y, 0xffa040, 3, 0.35);
     if (u.id === 'brute') { smp('ogre_die', 0.7); smp('heavy', 0.6, 0.7); S.shake = 14; flash(v.x, v.y, 0xffa040, 0.5, 200); G.stop = Math.max(G.stop, 0.2); } else { smp('bone', 0.5); smp('bones', 0.35); } }
-  else { v.c.once('Death_A', 0.8, 99); voice(VO[u.id] + '_die', 0.7); smp('doom', 0.4, 0.9); duck(3, 0.3); if (u.id !== 'gren') { const o = u.id === 'al' ? 'fia' : 'al'; after(0.8, () => say(o, u.id === 'al' ? '阿爾！！' : '菲雅！！', 2)); } }
+  else { v.c.once('Death_A', 0.8, 99, 1); v.c.final = true; voice(VO[u.id] + '_die', 0.7); smp('doom', 0.4, 0.9); duck(3, 0.3); if (u.id !== 'gren') { const o = u.id === 'al' ? 'fia' : 'al'; after(0.8, () => say(o, u.id === 'al' ? '阿爾！！' : '菲雅！！', 2)); } }
 }
 function archerTarget(f) { return f.tg; }
 function tele(f) {
@@ -496,6 +497,7 @@ function rest() {
   restAt({ q: talk(), onDone: () => run && run.emberN ? emberPick(run.emberN, id => { addEmber(G, id); done(id); }) : done() });
 }
 // 大家停在一起、中間一小簇火、輪流說話。o：q（台詞）、c（火的位置）、spots、lamp（提燈）、npc（首領站的位置）、note（疊在畫面上的字：牆上的字、名冊）、fire、onDone
+let stageX = { arrow: null, dim: null };
 function restAt(o) {
   hint(''); cap = null; bubbles = []; $('hud').classList.add('hide'); $('top').classList.add('hide');
   const c = o.c || { x: CX, y: 8.3 * T };
@@ -517,10 +519,11 @@ function upRest(dt) {
   L1.position.set(R.c.x * U, 2, R.c.y * U); L1.intensity = 30 + Math.sin(S.time * 11) * 4;
   if ((R.wait -= dt) > 0) return;
   if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } restS = null; note(null); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
-  const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id); R.wait = 1.1 + s.length * 0.13; if (o.lamp) R.lampOn = true; if (o.note) note(o.note);
+  const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id); R.wait = 1.1 + s.length * 0.13; if (o.lamp) { R.lampOn = true; if (stageX.dim) { stageX.dim.keep = false; stageX.dim.life = 0.3; stageX.dim = null; } } if (o.note) note(o.note);
   if (o.fade && R.npcU) fadeNpc(R.npcU);
-  if (o.walk && R.npcU) { const w = hero(o.walk); if (w) { w.rx = R.npcU.x + 0.5 * T; w.ry = R.npcU.y + 0.35 * T; } }
+  if (o.walk) { const w = hero(o.walk), t = R.npcU || stageX.arrow; if (w && t) { w.rx = t.x + 0.5 * T; w.ry = t.y + 0.55 * T; } }
   if (o.take && R.npcU && R.npcU.ember) { const e = R.npcU.ember; e.keep = false; e.life = 0.8; smp('cloth', 0.4, 1.0); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 10; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffb050, 0.5, 0.8, { vh: 1 }); }
+  if (o.take && stageX.arrow) { const A = stageX.arrow; A.m.visible = false; A.g.keep = false; A.g.life = 0.4; stageX.arrow = null; smp('cloth', 0.4, 1.2); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 8; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffe0a0, 0.4, 0.7, { vh: 1 }); }
   if (!u || u.dead) { R.wait = 0; return; }
   bubble(u.v, s, R.wait + 0.2); if (VO[id]) voice(VO[id] + '_eff', 0.15, 0.4); else smp('whisper', 0.3, 0.6);
   // 說話的人看著上一個說話的人（第一句看著火）；有些話有動作
@@ -533,7 +536,7 @@ function upRest(dt) {
 }
 addEventListener('pointerdown', () => { if (restS && restS.wait > 0.3 && restS.t > 2) restS.wait = 0.3; });
 // 首領倒下：化成一團光
-function fadeNpc(u) { const v = u.v; if (!v || v.gone) return; v.gone = true; v.c.once('Death_C_Skeletons', 0.7, 99); smp('power', 0.5, 0.6); smp('bell', 0.3, 0.6); S.shake = 4;
+function fadeNpc(u) { const v = u.v; if (!v || v.gone) return; v.gone = true; v.c.once('Death_C_Skeletons', 0.7, 99, 1); v.c.final = true; smp('power', 0.5, 0.6); smp('bell', 0.3, 0.6); S.shake = 4;
   for (let i = 0; i < 26; i++) glow(v.x + rand(-14, 14), rand(0.4, 3), v.y + rand(-10, 10), pick([0xff7a20, 0xffb040, 0xffd080]), rand(0.6, 1.4), rand(0.6, 1.4), { vh: rand(1, 4) });
   after(1.3, () => { v.c.root.visible = false; u.ember = glow(v.x, 0.7, v.y, 0xffb050, 2.6, 99, { keep: true }); }); }
 // ---------- 撿餘燼：地上亮著幾團火，點一團。撿起來的時候，阿爾聽到一個名字 ----------
@@ -558,7 +561,7 @@ function upPick(dt) { const P = pickS; if (!P) return; P.t += dt;
     if (q.el.isConnected) { const [x, y] = project(q.x, 0.2, q.y); q.el.style.left = x + 'px'; q.el.style.top = y + 'px'; } } }
 export const placeLines = k => PLACE[k].lines;
 // 同一個場景裡接著說（路上的事：選完之後）；embers：再撿一次
-export function more(o, cb) { restAt({ q: o.q, snap: false, onDone: () => o.embers ? emberPick(o.embers, id => { if (id) addEmber(G, id); cb({ emb: [...G.emb], picks: id ? [id] : [] }); }) : cb(null) }); }
+export function more(o, cb) { restAt({ q: o.q, lamp: o.lamp, note: o.note, snap: false, onDone: () => o.embers ? emberPick(o.embers, id => { if (id) addEmber(G, id); cb({ emb: [...G.emb], picks: id ? [id] : [] }); }) : cb(null) }); }
 // ---------- 劇情的場景：營火、區域盡頭、首領前後（沒有戰鬥，只有他們和幾句話） ----------
 // o：region、q（台詞）、c、spots、npc（{x,y}：首領站的位置）、lamp、note、embers（撿幾次、每次幾團）、carry、fire
 export function stage(o, cb) {
@@ -568,7 +571,14 @@ export function stage(o, cb) {
   G = newGame(lv, o.carry || null, { waves: [[]], cover: [], vents: [], hp: {}, mul: 1 }); G.done = 'stage'; restS = null; whyS = null; memSeen = {}; memN = {}; intro = 0;
   stats = { landed: {}, fell: {}, found: {}, bodyFor: {}, burstHit: {}, ventBy: {}, hookedBy: {} };
   for (const u of G.party) { const L = LOOK[u.id], c = new Char(L.model, CLIPS.hero); if (L.w) c.hold('handslotr', L.w); if (L.sh) c.hold('handslotl', L.sh, 0.85); c.play('Idle'); c.root.scale.setScalar(L.sc); u.v = mkV(c, u); u.v.sc = L.sc; if (u.id === 'fia') wrap(u.v); }
-  if (o.npc) { const f = { id: 'hunter', team: 'e', npc: 1, x: o.npc.x, y: o.npc.y, gx: o.npc.x, gy: o.npc.y, r: 0.45 * T, hp: 1, mhp: 1, dead: false, on: true, chan: 0, stun: 0 }; G.foes.push(f); addFoe(f, true); f.v.face = Math.PI / 2; }
+  for (const [k, x, y, sc, rot] of o.extra || []) addProp(k, x, y, sc || 1, rot || 0);
+  if (o.npc) { const f = { id: o.npc.look || 'hunter', team: 'e', npc: 1, x: o.npc.x, y: o.npc.y, gx: o.npc.x, gy: o.npc.y, r: 0.45 * T, hp: 1, mhp: 1, dead: false, on: true, chan: 0, stun: 0 }; G.foes.push(f); addFoe(f, true); f.v.face = o.npc.face ?? Math.PI / 2;
+    if (o.npc.pose) { const [nm, fr] = o.npc.pose, c = f.v.c; c.once(nm, 1, 99, 1); const a = c.acts[nm]; if (a) { a.time = a.getClip().duration * fr; a.timeScale = 0; } c.final = true; } }
+  stageX = { arrow: null, dim: null };
+  if (o.arrow) { const { x, y, h } = o.arrow, m = ownMesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0x8a6a48, emissive: 0x3a2010 }), x, y, h); m.rotation.z = 1.2; m.rotation.y = 0.5;
+    const tip = ownMesh(new THREE.ConeGeometry(0.06, 0.18, 6), new THREE.MeshStandardMaterial({ color: 0xc8c0b0 }), 0, 0, 0, m); tip.position.set(0, -0.6, 0); tip.rotation.z = Math.PI;
+    stageX.arrow = { m, x, y, g: glow(x, h, y, 0xffe0a0, 1.5, 99, { keep: true, op: 0.7 }) }; }
+  if (o.dimLamp) stageX.dim = glow(o.dimLamp.x, 0.7, o.dimLamp.y, 0x8090c0, 0.9, 99, { keep: true, op: 0.35 });
   $('end').classList.add('hide'); $('end').classList.remove('on'); cam.ready = false;
   const picks = [], n = o.embers || 0, k = o.times || (n ? 1 : 0);
   const next = () => { if (picks.length >= k) return cb({ emb: [...G.emb], picks }); emberPick(n, id => { if (id) { addEmber(G, id); picks.push(id); } next(); }); };
