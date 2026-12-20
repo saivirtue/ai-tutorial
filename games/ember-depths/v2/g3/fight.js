@@ -531,8 +531,8 @@ function restAt(o) {
   hint(''); cap = null; bubbles = []; $('hud').classList.add('hide'); $('top').classList.add('hide');
   const c = o.c || { x: CX, y: 8.3 * T };
   for (const p of G.party) { if (p.v) p.v.c.lock = 0; p.scared = false; p.held = null; }
-  const spot = o.spots || { gren: [0, -0.7], fia: [-0.75, -0.05], al: [0.75, -0.05] };
-  for (const p of liveP(G)) { p.rx = c.x + spot[p.id][0] * T; p.ry = c.y + spot[p.id][1] * T; if (o.snap && p.v) { p.v.x = p.x = p.rx; p.v.y = p.y = p.ry; } }
+  const spot = { gren: [0, -0.7], fia: [-0.75, -0.05], al: [0.75, -0.05], mona: [0.85, -0.15], rock: [0.15, 0.6], ...(o.spots || {}) };
+  for (const p of liveP(G)) { const sp = spot[p.id] || [0.4, 0.6]; p.rx = c.x + sp[0] * T; p.ry = c.y + sp[1] * T; if (o.snap && p.v) { p.v.x = p.x = p.rx; p.v.y = p.y = p.ry; } }
   const npcU = G.foes.find(f => f.npc);
   const vilU = id => G.foes.find(f => f.vil && f.id === id), q = (o.q || []).filter(([id]) => id === 'hunter' ? !!npcU : vilU(id) || liveP(G).some(p => p.id === id));
   restS = { t: 0, c, q, i: 0, wait: o.wait ?? 2.2, onDone: o.onDone, npcU, fire: o.fire === false ? null : glow(c.x, 0.35, c.y, 0xff8a30, 1.3, 9, { keep: true }), lamp: o.lamp || null, note: o.note || null, wide: o.wide || 0 };
@@ -595,7 +595,7 @@ let knownFn = null; export const setKnown = f => { knownFn = f; };
 // o：c（火旁邊）、spots、tags：{id: {t:名字, dot:有沒有新的話}}；cb(id)
 export function village(o, cb) {
   const c = o.c, spot = o.spots || { gren: [0, 1.15], fia: [-0.95, 0.8], al: [0.95, 0.8] };
-  for (const p of liveP(G)) { p.rx = c.x + spot[p.id][0] * T; p.ry = c.y + spot[p.id][1] * T; }
+  for (const p of liveP(G)) { const sp = spot[p.id] || [0.4, 1.2]; p.rx = c.x + sp[0] * T; p.ry = c.y + sp[1] * T; }
   bubbles = []; const box = $('vtags'); box.innerHTML = ''; box.classList.remove('hide');
   const L = Object.entries(o.tags).map(([id, t]) => { const u = G.foes.find(f => f.vil && f.id === id), el = document.createElement('button'); el.className = 'vtag' + (t.dot ? ' dot' : ''); el.innerHTML = `${t.t}${t.d ? `<small>${t.d}</small>` : ''}`;
     el.onclick = e => { e.stopPropagation(); smp('page', 0.3, 1.3); box.classList.add('hide'); villageS = null; cb(id); }; box.appendChild(el); return { u, el }; });
