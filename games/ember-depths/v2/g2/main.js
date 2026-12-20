@@ -2,6 +2,7 @@
 // 倒下：醒在營火旁，有人忘掉一點東西，故事往前推一段。阿爾的地圖記得走到哪：下次可以從那個區域的開頭出發。存在手機上
 import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted, smp } from './engine.js?v=g2';
 import * as fight from './fight.js?v=g2';
+import { rec, dump, count, clearLog } from './log.js?v=g2';
 import { T, CX, EMBER, encounter, HERO } from './rules.js?v=g2';
 import { OPENING, DEPART, CAMP, CAMP_SHORT, CAMP_DONE, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, KNOWN, IDLE } from './story.js?v=g2';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
@@ -29,7 +30,7 @@ function clean() { hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0
 function story(lines, o = {}) { return new Promise(res => { const el = $('story'); el.innerHTML = ''; el.classList.remove('hide'); requestAnimationFrame(() => el.classList.add('on')); let i = 0, tm = null;
   const step = () => { clearTimeout(tm); if (i >= lines.length) { el.onclick = null; el.classList.remove('on'); setTimeout(() => { el.classList.add('hide'); res(); }, 700); return; }
     const p = document.createElement('p'); p.innerHTML = lines[i++]; if (o.big && i === 1) p.className = 'big'; el.appendChild(p); smp('page', 0.25, 0.8); tm = setTimeout(step, o.slow || 2300); };
-  el.onclick = () => step(); setTimeout(step, 500); }); }
+  el.onclick = () => { rec('黑底的字：點下一句'); step(); }; setTimeout(step, 500); }); }
 
 // ---------- 劇情場景 ----------
 function scene(o) { return new Promise(async res => { await fadeOut(); clean(); fight.stage(o, r => res(r)); on = true; fadeIn(); }); }
@@ -37,11 +38,11 @@ function scene(o) { return new Promise(async res => { await fadeOut(); clean(); 
 // ---------- 戰鬥：回傳 'win'／'lose' ----------
 function battle(region, kind, depth, carry, o = {}) { return new Promise(async res => {
   await fadeOut(); clean(); const enc = encounter(region, kind, depth);
-  fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, title: [REG.find(r => r.k === region).n, KIND[kind][1]], lines: o.lines || [] });
+  rec(`戰鬥開始：${REG.find(r => r.k === region).n}・${KIND[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, title: [REG.find(r => r.k === region).n, KIND[kind][1]], lines: o.lines || [] });
   fight.onFinish((r, id) => { if (id) heard(id); res(r); }); fight.setup(); on = true; fadeIn(); }); }
 const heard = id => { const n = EMBER[id].person[0]; if (!SV.names.includes(n)) { SV.names.push(n); save(); } };
 // 輸了：結算卡上的「回營火」
-const waitAgain = () => new Promise(res => { $('again').onclick = () => { audioInit(); $('end').classList.remove('on'); $('end').classList.add('hide'); res(); }; });
+const waitAgain = () => new Promise(res => { $('again').onclick = () => { rec('回營火'); audioInit(); $('end').classList.remove('on'); $('end').classList.add('hide'); res(); }; });
 
 // ---------- 阿爾的地圖：走過的路、下一步（兩扇門） ----------
 let mapT = 0;
@@ -62,8 +63,8 @@ function map(o) { return new Promise(res => {
   el.querySelector('.st').innerHTML = c ? `${hpS('fia')}　${hpS('al')}<br><small>${c.emb.length ? c.emb.map(k => `${EMBER[k].person[0]}・${EMBER[k].n}`).join('　') : '還沒有撿到餘燼'}</small>` : '';
   const D = el.querySelector('.doors'); D.innerHTML = '';
   for (const [i, ch] of o.choices.entries()) { const b = document.createElement('button'); b.className = 'door'; const K = KIND[ch] || (ch[0] === 'S' ? ['🗺', `從${REG[+ch[1]].n}出發`, +ch[1] === 0 ? '從井口往下' : '地圖描到這裡'] : ['❔', EVENTS[ch].n, EVENTS[ch].d]);
-    b.innerHTML = `<b>${K[0]} ${K[1]}</b><small>${K[2]}</small>`; b.onclick = () => { smp('page', 0.4, 1.1); el.classList.remove('on'); mapT = setTimeout(() => el.classList.add('hide'), 350); res(ch); }; D.appendChild(b); }
-  el.querySelector('.bk').onclick = () => backside();
+    b.innerHTML = `<b>${K[0]} ${K[1]}</b><small>${K[2]}</small>`; b.onclick = () => { rec(`地圖「${o.title.replace(/<[^>]+>/g, ' ')}」：${o.choices.map(c => (KIND[c] || [0, c[0] === 'S' ? '從' + REG[+c[1]].n : (EVENTS[c] || {}).n])[1]).join(' / ')} → 選 ${(KIND[ch] || [0, ch[0] === 'S' ? '從' + REG[+ch[1]].n : (EVENTS[ch] || {}).n])[1]}`); smp('page', 0.4, 1.1); el.classList.remove('on'); mapT = setTimeout(() => el.classList.add('hide'), 350); res(ch); }; D.appendChild(b); }
+  el.querySelector('.bk').onclick = () => { rec('看地圖背面'); backside(); };
 }); }
 // 地圖背面：阿爾把聽到的名字記在這裡
 function backside() { const el = $('back'); el.classList.remove('hide');
@@ -71,7 +72,7 @@ function backside() { const el = $('back'); el.classList.remove('hide');
   el.onclick = () => el.classList.add('hide'); }
 // 路上的事：選一個
 function choose(opts) { return new Promise(res => { const el = $('choice'); el.innerHTML = ''; el.classList.remove('hide');
-  for (const [i, o] of opts.entries()) { const b = document.createElement('button'); b.innerHTML = `<b>${o.t}</b><small>${o.d}</small>`; b.onclick = e => { e.stopPropagation(); el.classList.add('hide'); smp('page', 0.4, 1.1); res(i); }; el.appendChild(b); } }); }
+  for (const [i, o] of opts.entries()) { const b = document.createElement('button'); b.innerHTML = `<b>${o.t}</b><small>${o.d}</small>`; b.onclick = e => { e.stopPropagation(); rec(`選擇：${opts.map(x => x.t).join(' / ')} → ${o.t}`); el.classList.add('hide'); smp('page', 0.4, 1.1); res(i); }; el.appendChild(b); } }); }
 
 // ---------- 營火 ----------
 const CAMP_PROPS = [['barrel_large', 1.4, 2.6], ['crates_stacked', 7.5, 2.8], ['torch_mounted', 1.2, 5.2], ['torch_mounted', 7.8, 5.0], ['box_large', 1.6, 9.2, 0.8], ['barrel_small_stack', 7.4, 9.3]];
@@ -115,6 +116,7 @@ async function square(o = {}) {
     const go = $('goDown'); go.classList.remove('hide');
     const id = await new Promise(res => { fight.village({ c: W, tags }, res); go.onclick = () => { smp('door', 0.5, 1.2); res(null); }; });
     go.classList.add('hide');
+    rec(id ? `廣場：找 ${VILLAGERS[id].n}${tags[id].dot ? '（有新的話）' : ''}` : `廣場：下井（還有 ${Object.values(tags).filter(t => t.dot).length} 個人有新的話）`);
     if (!id) { fight.villageOff(); break; }
     const tq = nextTalk(id, visit); save(); await new Promise(res => fight.chat({ id, q: tq }, res));
   }
@@ -192,7 +194,7 @@ async function regionEnd(r) { const R = REG[r], E = REGION_END[R.k]; if (!E) ret
   await scene({ region: R.k, q, note, fire: false, c: { x: CX, y: 7.8 * T } }); }
 async function ending() {
   await scene({ region: 'forge', q: ENDING.map((l, i) => i === 1 ? [l[0], l[1], { ...(l[2] || {}), fade: 1 }] : l), npc: { x: CX, y: 5.5 * T }, fire: false, c: { x: CX, y: 8.0 * T }, lamp: { x: CX + 0.4 * T, y: 3.4 * T }, quiet: 1 });
-  SV.cleared = 1; save(); on = false;
+  SV.cleared = 1; save(); on = false; rec('第一章結局');
   await story(['第一章・往下的路', '<small>— 完 —</small>', '<small>門後面的路，下次再走</small>'], { big: 1, slow: 2400 });
 }
 
@@ -215,7 +217,9 @@ window.__f1 = fight._t; window.__sv = () => SV;
   $('loadBar').classList.add('hide'); $('tgo').classList.remove('hide');
   $('goBtn').innerHTML = SV.started ? `繼續<small>${SV.cleared ? '第一章走完了' : `走過 ${SV.runs} 趟・地圖描到${REG[SV.reach].n}`}</small>` : '開始<small>第一章・往下的路</small>';
   $('reset').classList.toggle('hide', !SV.started);
-  $('reset').onclick = () => { if (!confirm('清除進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-g2-seen'); localStorage.removeItem('ember-g2-fia'); } catch (e) { /* 沒差 */ } SV = fresh(); location.reload(); };
+  $('reset').onclick = () => { if (!confirm('清除進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-g2-seen'); localStorage.removeItem('ember-g2-fia'); } catch (e) { /* 沒差 */ } rec('清除進度'); SV = fresh(); location.reload(); };
   requestAnimationFrame(frame); setDrone('title');
-  $('goBtn').onclick = () => { audioInit(); begin(); };
+  $('goBtn').onclick = () => { audioInit(); rec(`${SV.started ? '繼續' : '開始'}（走過 ${SV.runs} 趟）・螢幕 ${innerWidth}×${innerHeight}`); begin(); };
+  const lb = $('logBtn'); lb.classList.toggle('hide', !count()); lb.textContent = `複製遊玩紀錄（${count()} 筆）`;
+  lb.onclick = async () => { const t = dump(); try { await navigator.clipboard.writeText(t); lb.textContent = '已複製，直接貼給我就好'; } catch (e) { const ta = $('logTxt'); ta.value = t; ta.classList.remove('hide'); ta.select(); lb.textContent = '長按上面的字全選、複製'; } };
 })();

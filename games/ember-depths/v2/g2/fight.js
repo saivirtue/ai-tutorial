@@ -1,5 +1,6 @@
 // 第一章完整版：戰鬥（他們自己判斷、你喊人）＋打完的慢時間（聊天、撿餘燼）＋劇情的場景（營火、區域盡頭、首領前後）。路線和存檔在 main.js。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
+import { rec } from './log.js?v=g2';
 import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi, ownMesh } from './engine.js?v=g2';
 import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM } from './rules.js?v=g2';
 import { BOSS_PAUSE, BOSS_CALL, REGISTRY } from './story.js?v=g2';
@@ -111,8 +112,10 @@ const line = (id, k, t) => { const L = LINES[id] && LINES[id][k]; if (L) say(id,
 for (const b of document.querySelectorAll('.sk')) b.addEventListener('pointerdown', e => { e.preventDefault(); press(b.dataset.k, b); });
 function press(k, b) {
   if (!G || G.done || intro > 0) return;
-  if (focusF && k !== focusF.want) { smp('no', 0.35); return; }
-  if (!use(G, k)) { smp('no', 0.35); return; }
+  const now = liveE(G).filter(f => f.chan > 0).map(f => FOE[f.id].n).join('、'), nm = (callOf(G, k) ? EMBER[callOf(G, k)].n : CALL_N[k]), tt = `第${G.t.toFixed(1)}秒`;
+  if (focusF && k !== focusF.want) { smp('no', 0.35); rec(`按「${nm}」被擋（慢動作在等別的）${tt}`); return; }
+  if (!use(G, k)) { smp('no', 0.35); rec(`按「${nm}」沒反應（火${Math.floor(G.energy)}）${tt}${now ? `・正在出招：${now}` : ''}`); return; }
+  rec(`按「${nm}」${tt}・火剩${Math.floor(G.energy)}${now ? `・正在出招：${now}` : '・沒有人在出招'}`);
   b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); smp('click', 0.35, 1.2);
   if (slowT > 0) { slowT = 0; hint(''); }
   if (focusF) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
@@ -455,6 +458,7 @@ function wave(w) {
   PL.doorLines.forEach(([id, t, d], i) => after(1 + i * 1.2, () => say(id, t, d)));
 }
 function finish() {
+  rec(`戰鬥${G.done === 'win' ? '贏' : '輸'}・${Math.round(G.t)}秒・擋下${stats.blocked || 0}・打斷${stats.broke || 0}・火團${stats.fire || 0}・倒下：${G.party.filter(p => p.dead).map(p => LOOK[p.id].n).join('、') || '沒有'}`);
   const my = G; setTimeout(() => { if (G !== my) return; if (G.done === 'win' && run && run.enc && run.enc.kind === 'boss') { ended = true; return onEnd && onEnd('win'); } if (G.done === 'win' && run) return rest(); showEnd(); }, G.done === 'win' && G.enc && G.enc.kind === 'boss' ? 2600 : 1900); hint(''); slowT = 0;
   if (G.done === 'win') { smp('win', 0.7); duck(4, 0.3); for (const p of liveP(G)) after(0.4, () => p.v.c.once('Cheer', 1, 99)); after(0.6, () => say('fia', '贏了！', 2)); after(1.1, () => say('al', '呼……', 1.6)); }
   else { smp('lose', 0.7); setDrone('quiet'); }
@@ -526,7 +530,7 @@ function upRest(dt) {
   if (R.lamp && R.lampOn) { if (!R.lampG) R.lampG = glow(R.lamp.x, 0.7, R.lamp.y, 0xffc060, 2.2, 9, { keep: true }); R.lampG.op = 0.7 + Math.sin(S.time * 3) * 0.2; upGlow(R.lampG, 0); if (Math.random() < 0.5) glow(R.lamp.x + rand(-4, 4), rand(0.5, 1.2), R.lamp.y, 0xffd080, rand(0.4, 0.8), 0.6, { vh: 0.8 }); }
   L1.position.set(R.c.x * U, 2, R.c.y * U); L1.intensity = 30 + Math.sin(S.time * 11) * 4;
   if ((R.wait -= dt) > 0) return;
-  if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } restS = null; note(null); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
+  if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } if (R.q.length) rec(`對話 ${R.q.length} 句・點掉 ${R.skip || 0} 次・${Math.round(R.t)}秒`); restS = null; note(null); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
   const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id) || G.foes.find(f => f.vil && f.id === id); R.wait = 1.1 + s.length * 0.13; if (o.lamp) { R.lampOn = true; if (stageX.dim) { stageX.dim.keep = false; stageX.dim.life = 0.3; stageX.dim = null; } } if (o.note) note(o.note);
   if (o.fade && R.npcU) fadeNpc(R.npcU);
   if (o.walk) { const w = hero(o.walk), t = R.npcU || stageX.arrow; if (w && t) { w.rx = t.x + 0.5 * T; w.ry = t.y + 0.55 * T; } }
@@ -542,7 +546,7 @@ function upRest(dt) {
   if (o.grip !== undefined) v.gripHold = !!o.grip;
   if (o.map) smp('page', 0.5, 1.1); if (o.bell) smp('bell', 0.2, 0.7); if (o.lamp) smp('power', 0.2, 1.4);
 }
-addEventListener('pointerdown', () => { if (restS && restS.wait > 0.3 && restS.t > 2) restS.wait = 0.3; });
+addEventListener('pointerdown', () => { if (restS && restS.wait > 0.3 && restS.t > 2) { restS.wait = 0.3; restS.skip = (restS.skip || 0) + 1; } });
 // 首領倒下：化成一團光
 function fadeNpc(u) { const v = u.v; if (!v || v.gone) return; v.gone = true; v.c.once('Death_C_Skeletons', 0.7, 99, 1); v.c.final = true; smp('power', 0.5, 0.6); smp('bell', 0.3, 0.6); S.shake = 4;
   for (let i = 0; i < 26; i++) glow(v.x + rand(-14, 14), rand(0.4, 3), v.y + rand(-10, 10), pick([0xff7a20, 0xffb040, 0xffd080]), rand(0.6, 1.4), rand(0.6, 1.4), { vh: rand(1, 4) });
@@ -557,7 +561,7 @@ function emberPick(n, cb) {
     el.onclick = e => { e.stopPropagation(); choose(i); }; box.appendChild(el); return { id, x, y, el, g: glow(x, 0.6, y, 0xffa040, 1.6, 99, { keep: true }) }; });
   pickS = { L, cb, t: 0 }; smp('power', 0.4, 1.2); smp('bell', 0.2, 1.4);
   const al = hero('al'); if (al && !al.dead) { look(al.v, { x: c.x, y: c.y }, 9); after(0.4, () => bubble(al.v, pick(['火、火還在亮……', '有、有東西在亮……', '……又是那個。']), 2)); }
-  function choose(i) { if (!pickS || pickS.chosen !== undefined) return; pickS.chosen = i; const P = pickS.L[i], E = EMBER[P.id]; box.innerHTML = ''; smp('power', 0.5, 1.4); smp('bell', 0.35, 1.2);
+  function choose(i) { if (!pickS || pickS.chosen !== undefined) return; pickS.chosen = i; const P = pickS.L[i], E = EMBER[P.id]; rec(`撿火：${pickS.L.map(q => EMBER[q.id].person[0] + '・' + EMBER[q.id].n).join(' / ')} → 選 ${E.person[0]}・${E.n}`); box.innerHTML = ''; smp('power', 0.5, 1.4); smp('bell', 0.35, 1.2);
     for (const q of pickS.L) if (q !== P) { q.g.keep = false; q.g.life = 0.5; }
     const al = hero('al') && !hero('al').dead ? hero('al') : hero('fia') && !hero('fia').dead ? hero('fia') : hero('gren'); P.fly = al;
     after(0.7, () => { bubble(al.v, `……${E.person[0]}？`, 2.4); const h = $('heard'); h.innerHTML = `<b>${E.person[0]}</b>${E.person[1]}`; h.classList.add('on'); });

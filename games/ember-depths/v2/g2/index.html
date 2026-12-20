@@ -107,6 +107,8 @@
     .orb { position: absolute; transform: translate(-50%, 14px); width: 112px; pointer-events: auto; background: #120c08e8; border: 1px solid #ffb060; border-radius: 10px; color: #f4e8d4; font: inherit; padding: 6px 6px; text-align: center; box-shadow: 0 0 14px #ff8a3066; animation: tin .6s; touch-action: manipulation; }
     .orb b { display: block; font-size: 12px; } .orb span { display: block; font-size: 14px; font-weight: bold; color: #ffe0b0; margin: 1px 0; } .orb small { display: block; font-size: 10px; line-height: 1.35; color: #c8b8a4; } .orb:active { transform: translate(-50%, 14px) scale(.95); }
     #heard { position: fixed; z-index: 9; left: 0; right: 0; top: 30%; text-align: center; padding: 0 30px; opacity: 0; transition: opacity .8s; pointer-events: none; color: #f4e4c8; font-size: 15px; line-height: 1.8; text-shadow: 0 0 10px #000, 0 0 4px #000; } #heard.on { opacity: 1; } #heard b { display: block; color: #ffcf6b; font-size: 20px; letter-spacing: 6px; margin-bottom: 4px; }
+    #logBtn { background: none; border: 1px solid #5a5048; border-radius: 8px; color: #a89c90; font: inherit; font-size: 12px; padding: 5px 12px; margin-top: 6px; }
+    #logTxt { width: min(340px, 90vw); height: 140px; font-size: 10px; background: #0c0a0e; color: #c8bcb0; border: 1px solid #5a5048; border-radius: 6px; }
     #reset { background: none; border: none; color: #6a6058; font: inherit; font-size: 12px; text-decoration: underline; margin-top: 4px; }
     #end { background: #000a; opacity: 0; transition: opacity .5s; } #end.on { opacity: 1; }
     #end h2 { font-size: 34px; letter-spacing: 8px; color: var(--gold); text-shadow: 0 0 24px #ff6a20; }
@@ -160,6 +162,7 @@
     <div id="tgo" class="hide">
       <button class="lv" id="goBtn">開始</button>
       <button id="reset" class="hide">清除進度，從頭開始</button>
+      <button id="logBtn" class="hide"></button><textarea id="logTxt" class="hide" readonly></textarea>
       <p class="go2">有音效，建議開聲音・進度存在這支手機上</p>
     </div>
     <p class="credit">音效：Oculus Audio Pack 01（Oculus VR, LLC，CC BY 4.0）、Kenney（CC0）<br>配樂：原創，以 Meta Nylon Guitar 取樣（CC0）演奏</p>
