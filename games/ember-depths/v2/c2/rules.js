@@ -90,7 +90,7 @@ export const HERO = {
 };
 export const TEAM0 = ['gren', 'fia', 'mona', 'rock'];
 // 火裡：葛倫以外的都是被燒過的人。倒下不會死，DOWN 秒後自己站起來，但燒掉一段記憶（1 忘了招、2 忘了家人、3 忘了自己的名字）
-export const VIL = u => true, DOWN = 8, VM = 1.25, UP_COST = 4; // 村民倒地後 DOWN 秒內打完，就還站得起來
+export const VIL = u => true, DOWN = 8, VM = 1.25, UP_COST = 0; // 喊名字不用火：要的是你有沒有看到他倒下 // 村民倒地後 DOWN 秒內打完，就還站得起來
 export const SKILL = {
   guard: { who: 'gren', n: '擋下', cost: 3, call: '葛倫，擋！', d: '葛倫跑到最危險的地方站穩 2.5 秒：所有敵人衝著他，重擊被整個擋下，重兵露出破綻。' },
   snipe: { who: 'fia', n: '點射', cost: 2, call: '菲雅！', d: '菲雅找到射得到的位置，一箭 12 點，打斷瞄準和念咒。' },

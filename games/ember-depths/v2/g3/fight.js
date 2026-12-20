@@ -117,7 +117,7 @@ const line = (id, k, t) => { const L = LINES[id] && LINES[id][k]; if (L) say(id,
 for (const b of document.querySelectorAll('.sk')) b.addEventListener('pointerdown', e => { e.preventDefault(); press(b.dataset.k, b); });
 function press(k, b) {
   if (!G || G.done || intro > 0) return;
-  const now = liveE(G).filter(f => f.chan > 0).map(f => FOE[f.id].n).join('、'), nm = (callOf(G, k) ? EMBER[callOf(G, k)].n : CALL_N[k]), tt = `第${G.t.toFixed(1)}秒`;
+  const now = liveE(G).filter(f => f.chan > 0).map(f => FOE[f.id].n).join('、'), dn0 = downOf(G, k), nm = dn0 ? `喊${NM(dn0.id)}起來` : (callOf(G, k) ? EMBER[callOf(G, k)].n : CALL_N[k]), tt = `第${G.t.toFixed(1)}秒`;
   if (focusF && k !== focusF.want) { smp('no', 0.35); rec(`按「${nm}」被擋（慢動作在等別的）${tt}`); return; }
   if (!use(G, k)) { smp('no', 0.35); rec(`按「${nm}」沒反應（火${Math.floor(G.energy)}）${tt}${now ? `・正在出招：${now}` : ''}`); return; }
   rec(`按「${nm}」${tt}・火剩${Math.floor(G.energy)}${now ? `・正在出招：${now}` : '・沒有人在出招'}`);
@@ -304,9 +304,12 @@ function playEvents() {
     else if (k === 'charge') chargeFx(u, a);
     else if (k === 'counter') { const v = u.v; floatT(v.x, v.y, '反擊！', '#ffcf6b', 18); smp('clash', 0.6, 1.1); smp('heavy', 0.3, 1.4); ringFx(v.x, v.y, 30, 0xffcf6b, 0.3); if (a.v) a.v.c.once('Hit_A', 1, 0.6); }
     else if (k === 'wave') wave(u);
-    else if (k === 'down') { const v = u.v; if (!stats.downN) { stats.downN = 1; hint(`${NM(u.id)}倒在地上<small>20 秒內打完，她還站得起來。按她的按鈕，葛倫會喊她的名字（一場一次）</small>`.replace('她', VILHE(u)).replace('她的', VILHE(u) + '的')); slowT = 1.6; } }
-    else if (k === 'up') { const v = u.v; if (!v) continue; v.dead = false; v.c.final = false; v.c.lock = 0; v.c.once('Jump_Full_Short', 0.9, 0.9, 1); after(0.9, () => v.c.play('Idle')); floatT(v.x, v.y, a === 'call' ? '撐起來了' : '站起來了', '#ffe0a0', 18); if (a === 'call') { say('gren', `${NM(u.id)}！起來！`, 1.6); after(0.9, () => line(u.id, 'low', 1.6)); smp('anvil', 0.4, 1.2); beat(0.8); } }
-    else if (k === 'gone') { const v = u.v; stats.vilGone = u.id; S.shake = 6; smp('doom', 0.6, 0.7); duck(4, 0.2); setDrone('quiet'); if (v) { floatT(clamp(v.x, CX - 1.4 * T, CX + 1.4 * T), v.y, `${NM(u.id)}沒有再站起來`, '#c8b8b0', 18); for (let i = 0; i < 12; i++) glow(v.x + rand(-10, 10), 0.6, v.y + rand(-10, 10), 0xffa060, 0.5, 1.4, { vh: rand(0.6, 1.4) }); } after(1.2, () => say('al', `${NM(u.id).slice(0, 1)}、${NM(u.id)}${u.id === 'mona' ? '姊' : '哥'}……`, 2.2)); }
+    else if (k === 'down') { stats.downs = (stats.downs || 0) + 1; rec(`${NM(u.id)}倒地・第${G.t.toFixed(1)}秒・火剩${Math.floor(G.energy)}`); }
+    if (k === 'down') { const v = u.v; if (!stats.downN) { stats.downN = 1; hint(`${NM(u.id)}倒在地上<small>20 秒內打完，她還站得起來。按她的按鈕，葛倫會喊她的名字（一場一次）</small>`.replace('她', VILHE(u)).replace('她的', VILHE(u) + '的')); slowT = 1.6; } }
+    else if (k === 'up') { rec(`${NM(u.id)}站起來（${a === 'call' ? '被喊名字' : a === 'burn' ? '燒掉一段記憶' : '打完了'}）・第${G.t.toFixed(1)}秒`); }
+    if (k === 'up') { const v = u.v; if (!v) continue; v.dead = false; v.c.final = false; v.c.lock = 0; v.c.once('Jump_Full_Short', 0.9, 0.9, 1); after(0.9, () => v.c.play('Idle')); floatT(v.x, v.y, a === 'call' ? '撐起來了' : '站起來了', '#ffe0a0', 18); if (a === 'call') { say('gren', `${NM(u.id)}！起來！`, 1.6); after(0.9, () => line(u.id, 'low', 1.6)); smp('anvil', 0.4, 1.2); beat(0.8); } }
+    else if (k === 'gone') { rec(`${NM(u.id)}回不來了・第${G.t.toFixed(1)}秒`); }
+    if (k === 'gone') { const v = u.v; stats.vilGone = u.id; S.shake = 6; smp('doom', 0.6, 0.7); duck(4, 0.2); setDrone('quiet'); if (v) { floatT(clamp(v.x, CX - 1.4 * T, CX + 1.4 * T), v.y, `${NM(u.id)}沒有再站起來`, '#c8b8b0', 18); for (let i = 0; i < 12; i++) glow(v.x + rand(-10, 10), 0.6, v.y + rand(-10, 10), 0xffa060, 0.5, 1.4, { vh: rand(0.6, 1.4) }); } after(1.2, () => say('al', `${NM(u.id).slice(0, 1)}、${NM(u.id)}${u.id === 'mona' ? '姊' : '哥'}……`, 2.2)); }
     else if (k === 'shove') { const v = a.v; S.shake = Math.max(S.shake, 9); smp('heavy', 0.6, 1.1); smp('clash', 0.5, 0.9); if (u.v) { lunge(u.v, v, 0.3 * T); u.v.c.once('1H_Melee_Attack_Slice_Horizontal', 2, 0.4); } after(0.05, () => { floatT(v.x, v.y, '撞開！', '#ff9a8a', 21); ringFx(v.x, v.y, 40, 0xff8a7a, 0.3); }); learned('shove'); }
     else if (k === 'knock') { const v = a.v; floatT(v.x, v.y - 8, '弓被打掉', '#ffb0a0', 15); smp('clash', 0.4, 1.4); if (Math.random() < 0.4) line('mona', 'knock', 1.4); }
     else if (k === 'bread') { const v = u.v; v.c.once('Spellcast_Raise', 1.6, 0.6); smp('cloth', 0.5, 0.9); glow(v.x, 1.4, v.y, 0xffd890, 4, 0.5, { grow: 1 }); ringFx(v.x, v.y, 2.6 * T, 0xffd890, 0.5); floatT(v.x, v.y, '分麵包', '#ffe0a0', 18); learned('bread'); }
@@ -475,7 +478,7 @@ function wave(w) {
   PL.doorLines.forEach(([id, t, d], i) => after(1 + i * 1.2, () => say(id, t, d)));
 }
 function finish() {
-  rec(`戰鬥${G.done === 'win' ? '贏' : '輸'}・${Math.round(G.t)}秒・擋下${stats.blocked || 0}・打斷${stats.broke || 0}・火團${stats.fire || 0}・倒下：${G.party.filter(p => p.dead).map(p => LOOK[p.id].n).join('、') || '沒有'}`);
+  rec(`戰鬥${G.done === 'win' ? '贏' : '輸'}・${Math.round(G.t)}秒・倒地${stats.downs || 0}次・擋下${stats.blocked || 0}・打斷${stats.broke || 0}・火團${stats.fire || 0}・倒下：${G.party.filter(p => p.dead).map(p => LOOK[p.id].n).join('、') || '沒有'}`);
   const my = G; setTimeout(() => { if (G !== my) return; if (G.done === 'win' && run && run.enc && run.enc.kind === 'boss') { ended = true; return onEnd && onEnd('win'); } if (G.done === 'win' && run) return rest(); showEnd(); }, G.done === 'win' && G.enc && G.enc.kind === 'boss' ? 2600 : 1900); hint(''); slowT = 0;
   if (G.done === 'win') { smp('win', 0.7); duck(4, 0.3); for (const p of liveP(G)) after(0.4, () => p.v.c.once('Cheer', 1, 99)); after(0.6, () => say('fia', '贏了！', 2)); after(1.1, () => say('al', '呼……', 1.6)); }
   else { smp('lose', 0.7); setDrone('quiet'); }
