@@ -25,12 +25,28 @@ export const AGAIN = { gren: ['還是這樣？好。', '換了喔。……好。
 // 開打時，他們把你的話說一遍（用自己的方式）
 export const START = { gren: { a: '一隻都別想過去。', b: '孩子們，在我後面。' }, fia: { a: '阿爾，待在我看得到的地方。', b: '後面那幾個，等著。' }, al: { a: '等……我要等……', b: '燒、燒、燒……' }, rock: { a: '誰先傷，誰先吃。', b: '莫娜，我在你後面。' } };
 
+// 第一次見面：鏡頭走到他面前，他先說一句（讓你記住他是誰）
+export const MEET = { gren: '酒館今天不開了。……說吧，要我做什麼？', fia: '我射得比誰都準。不用擔心我——擔心阿爾吧。', al: '我、我會放火……可是他們靠近的時候，手會抖。', rock: '麵包帶了十二塊。……不夠的話，我少吃一點。' };
+export const MEET2 = { gren: '還要再下去。說吧。', fia: '這次要我幹嘛？快點。', al: '還、還要打喔……好、好吧。', rock: '……麵包還有。' };
+const pk = a => a[Math.random() * a.length | 0];
 // 他們自己出招時說的話
 export function self(k) { const s = SK.st;
-  if (k === 'guard') return ['gren', s.gren === 'b' ? '躲到我後面！' : '別想念完！'];
-  if (k === 'snipe') return ['fia', s.fia === 'a' ? '不准碰阿爾！' : '後面那個，閉嘴！'];
-  if (k === 'fire') return ['al', s.al === 'a' ? '圍、圍上來了……現在！' : '燒、燒！'];
-  if (k === 'bread') return ['rock', s.rock === 'b' ? '莫娜，接著。' : '吃。'];
+  if (k === 'guard') return ['gren', pk(s.gren === 'b' ? ['躲到我後面！', '孩子們，低頭！', '往我這邊靠！'] : ['後面那個，我來了！', '別想念完！', '你，閉嘴！'])];
+  if (k === 'snipe') return ['fia', pk(s.fia === 'a' ? ['不准碰阿爾！', '阿爾是我在顧的！', '敢碰他試試！'] : ['念什麼念！', '後面那個，閉嘴！', '瞄我啊？太慢了！'])];
+  if (k === 'fire') return ['al', pk(s.al === 'a' ? ['圍、圍上來了……現在！', '等、等到了……燒！'] : ['燒、燒！', '又、又一個！', '火，聽我的！'])];
+  if (k === 'bread') return ['rock', pk(s.rock === 'b' ? ['莫娜，接著。', '莫娜，張嘴。'] : ['吃。', '先吃，再打。', '咬一口。'])];
+  return null; }
+// 打的時候，他們自己會說的話（有個性的那一面）
+const HURT = { gren: ['再來。', '就這樣？', '……我哥比你凶。'], fia: ['嘖！不痛！', '剛剛那下不算！', '誰射我的！'], al: ['好、好痛……', '嗚……', '我、我沒事……吧？'], rock: ['……麵包沒事。', '嗯。', '皮厚。'] };
+const KILL = { gren: ['下一個。', '倒。'], fia: ['一隻！', '看到沒？又一隻！', '阿爾，有沒有在數！'], al: ['燒、燒倒了！？', '是、是我燒的嗎？'], rock: ['……揉麵比較難。'] };
+const DOWN = { fia: { al: '阿爾！！', gren: '莫娜姊！', rock: '洛克哥！' }, al: { fia: '菲、菲雅姊！', gren: '莫、莫娜姊……！', rock: '洛、洛克哥！' }, gren: { fia: '菲雅！誰准你躺下的！', al: '阿爾！', rock: '洛克！起來！' }, rock: { fia: '……！', al: '……！', gren: '莫娜！' } };
+const BANTER = [[['fia', '阿爾，你又躲到哪去了？'], ['al', '我、我在這裡啦！']], [['rock', '……好香。'], ['fia', '現在？你在想麵包？']], [['gren', '孩子們，別離我太遠。'], ['fia', '我才不是孩子。']],
+  [['al', '莫、莫娜姊，你不怕嗎？'], ['gren', '怕。所以先動手。']], [['fia', '洛克哥，你到底有沒有在打？'], ['rock', '有。慢慢打。']], [['al', '菲雅姊，你、你剛剛有看到嗎？'], ['fia', '看到你在發抖。']]];
+export function react(k, u, a, G, up) { // 回傳 [[誰, 話], ...]；up(id)＝還站著
+  if (k === 'hit' && u.team === 'p' && a >= 5 && Math.random() < 0.5) return [[u.id, pk(HURT[u.id])]];
+  if (k === 'kill' && KILL[u] && Math.random() < 0.45) return [[u, pk(KILL[u])]];
+  if (k === 'down') { const L = []; for (const id of ['fia', 'al', 'gren', 'rock']) if (id !== u.id && up(id) && DOWN[id][u.id]) { L.push([id, DOWN[id][u.id]]); break; } return L; }
+  if (k === 'idle') { const b = BANTER.filter(x => x.every(([id]) => up(id))); return b.length ? pk(b) : null; }
   return null; }
 export const pulled = (u, d) => ({ rock: '抓住我的手。', gren: '起來！我掩護你！', fia: '你很重耶！快起來！', al: '我、我拉你……！' })[u.id];
 
@@ -47,7 +63,7 @@ export function crisis(c) { const n = u => N[u.id];
     return { text: `重兵舉起斧頭，<b style="color:${COL[w.id]}">${n(w)}</b>在底下`, sub: w.id === 'al' && w.scared ? '阿爾正在發抖' : '',
       opts: [{ t: '莫娜，擋下來！', reply: [['gren', '讓開！']] }, { t: `${n(w)}，快跑！`, reply: [[w.id, ({ al: '我、我跑！', fia: '知道啦！', rock: '……' })[w.id]]] }] }; }
   if (c.k === 'scared') return { text: '<b style="color:#ff9a5a">阿爾</b>嚇得不敢動了', sub: c.near ? `有 ${c.near} 個敵人正衝著他` : '他旁邊暫時沒有敵人',
-    opts: [{ t: '阿爾，躲到莫娜後面。', reply: [['al', '好、好……'], ['gren', '過來。']] }, { t: '阿爾，你可以的。燒！', reply: [['al', '我、我……燒！']] }] };
+    opts: [{ t: `阿爾，躲到${N[c.by]}後面。`, reply: [['al', '好、好……'], [c.by, ({ gren: '過來。', rock: '……這裡。', fia: '真是的，過來啦。' })[c.by]]] }, { t: '阿爾，你可以的。燒！', reply: [['al', '我、我……燒！']] }] };
   return null; }
 
 // 打完以後：他們說這一場真的發生的事。先說「你喊的那幾句」造成了什麼，再說「出發前那句話」
@@ -73,7 +89,7 @@ export function talk(G, o = {}) { const P = id => G.party.find(p => p.id === id)
       else say(w, '剛剛……斧頭就在我頭上。');
       continue; }
     if (c.k === 'scared') {
-      if (c.pick === 0) { say('al', '莫娜姊的背……好大。'); say('gren', '下次自己站。'); }
+      if (c.pick === 0) { if (c.by === 'gren') { say('al', '莫娜姊的背……好大。'); say('gren', '下次自己站。'); } else if (c.by === 'rock') { say('al', '洛克哥身上……都是麵包的味道。'); say('rock', '……嗯。'); } else { say('al', '菲雅姊……謝謝。'); say('fia', '下次自己躲好啦。'); } }
       else if (c.pick === 1) { if (P('al') && P('al').brave2) { say('al', '我、我剛剛自己燒的！手在抖……可是燒出來了！'); say('fia', '看到了看到了。'); } else if (P('al') && P('al').fizzle) { say('al', '我、我燒到一半……被打到，火就散了。'); say(up('rock') ? 'rock' : 'fia', up('rock') ? '你試了。' : '……下次我幫你看著。'); } else say('al', '我、我燒了……'); }
       else say('al', '我、我剛剛……動不了。');
       continue; } }

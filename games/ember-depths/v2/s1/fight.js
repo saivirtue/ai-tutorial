@@ -214,7 +214,7 @@ export function update(dtReal) {
   const dt = dtReal * ts;
   for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0) { later.splice(i, 1); l.f(); } }
   if (MODE.ch > 1 && Math.random() < dtReal * (MODE.ch === 2 ? 7 : 4)) glow(CX + rand(-3.2, 3.2) * T, 0.1, rand(1.5, 10.5) * T, Math.random() < 0.5 ? 0xff7a30 : 0xffb060, rand(0.25, 0.6), rand(2, 3.5), { vh: rand(0.4, 1.0), vx: rand(-6, 6) }); // 火裡：火星一直往上飄
-  if (intro > 0) { intro -= dt; if (intro <= 0) G.ev.length = 0; }
+  if (intro > 0) { if (!holdI) intro -= dt; if (intro <= 0) G.ev.length = 0; }
   else if (!G.done) { step(G, dt); playEvents(); wallTick(dt); if (G.done) finish(); }
   const frozen = G.stop > 0 && !G.done, adt = frozen ? 0 : dt;
   for (const u of [...G.party, ...G.foes]) if (u.v) moveV(u, adt);
@@ -229,7 +229,7 @@ export function update(dtReal) {
     if (G.guard > 0 && !g.v.dome) g.v.dome = glow(g.v.x, 1.3, g.v.y - 4, 0xffb030, 4.2, 9, { keep: true, op: 0.55 }); if (g.v.dome) { g.v.dome.x = g.v.x; g.v.dome.y = g.v.y - 4; g.v.dome.op = 0.4 + Math.sin(S.time * 14) * 0.1; upGlow(g.v.dome, 0); if (G.guard <= 0) { g.v.dome.keep = false; g.v.dome.life = 0.2; g.v.dome = null; } } }
   // 阿爾念火團：怕的時候光一直抖
   const al = hero('al'); if (al && !al.dead && G.fireT > 0 && Math.random() < 0.7) glow(al.v.x + (al.scared ? rand(-10, 10) : 0), 2.4, al.v.y, 0xff8a30, al.scared ? rand(0.6, 1.4) : 1.6, 0.15);
-  upHud();
+  upHud(); idleChat();
   const portrait = S.W < S.H;
   // 鏡頭跟著戰況：看大家在哪，往那邊移一點（不要讓誰跑出畫面）
   const all = [...liveP(G), ...liveE(G)].filter(u => u.y > 3 * T), my = all.length ? all.reduce((s, u) => s + u.y, 0) / all.length : 8 * T, mx = all.length ? all.reduce((s, u) => s + u.x, 0) / all.length : CX;
@@ -244,6 +244,7 @@ export function update(dtReal) {
   else if (restS) { const R = restS, k = R.lamp && R.q[R.i - 1] && R.q[R.i - 1][2] && R.q[R.i - 1][2].lamp; camUpdate(dtReal, R.c.x, k ? 6.5 * T : R.c.y - 0.15 * T, 0, R.wide ? 42 : 36, k ? 15 : R.wide ? 13 : 10, portrait ? (k ? 6 : R.wide ? R.wide : +(Q.get('rw') || 5.4)) : 0); }
   else if (villageS) camUpdate(dtReal, villageS.c.x, villageS.c.y, 0, 46, 13, portrait ? 9 : 0);
   else if (pickS || (G.done === 'stage' && !restS)) camUpdate(dtReal, CX, 7.9 * T, 0, 36, 10, portrait ? 5.4 : 0);
+  else if (camF && hero(camF)) { const v = hero(camF).v; camUpdate(dtReal, v.x, v.y + 1.5 * T, 0, 30, 10.5, 0); }
   else if (whyS) { whyS.t += dtReal; const fv = whyS.f.v; const o = whyS.ask && whyS.t < 4.2 ? whyS.ask.v : fv; camUpdate(dtReal, (fv.x + o.x) / 2, (fv.y + o.y) / 2 + 0.4 * T, 0, +(Q.get('sp') || 26), +(Q.get('sd') || 9) + (o === fv ? 0 : Math.hypot(o.x - fv.x, o.y - fv.y) / T * 3), 0); } // 鏡頭靠過去
   else camUpdate(dtReal, clamp(kx, CX - 0.4 * T, CX + 0.4 * T), intro > 0 ? CAM.y * T : ty + (crisisS ? 1.7 * T : 0), 0, intro > 1.2 ? CAM.p + 14 : CAM.p, CAM.d, portrait ? CAM.w : 0);
   return dt;
@@ -315,7 +316,7 @@ function telegraphs() {
 // ---------- 規則的事件 → 畫面和聲音 ----------
 const SHOTCOL = { arrow: 0xffe0a0, snipe: 0xe8ffc0, bolt: 0xff7a20, volley: 0xff4020, curse: 0x8a70ff, curse0: 0x8a90ff };
 function playEvents() {
-  for (const e of G.ev) { const [k, u, a] = e;
+  for (const e of G.ev) { const [k, u, a] = e; if (SK.on && SKM) chatter(k, u, a, e);
     if (k === 'beat') { beatFx(u); continue; }
     if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } musSing(lv); learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
     if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (teachB) banner('早了一點', '等金框縮到按鈕上'); else if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在金框收緊的那一下——<b>下一拍不算</b>（金框變灰）。有火的話照樣可以喊</small>'); slowT = 1.6; } else banner('喊亂了', '下一拍不算'); continue; }
@@ -673,7 +674,7 @@ function upRest(dt) {
   if (R.lamp && R.lampOn) { if (!R.lampG) R.lampG = glow(R.lamp.x, 0.7, R.lamp.y, 0xffc060, 2.2, 9, { keep: true }); R.lampG.op = 0.7 + Math.sin(S.time * 3) * 0.2; upGlow(R.lampG, 0); if (Math.random() < 0.5) glow(R.lamp.x + rand(-4, 4), rand(0.5, 1.2), R.lamp.y, 0xffd080, rand(0.4, 0.8), 0.6, { vh: 0.8 }); }
   L1.position.set(R.c.x * U, 2, R.c.y * U); L1.intensity = 30 + Math.sin(S.time * 11) * 4;
   if ((R.wait -= dt) > 0) return;
-  if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } if (R.q.length) rec(`對話 ${R.q.length} 句・點掉 ${R.skip || 0} 次・${Math.round(R.t)}秒`); restS = null; note(null); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
+  if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } if (R.q.length) rec(`對話 ${R.q.length} 句・點掉 ${R.skip || 0} 次・${Math.round(R.t)}秒`); restS = null; note(null); $('skSub').classList.remove('on'); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
   const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id) || G.foes.find(f => f.vil && f.id === id); R.wait = 1.1 + s.length * 0.13; if (o.lamp) { R.lampOn = true; if (stageX.dim) { stageX.dim.keep = false; stageX.dim.life = 0.3; stageX.dim = null; } } if (o.note) note(o.note);
   if (o.fade && R.npcU) fadeNpc(R.npcU);
   if (o.anvil) { for (let i = 0; i < 3; i++) after(i * 0.55, () => { smp('anvil', 0.6, 1.0 + i * 0.03); S.shake = 3; }); R.wait += 1.2; }
@@ -682,6 +683,7 @@ function upRest(dt) {
   if (o.take && R.npcU && R.npcU.ember) { const e = R.npcU.ember; e.keep = false; e.life = 0.8; smp('cloth', 0.4, 1.0); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 10; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffb050, 0.5, 0.8, { vh: 1 }); }
   if (o.take && stageX.arrow) { const A = stageX.arrow; A.m.visible = false; A.g.keep = false; A.g.life = 0.4; stageX.arrow = null; smp('cloth', 0.4, 1.2); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 8; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffe0a0, 0.4, 0.7, { vh: 1 }); }
   if (!u || u.dead) { R.wait = 0; return; }
+  if (SK.on) { R.wait = 1.8 + s.length * 0.16; const nm = NM(id) || id; talkLog.push([id, s]); const el = $('skSub'); el.innerHTML = `<b style="color:${LOOK[id] ? LOOK[id].col : '#fff'}">${nm}</b>　${s}`; el.classList.add('on'); }
   for (const b of bubbles) b.t = Math.min(b.t, 0.25); bubble(u.v, s, R.wait + 0.2, id === 'hunter' ? '獵人' : XN[id] || NM(id)); if (VO[id]) voice(VO[id] + '_eff', 0.15, 0.4); else smp('whisper', 0.3, 0.6);
   // 說話的人看著上一個說話的人（第一句看著火）；有些話有動作
   const pid = R.i > 1 ? R.q[R.i - 2][0] : null, prev = pid ? (pid === 'hunter' ? R.npcU : hero(pid) || G.foes.find(f => f.vil && f.id === pid)) : null, v = u.v; if (id === 'hunter') { for (const p of liveP(G)) look(p.v, v, R.wait + 0.3); return; }
@@ -846,6 +848,7 @@ export function draw(o) {
   if (cap) { o.font = '12px sans-serif'; const w2 = cap.sub ? o.measureText(cap.sub).width : 0; o.font = 'bold 14px sans-serif'; const w = Math.max(o.measureText(cap.s).width, w2) + 26, h = cap.sub ? 42 : 26, y = $('top').getBoundingClientRect().bottom + 20;
     o.globalAlpha = clamp(cap.t * 3, 0, 1); o.fillStyle = '#000c'; o.beginPath(); o.roundRect(S.W / 2 - w / 2, y - 13, w, h, 13); o.fill(); o.strokeStyle = cap.col; o.lineWidth = 1.5; o.stroke(); o.fillStyle = cap.col; o.fillText(cap.s, S.W / 2, y + 5);
     if (cap.sub) { o.font = '12px sans-serif'; o.fillStyle = '#e8dcc8'; o.fillText(cap.sub, S.W / 2, y + 22); } o.globalAlpha = 1; }
+  if (SK.on && !G.done) drawSk(o);
   for (const b of bubbles) drawBubble(o, b);
 }
 function pill(o, x, y, s, k, col, fs) {
@@ -881,3 +884,24 @@ function choose(i) { if (!crisisS || !G) return; const C = crisisS, o = C.o; clo
   if (i < 0) { banner('你沒有喊', '他們自己決定'); return; }
   smp('anvil', 0.5, 1.1); floatT(CX, 10.2 * T, o.opts[i].t, '#ffffff', 18);
   const R = o.opts[i].reply || []; R.forEach(([id, t], j) => after(0.15 + j * 0.9, () => say(id, t, 1.6))); }
+
+// 鏡頭走到某個人面前（出發前跟他說話）；開場先停著
+let camF = null, holdI = false, talkLog = [], chatT = 0, idleT = 0; const chatU = {};
+export const focusOn = id => { camF = id; }, holdIntro = b => { holdI = b; }, sayAs = (id, t, d = 2.6) => say(id, t, d), talk0 = () => { talkLog = []; }, lastTalk = () => talkLog;
+// 他們自己的話：同一時間不要太吵（全體 2.2 秒、每人 4 秒）
+function chatter(k, u, a, e) { if (G.done || crisisS || intro > 0) return; const now = G.t, up = id => { const h = hero(id); return !!(h && !h.dead); };
+  let kk = k, uu = u; if (k === 'hit' && u.team === 'e' && u.dead && typeof e[3] === 'string') { kk = 'kill'; uu = e[3]; }
+  if (k === 'hit' && u.team === 'e' && kk !== 'kill') return;
+  if (!['hit', 'kill', 'down'].includes(kk)) return;
+  if (kk !== 'down' && now - chatT < 2.2) return;
+  const L = SKM.react(kk, uu, a, G, up); if (!L || !L.length) return; const [id] = L[0]; if (kk !== 'down' && now - (chatU[id] || -9) < 4) return;
+  chatT = now; idleT = now; L.forEach(([w, t], j) => { chatU[w] = now; after(j * 1.1, () => say(w, t, 1.6)); }); }
+function idleChat() { if (!SK.on || !SKM || !G || G.done || crisisS || intro > 0) return; if (G.t - idleT < 11 || G.t - chatT < 3) return; idleT = G.t; const L = SKM.react('idle', null, null, G, id => { const h = hero(id); return !!(h && !h.dead); }); if (!L) return; chatT = G.t; L.forEach(([w, t], j) => after(j * 1.3, () => say(w, t, 1.8))); }
+// 每個人腳下一圈自己的顏色；停下來時，相關的人頭上有大名字
+function drawSk(o) { const ell = (u, col, w, a) => { const [x, y, ok] = project(u.v.x, 0.05, u.v.y); if (!ok) return; o.globalAlpha = a; o.strokeStyle = col; o.lineWidth = w; o.beginPath(); o.ellipse(x, y, 24, 10, 0, 0, 7); o.stroke(); o.globalAlpha = 1; };
+  for (const u of G.party) if (u.v && !u.dead && LOOK[u.id]) ell(u, LOOK[u.id].col, camF === u.id ? 4 : 2.5, camF && camF !== u.id ? 0.25 : 0.75);
+  if (!crisisS) return; const c = crisisS.c, who = [c.who, c.helper, c.a, c.b].filter(x => x && x.team === 'p'), act = c.k === 'two' || c.k === 'slam' || (c.k === 'scared') ? hero('gren') : null; if (act && !who.includes(act)) who.push(act);
+  const pulse = 1 + Math.sin(S.time * 8) * 0.08;
+  for (const u of who) { if (!u.v) continue; ell(u, LOOK[u.id].col, 5, 1); const [x, y, ok] = project(u.v.x, 0.05, u.v.y); if (!ok) continue; const nm = NM(u.id), fs = Math.round(20 * pulse); o.font = `bold ${fs}px sans-serif`; const w = o.measureText(nm).width + 22, X = clamp(x, w / 2 + 6, S.W - w / 2 - 6), Y = y + 30; // 名字放在腳下，不跟頭上的話疊在一起
+    o.fillStyle = '#000d'; o.beginPath(); o.roundRect(X - w / 2, Y - fs / 2 - 7, w, fs + 14, 10); o.fill(); o.strokeStyle = LOOK[u.id].col; o.lineWidth = 2.5; o.stroke(); o.fillStyle = LOOK[u.id].col; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillText(nm, X, Y); o.textBaseline = 'alphabetic'; }
+  for (const f of [c.f, c.ta, c.tb]) if (f && f.v && !f.dead) ell(f, '#ff5040', 4, 0.9); }

@@ -452,7 +452,7 @@ const WANT = {
     w.safe = -(a.scared ? 4 : 1 + 2 * k) * danger(G, a, p);
     const buddy = em(G, 'follow') && hero(G, 'fia') || g; // 跟著菲雅：黏的人換成她
     w.close = buddy ? -(a.scared ? 2 : 0.3 + 1.5 * k) * Math.max(0, dist(p, buddy) - 0.9 * T) / T : 0;
-    if (a.hideT > 0 && g) w.close = -3 * Math.max(0, dist(p, { x: g.x, y: g.y + 0.6 * T }) - 0.5 * T) / T; // 你叫他躲到莫娜後面
+    const hb = a.hideT > 0 && (hero(G, a.hideBy || 'gren') || g); if (hb) w.close = -3 * Math.max(0, dist(p, { x: hb.x, y: hb.y + 0.6 * T }) - 0.5 * T) / T; // 你叫他躲到誰後面
     w.back = a.scared ? 0 : -0.8 * Math.max(0, (st('al') === 'b' ? 8.1 : 9) * T - p.y) / T - 0.2 * Math.abs(p.x - ((g ? g.x : CX) + 0.7 * T)) / T; w.room = room(G, a, p); return w; },
 };
 // 莫娜：跟敵人打、擋在快撐不住的人前面（她最強的想要）；不太在意自己
@@ -716,7 +716,7 @@ function crisis(G) { if (G.crisis || G.done) return; G.cN = G.cN || 0; if (G.cN 
   if (!c && g) { const th = k => F.find(e => e.tg === k && ((RANGED(e) && e.chan > 0.4) || (MELEE(e) && !(e.stun > 0) && dist(e, k) < 2.4 * T) || e.reel === k));
     const T2 = K.map(k => [k, th(k)]).filter(x => x[1]); if (T2.length >= 2 && !(G.cUsed || {}).two) c = { k: 'two', a: T2[0][0], ta: T2[0][1], b: T2[1][0], tb: T2[1][1] }; }
   if (!c && g && G.guard <= 0 && !G.ord.guard) { const s = F.find(f => SLAM(f) && f.chan > 0.6 && K.some(k => dist(k, f) < FOE[f.id].aoe + k.r + 0.3 * T)); if (s) c = { k: 'slam', f: s, who: K.find(k => dist(k, s) < FOE[s.id].aoe + k.r + 0.3 * T) }; }
-  if (!c) { const a = hero(G, 'al'); if (a && a.scared && G.fireT <= 0 && !a.hideT && !(G.cUsed || {}).scared) c = { k: 'scared', who: a, near: F.filter(e => (MELEE(e) && dist(e, a) < 1.8 * T) || (RANGED(e) && e.chan > 0 && e.tg === a)).length }; }
+  if (!c) { const a = hero(G, 'al'); if (a && a.scared && G.fireT <= 0 && !a.hideT && !(G.cUsed || {}).scared) c = { k: 'scared', who: a, by: ['gren', 'rock', 'fia'].find(id => hero(G, id)) || 'gren', near: F.filter(e => (MELEE(e) && dist(e, a) < 1.8 * T) || (RANGED(e) && e.chan > 0 && e.tg === a)).length }; }
   if (c) { G.cUsed = G.cUsed || {}; G.cUsed[c.k] = 1; G.crisis = c; c.t = G.t; G.cN++; G.cT = G.t; G.ev.push(['crisis', c]); } }
 // 你選了（i＝0／1；-1＝沒喊，讓他們自己決定）
 export function decide(G, i) { const c = G.crisis; if (!c) return; G.crisis = null; c.pick = i; c.at = G.t; (G.cLog || (G.cLog = [])).push(c);
@@ -725,7 +725,7 @@ export function decide(G, i) { const c = G.crisis; if (!c) return; G.crisis = nu
   if (i >= 0 && c.k === 'down') { if (i === 0) { c.helper.fetch = c.who; c.helper.fetchT = 0; } else G.rush = 6; }
   if (i >= 0 && c.k === 'two') { const t = i === 0 ? c.ta : c.tb; c.save = i === 0 ? c.a : c.b; c.left = i === 0 ? c.b : c.a; if (g && !t.dead) { g.dash = 1.4; g.fetch = null; G.ord.guard = { t: 0, charge: t }; } }
   if (i >= 0 && c.k === 'slam') { if (i === 0) { if (g) { g.dash = 1.4; G.ord.guard = { t: 0 }; } } else for (const k of kids(G)) if (dist(k, c.f) < FOE[c.f.id].aoe + 1 * T && !k.scared) { k.dash = 1.2; k.think = 0; } }
-  if (i >= 0 && c.k === 'scared') { const a = c.who; if (!a.dead) { if (i === 0) { a.hideT = 6; a.fear = Math.max(40, a.fear - 20); } else { G.fireT = G.fireMax = 1.3 + 0.5 * Math.min(2, c.near || 0); G.ord.fire = { t: 0 }; G.firePow = false; a.dare = 1; G.ev.push(['cast', a, true]); } } }
+  if (i >= 0 && c.k === 'scared') { const a = c.who; if (!a.dead) { if (i === 0) { a.hideT = 6; a.hideBy = c.by; a.fear = Math.max(40, a.fear - 20); } else { G.fireT = G.fireMax = 1.3 + 0.5 * Math.min(2, c.near || 0); G.ord.fire = { t: 0 }; G.firePow = false; a.dare = 1; G.ev.push(['cast', a, true]); } } }
   G.ev.push(['decide', c]); }
 // 選完五秒後：誰掉了多少血、誰倒了（打完以後他們會說）
 function judge(G) { for (const c of G.cLog || []) if (!c.d5 && G.t - c.at > 5) { c.d5 = {}; for (const p of G.party) c.d5[p.id] = { lost: Math.max(0, (c.hp0[p.id] || 0) - (p.dead ? 0 : p.hp)), fell: !!c.hp0[p.id] && p.dead }; } }
