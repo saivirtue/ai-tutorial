@@ -1,7 +1,7 @@
 // 第一章完整版：戰鬥（他們自己判斷、你喊人）＋打完的慢時間（聊天、撿餘燼）＋劇情的場景（營火、區域盡頭、首領前後）。路線和存檔在 main.js。
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
 import { rec } from './log.js?v=full';
-import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, camUpdate, project, scene, cam, hemi, ownMesh } from './engine.js?v=full';
+import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, musBeat, musSing, camUpdate, project, scene, cam, hemi, ownMesh } from './engine.js?v=full';
 import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT } from './rules.js?v=full';
 import { BOSS_TALK, REGISTRY } from './story.js?v=full';
 const BT = () => BOSS_TALK[MODE.ch];
@@ -53,7 +53,7 @@ export const burnNow = () => G && MODE.ch === 2 ? burnOut(G) : null;
 export const pullsNow = () => G ? G.pulls || 0 : 0;
 
 let XN = {}; export const setNames = m => { XN = m; }; // 劇情對話框上的名字（村民、葛倫）
-let teachB = 0, chkCap = 0, whyS = null, restS = null, ended = false, run = null, memSeen = {}, memN = {}, beatT = 0, beatCd = 0, marks = [], paths = [], cap = null, bodyN = 0, focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
+let mClk = 0, mN = 0, teachB = 0, chkCap = 0, whyS = null, restS = null, ended = false, run = null, memSeen = {}, memN = {}, beatT = 0, beatCd = 0, marks = [], paths = [], cap = null, bodyN = 0, focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
 const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-full-learn') || '{}'); } catch (e) { return {}; } })();
 const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-full-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
 
@@ -203,6 +203,7 @@ export function update(dtReal) {
   if (slowT > 0) { slowT -= dtReal; if (slowT <= 0) hint(''); }
   if (focusF && (focusF.f.dead || !(focusF.f.chan > 0))) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
   if (beatT > 0) beatT -= dtReal; if (beatCd > 0) beatCd -= dtReal;
+  if (!BEAT.on && !G.done && intro <= 0 && !restS && (mClk -= dtReal * ts) <= 0) { mClk = 2.4; musBeat(mN++, 2.4 / Math.max(0.2, ts), lv, heat(), G.enc && G.enc.kind === 'boss'); } // 第二章沒有敲鐵聲，配樂自己數拍子
   const want = focusF ? 0.03 : slowT > 0 ? 0.22 : teachB ? 0.45 : beatT > 0 ? 0.33 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF || teachB ? 1 : 0;
   const dt = dtReal * ts;
   for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0) { later.splice(i, 1); l.f(); } }
@@ -310,7 +311,7 @@ const SHOTCOL = { arrow: 0xffe0a0, snipe: 0xe8ffc0, bolt: 0xff7a20, volley: 0xff
 function playEvents() {
   for (const e of G.ev) { const [k, u, a] = e;
     if (k === 'beat') { beatFx(u); continue; }
-    if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
+    if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } musSing(lv); learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
     if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (teachB) banner('早了一點', '等金框縮到按鈕上'); else if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在金框收緊的那一下喊——大家愣住，下一拍不算。等按鈕變金色再喊</small>'); slowT = 1.6; } else banner('喊亂了', '等「叮」'); continue; }
     if (k === 'atk') atk(u, a);
     else if (k === 'shot') { const tag = e[3], dur = e[4], col = u.team === 'e' && tag === 'arrow' ? 0xff6040 : SHOTCOL[tag] || 0xffffff;
@@ -408,7 +409,8 @@ const memOf = (id, k) => { const m = run && run.carry && run.carry.tr[id].find(m
 const memLines = c => { const L = []; for (const id of ['gren', 'fia', 'al']) for (const m of c.tr[id]) L.push([id, MEM[id][m.k](m).say, 2.6, m.k]); if (!c.tr.gren.length) L.push(['gren', '走吧，跟緊我。', 2.2]); return L.length > 1 ? L : PLACE[lv].lines; };
 // 記得的事派上用場：上方一行「做什麼——為什麼」；第一次出現放慢一下
 function memCap(id, k) { const M = memOf(id, k); if (!M) return false; memN[k] = (memN[k] || 0) + 1; return true; }
-function beatFx(n) { const loud = { hall: 0.22, lib: 0.28, forge: 0.36 }[lv] || 0.3, boss = G.enc && G.enc.kind === 'boss'; if (MODE.ch === 3) smp('bell', 0.3, n % 4 ? 1.0 : 1.19); else smp('anvil', boss ? 0.5 : loud, boss ? 1.05 : 0.9);
+const heat = () => Math.min(1, liveE(G).length / 6 + (G.enc && G.enc.kind === 'boss' ? 0.4 : 0) + (liveP(G).length < G.party.length ? 0.2 : 0));
+function beatFx(n) { const loud = { hall: 0.22, lib: 0.28, forge: 0.36 }[lv] || 0.3, boss = G.enc && G.enc.kind === 'boss'; musBeat(n, G.beatP / Math.max(0.2, ts), lv, heat(), boss, MODE.ch === 3); if (MODE.ch === 3) smp('bell', 0.3, n % 4 ? 1.0 : 1.19); else smp('anvil', boss ? 0.5 : loud, boss ? 1.05 : 0.9);
   const bb = $('beatBar'); if (bb) { bb.classList.remove('hit'); void bb.offsetWidth; bb.classList.add('hit'); }
   if (lv === 'lib' && !boss) after(G.beatP * 0.5, () => { if (!G || G.done) return; smp('anvil', 0.12, 0.7); const b2 = $('beatBar'); if (b2) { b2.classList.remove('echo'); void b2.offsetWidth; b2.classList.add('echo'); } if (!learn.echo) { learned('echo'); hint('書庫有回音<small>小聲的那一下是回音，不算。金框收緊、按鈕變金色，才是葛倫叔敲的</small>', 1); slowT = 1.4; } });
   if (MODE.ch === 3 && !learn.song && intro <= 0 && n >= 2) { learned('song'); hint('米拉在哼冬至的歌<small>跟第一章一樣：金框收緊、按鈕變金色的那一下喊人，不用火、更有力</small>'); slowT = 1.8; }
@@ -826,7 +828,7 @@ function drawBubble(o, b) {
   o.font = 'bold 13px sans-serif'; const w = o.measureText(b.s).width + 18, h = 24, y = y0 - 26, xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
   o.globalAlpha = clamp(b.t * 4, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 9); o.fill();
   o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 7); o.fill(); o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1);
-  if (b.nm) { o.font = 'bold 12px sans-serif'; const nw = o.measureText(b.nm).width + 12, nx = xx - w / 2 + nw / 2 + 2; o.fillStyle = '#3a2416'; o.beginPath(); o.roundRect(nx - nw / 2, y - h / 2 - 15, nw, 17, 6); o.fill(); o.fillStyle = '#ffd890'; o.fillText(b.nm, nx, y - h / 2 - 2); }
+  if (b.nm) { o.font = 'bold 12px sans-serif'; const nw = o.measureText(b.nm).width + 12, nx = xx - w / 2 + nw / 2 + 2; const ty = y - h / 2 - 11; o.fillStyle = '#3a2416'; o.beginPath(); o.roundRect(nx - nw / 2, ty - 9, nw, 18, 6); o.fill(); o.fillStyle = '#ffd890'; const bl = o.textBaseline; o.textBaseline = 'middle'; o.fillText(b.nm, nx, ty + 1); o.textBaseline = bl; }
   o.globalAlpha = 1;
 }
 export const _t = { get rest() { return restS && { i: restS.i, n: restS.q.length, q: restS.q.map(l => l[0] + '：' + l[1]) }; }, get G() { return G; }, get cap() { return cap; }, press: k => press(k, document.querySelector(`.sk[data-k="${k}"]`)), get intro() { return intro; }, get slow() { return slowT; }, get focus() { return focusF; } };

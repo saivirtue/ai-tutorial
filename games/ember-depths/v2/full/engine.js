@@ -53,11 +53,47 @@ function pump() {
     while (n.next < now + 3) { const s = actx.createBufferSource(); s.buffer = n.buf; s.connect(n.g); s.start(n.next); n.srcs.push(s); s.onended = () => { const i = n.srcs.indexOf(s); if (i >= 0) n.srcs.splice(i, 1); }; n.next += n.L; } }
 }
 // 場景：title / camp / fight / gate / off（舊名 calm 等同 camp）
-const SCENE = { title: ['m_camp', 0.7, 'amb_fire', 0.5, 'amb_night', 0.35], camp: ['m_camp', 1, 'amb_fire', 0.7, 'amb_night', 0.4], fight: ['m_descent', 1, 'amb_cave', 0.6, null, 0], gate: ['m_gate', 1, 'amb_cave', 0.5, null, 0], explore: ['m_descent', 0.5, 'amb_cave', 0.7, null, 0], quiet: [null, 0, 'amb_cave', 0.8, null, 0], off: [null, 0, null, 0, null, 0] };
+const SCENE = { title: [null, 0, 'amb_fire', 0.5, 'amb_night', 0.35], camp: [null, 0, 'amb_fire', 0.7, 'amb_night', 0.4], fight: [null, 0, 'amb_cave', 0.5, null, 0], gate: [null, 0, 'amb_cave', 0.45, null, 0], explore: ['m_descent', 0.5, 'amb_cave', 0.7, null, 0], quiet: [null, 0, 'amb_cave', 0.8, null, 0], off: [null, 0, null, 0, null, 0] };
 let want = 'title';
 export function setScene(mode, force) { mode = mode === 'calm' ? 'camp' : mode; if (mode === want && !force) return; want = mode; if (!actx || !BANK) return; const S0 = SCENE[mode] || SCENE.off;
-  loopOn('mus', S0[0], S0[1]); loopOn('amb', S0[2], S0[3]); loopOn('amb2', S0[4], S0[5]); }
+  loopOn('mus', S0[0], S0[1]); loopOn('amb', S0[2], S0[3]); loopOn('amb2', S0[4], S0[5]); boxOn(mode === 'title' || mode === 'camp'); }
 export const setDrone = setScene;
+// ---------- 現做的配樂：不再是同一首循環 ----------
+// 冬至的歌（五聲音階的級數）。戰鬥裡：葛倫敲鐵＝鼓，每拍換和弦；喊在拍上的時候，唱出歌的下一個音
+const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22], SONG = [4, 3, 2, 0, 1, 2, 3, 1, 4, 5, 4, 3, 2, 1, 0, 0, 2, 3, 4, 6, 5, 4, 3, 2, 1, 2, 0, 0];
+const CHORDS = [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], KEYS = { hall: 220, lib: 196, forge: 164.8, ember: 185, river: 174.6, gate2: 155.6, echo: 207.7, core: 146.8 };
+let fx = null, noiseB = null, songI = 0;
+function fxBus() { if (fx || !actx) return fx; const d = actx.createDelay(1), fb = actx.createGain(), wet = actx.createGain(); d.delayTime.value = 0.29; fb.gain.value = 0.32; wet.gain.value = 0.28; d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(BUS.mus);
+  noiseB = actx.createBuffer(1, actx.sampleRate * 0.3, actx.sampleRate); const ch = noiseB.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1; return (fx = d); }
+// 一個音：type＝pluck（撥弦）/ bell（鐘、音樂盒）/ bass / pad
+function nt(f, t, dur, type, vol) { if (!actx || muted) return; fxBus(); const g = actx.createGain(), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = type === 'bass' ? 500 : type === 'pad' ? 900 : 2600;
+  const os = type === 'bell' ? [[f, 'sine', 1], [f * 2.76, 'sine', 0.25], [f * 5.4, 'sine', 0.08]] : type === 'pluck' ? [[f, 'triangle', 1], [f * 2, 'sine', 0.3]] : type === 'pad' ? [[f, 'sawtooth', 0.35], [f * 1.005, 'sawtooth', 0.35]] : [[f, 'sine', 1], [f * 2, 'triangle', 0.25]];
+  const att = type === 'pad' ? dur * 0.4 : 0.006; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  for (const [ff, ty, k] of os) { const o = actx.createOscillator(), og = actx.createGain(); o.type = ty; o.frequency.value = ff; og.gain.value = k; o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.05); }
+  lp.connect(g); g.connect(BUS.mus); g.connect(fx); }
+function shk(t, vol) { if (!actx || muted || !noiseB) return; const s = actx.createBufferSource(), g = actx.createGain(), hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000; s.buffer = noiseB; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); s.connect(hp); hp.connect(g); g.connect(BUS.mus); s.start(t); s.stop(t + 0.08); }
+// 每一拍呼叫一次：P＝這一拍到下一拍的真實秒數；heat＝0～1 戰況多緊
+export function musBeat(n, P, region, heat = 0.3, boss = false, hum = false) {
+  if (!actx || muted) return; fxBus(); const t = actx.currentTime + 0.01, K = KEYS[region] || 196, C = CHORDS[n % 4], fast = region === 'forge' || boss;
+  nt(K / 4 * 2 ** (C[0] / 12), t, P * 0.95, 'bass', 0.32);
+  if (n % 4 === 0) nt(K / 2 * 2 ** (C[0] / 12), t, P * 3.6, 'pad', 0.05);
+  const sub = fast ? 6 : 4, arp = [C[0], C[1], C[2], C[1] + 12, C[2], C[1]];
+  for (let i = 1; i < sub; i++) if (i % 2 || heat > 0.35 || region === 'lib') nt(K * 2 ** (arp[i % arp.length] / 12), t + P * i / sub, P / sub * 1.6, region === 'lib' ? 'bell' : 'pluck', 0.05 + heat * 0.05);
+  if (heat > 0.5) for (let i = 0; i < sub * 2; i++) shk(t + P * i / (sub * 2), i % 2 ? 0.05 : 0.09);
+  if (hum) { const d = SONG[n % SONG.length]; nt(K * 2 ** (PENTA[d] / 12), t + 0.02, P * 0.9, 'bell', 0.05); }
+}
+// 在拍上喊到人：唱出冬至的歌的下一個音
+export function musSing(region) { if (!actx || muted) return; const K = KEYS[region] || 196, d = SONG[songI++ % SONG.length]; nt(K * 2 * 2 ** (PENTA[d] / 12), actx.currentTime + 0.01, 1.1, 'bell', 0.13); }
+// 村子、營火：一個有點壞的音樂盒，慢慢轉冬至的歌。每次來的調子、快慢都不太一樣
+let box = null;
+function boxOn(on) { if (!on) { box = null; return; } if (box) return; const keys = [262, 247, 294, 233, 277], K = keys[(Math.random() * keys.length) | 0];
+  box = { K, step: 0.62 + Math.random() * 0.14, i: 0, next: 0, rest: 0 }; }
+setInterval(() => { if (!box || !actx || muted) return; const now = actx.currentTime; if (box.next < now) box.next = now + 0.1;
+  while (box.next < now + 0.8) { const b = box, i = b.i++, d = SONG[i % SONG.length], t = b.next;
+    if (i % SONG.length === 0 && i) { b.next += b.step * 6; continue; } // 一輪轉完，停一下
+    if (Math.random() > 0.06) nt(b.K * 2 ** (PENTA[d] / 12), t, 1.6, 'bell', 0.07); // 偶爾少一個音（舊了）
+    if (i % 4 === 0) { const C = CHORDS[(i >> 2) % 4]; nt(b.K / 2 * 2 ** (C[0] / 12), t, b.step * 4.2, 'pad', 0.035); nt(b.K / 4 * 2 ** (C[0] / 12), t, b.step * 3, 'bass', 0.12); }
+    b.next += b.step * (i % 8 === 7 ? 2 : 1); } }, 200);
 // 回憶、重大時刻：配樂壓低一下
 export function duck(sec = 3, to = 0.25) { if (!actx) return; const g = BUS.mus.gain, t = actx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(VOL.mus * to, t, 0.15); g.setTargetAtTime(VOL.mus, t + sec, 0.8); }
 export function tone(f, dur, type = 'sine', vol = 0.05, slide = 0) {
