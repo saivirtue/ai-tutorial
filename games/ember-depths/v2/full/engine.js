@@ -154,7 +154,7 @@ export const THEMES = {
   river: { floor: ['floor_tile_large', 'floor_dirt_large_rocky'], deco: ['banner_patternB_blue', 'banner_patternB_blue'], tint: 0xd8b8b0, cap: 0x4a3040, hemi: [0x9a6a8a, 0x140608, 0.55], moon: [0xffb090, 0.7], torch: 0xffa060, wall: 0xff8a5a, bg: 0x080306 },
   frost: { floor: ['floor_tile_large', 'floor_tile_large_rocks'], deco: ['banner_patternB_blue', 'banner_patternB_blue'], tint: 0xd0e8ff, cap: 0x5a6a80, hemi: [0x9ac8ff, 0x0a1420, 0.7], moon: [0xd0ecff, 1.0], torch: 0xa8d8ff, wall: 0xa8d8ff, bg: 0x02060c },
   echo: { floor: ['floor_tile_large', 'floor_tile_large_rocks'], deco: ['banner_patternA_red', 'banner_patternB_blue'], tint: 0xe0d0c8, cap: 0x4a4048, hemi: [0x9a8aa8, 0x181010, 0.55], moon: [0xffc8a0, 0.6], torch: 0xffa060, wall: 0xffb070, bg: 0x060404 },
-  core: { floor: ['floor_tile_large_rocks', 'floor_tile_big_grate_open'], deco: ['banner_patternA_red', 'banner_patternA_red'], tint: 0xffa888, cap: 0x3a1a14, hemi: [0xff6a3a, 0x200402, 0.55], moon: [0xff7a40, 0.8], torch: 0xff5a20, wall: 0xff3a10, bg: 0x100200 },
+  core: { floor: ['floor_tile_large', 'floor_tile_large_rocks'], deco: ['banner_patternA_red', 'banner_patternA_red'], tint: 0xffa888, cap: 0x3a1a14, hemi: [0xff6a3a, 0x200402, 0.55], moon: [0xff7a40, 0.8], torch: 0xff5a20, wall: 0xff3a10, bg: 0x100200 },
 };
 let TH = THEMES.ash;
 export function setTheme(k) { TH = THEMES[k] || THEMES.ash; hemi.color.setHex(TH.hemi[0]); hemi.groundColor.setHex(TH.hemi[1]); hemi.intensity = TH.hemi[2]; moon.color.setHex(TH.moon[0]); moon.intensity = TH.moon[1];

@@ -4,7 +4,7 @@ import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDron
 import * as fight from './fight.js?v=full';
 import { rec, dump, count } from './log.js?v=full';
 import { T, CX, EMBER, encounter, HERO, ALLOW, TEAM0, setChapter, MODE } from './rules.js?v=full';
-import { OPENING, DEPART, CAMP_SHORT, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, IDLE, JOIN, PARTY, LOSS, BEATS, END_AGAIN, CH2, CH3, MIRA_MEM, NEW_WINTER, SQ2, SQ3, MIRA_TALK, EVENTS2 } from './story.js?v=full';
+import { OPENING, DEPART, CAMP_SHORT, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, IDLE, JOIN, PARTY, LOSS, BEATS, END_AGAIN, CH2, CH3, MIRA_MEM, NEW_WINTER, SQ2, SQ3, MIRA_TALK, EVENTS2, DEPART_NG } from './story.js?v=full';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });
@@ -22,7 +22,7 @@ const CHN = { 1: '第一章・往下的路', 2: '第二章・火裡', 3: '第三
 const REG = () => REGS[SV.ch];
 const regN = k => Object.values(REGS).flat().find(r => r.k === k).n;
 const KIND = { fight: ['⚔', '骷髏', '打完撿一點餘燼'], elite: ['☠', '強敵', '比較難；打完三團裡挑一團'], rest: ['🔥', '休息', '傷全好，坐下來聊一下'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['👁', '大門', '有人守著'] };
-const KIND2 = { fight: ['⚔', '骷髏', '火裡的骷髏'], elite: ['☠', '強敵', '比較難'], rest: ['🔥', '坐下來', '傷全好，說說還記得的事'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['❄', '最裡面的門', '有人守著'] };
+const KIND2 = { fight: ['⚔', '骷髏', '打完，火裡流過兩個名字'], elite: ['☠', '強敵', '比較難；流過三個名字'], rest: ['🔥', '坐下來', '傷全好，說說還記得的事'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['❄', '最裡面的門', '有人守著'] };
 const KD = () => SV.ch === 2 ? KIND2 : KIND;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pick = a => a[Math.random() * a.length | 0];
@@ -54,7 +54,7 @@ const fireCarry = () => ({ team: [...TEAM0], tr: {}, hp: {}, emb: [], burn: { ..
 // ---------- 戰鬥：回傳 'win'／'lose' ----------
 function battle(region, kind, depth, carry, o = {}) { return new Promise(async res => {
   await fadeOut(); clean(); const enc = encounter(region, kind, depth);
-  rec(`戰鬥開始：第${SV.ch}章・${regN(region)}・${KD()[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: SV.ch === 2 ? 0 : kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, title: [regN(region), KD()[kind][1]], lines: o.lines || [] });
+  rec(`戰鬥開始：第${SV.ch}章・${regN(region)}・${KD()[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, title: [regN(region), KD()[kind][1]], lines: o.lines || [] });
   fight.onFinish((r, id) => { if (id) heard(id); res(r); }); fight.setup(); on = true; fadeIn(); }); }
 const addName = n => { if (n && !SV.names.includes(n)) { SV.names.push(n); save(); return true; } return false; };
 const heard = id => addName(EMBER[id].person[0]);
@@ -76,7 +76,7 @@ function map(o) { return new Promise(res => {
     g += `<text x="${xs}" y="${Y(i) + 5}" class="ic">${kd ? K[kd] ? K[kd][0] : '❔' : '？'}</text>`; if (kd && done) g += `<text x="${xs + 24}" y="${Y(i) + 5}" class="lb">${K[kd] ? K[kd][1] : EV[kd] ? EV[kd].n : ''}</text>`; }
   el.querySelector('svg').innerHTML = g; el.querySelector('svg').setAttribute('viewBox', `0 0 320 ${Y(N - 1) + 30}`);
   const c = o.carry, hpS = id => { const h = c && c.hp[id] ? c.hp[id] : HERO[id].hp; return `<span class="${h < HERO[id].hp * 0.5 ? 'low' : ''}">${HERO[id].n} ${h}/${HERO[id].hp}</span>`; };
-  let st = c ? `${(c.team || TEAM0).filter(id => id !== 'gren').map(hpS).join('　')}<br><small>${c.emb.length ? c.emb.map(k => `${EMBER[k].person[0]}・${EMBER[k].n}`).join('　') : SV.ch === 2 ? '火裡撿不到餘燼' : '還沒有撿到餘燼'}</small>` : '';
+  let st = c ? `${(c.team || TEAM0).filter(id => id !== 'gren').map(hpS).join('　')}<br><small>${c.emb.length ? c.emb.map(k => `${EMBER[k].person[0]}・${EMBER[k].n}`).join('　') : SV.ch === 2 ? '還沒有撿到名字' : '還沒有撿到餘燼'}</small>` : '';
   if (c && SV.ch === 3) st += `<br><small class="mira">米拉還記得 ${mira()} 件事</small>`;
   el.querySelector('.st').innerHTML = st;
   const D = el.querySelector('.doors'); D.innerHTML = '';
@@ -126,7 +126,7 @@ const hasNew = (id, visit) => id === 'mira' ? !visit.mira && (SV.met.mira ?? 0) 
 const beatOf = (list, c) => { const b = list.find(x => !SV.beats[x.k] && (!x.when || x.when(SV, c))); if (!b) return null; SV.beats[b.k] = 1; return b.fn ? b.fn(SV, c) : b.lines; };
 async function square(o = {}) {
   mode(1); setDrone('camp'); let q = []; const C = SV.ch;
-  if (o.first) q = DEPART;
+  if (o.first) q = SV.ng && DEPART_NG[SV.lastEnd] ? DEPART_NG[SV.lastEnd] : DEPART;
   else if (C === 1) { if (o.lost) { const f = FORGET.find(x => !SV.forgot.includes(x[1])); if (f && SV.forgot.length < 3) { SV.forgot.push(f[1]); q.push([f[0], f[1], { look: 'down', quiet: 1 }]); } }
     const gone = Object.keys(SV.lost).find(id => !SV.mourned[id]);
     if (gone) { SV.mourned[gone] = 1; q.push(...LOSS[gone]); } else { const b = beatOf(BEATS.square, o); q.push(...(b || pick(CAMP_SHORT))); } }

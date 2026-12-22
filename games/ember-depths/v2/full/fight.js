@@ -372,7 +372,7 @@ function playEvents() {
     else if (k === 'bread') { const v = u.v; v.c.once('Spellcast_Raise', 1.6, 0.6); smp('cloth', 0.5, 0.9); glow(v.x, 1.4, v.y, 0xffd890, 4, 0.5, { grow: 1 }); ringFx(v.x, v.y, 2.6 * T, 0xffd890, 0.5); floatT(v.x, v.y, '分麵包', '#ffe0a0', 18); learned('bread'); }
     else if (k === 'gave') { const t = a; if (t && t.v) { look(u.v, t.v, 1); floatT(t.v.x, t.v.y - 10, '咬了一口', '#ffe0a0', 13); smp('cloth', 0.35, 1.3); if (t.id === 'al' && Math.random() < 0.5) after(0.5, () => line('al', 'thanks')); } }
     else if (k === 'umbrella') { const t = a; if (t && t.v && !stats.umbN) { stats.umbN = 1; floatT(t.v.x, t.v.y, '盾罩住了', '#ffe070', 16); smp('anvil', 0.4, 1.5); } stats.umb = (stats.umb || 0) + 1; }
-    else if (k === 'rainBurn') { const v = u.v; floatT(v.x, v.y - 14, '火箭雨被燒掉了！', '#ffb040', 20); S.shake = 12; beat(0.8); }
+    else if (k === 'rainBurn') { const v = u.v; floatT(v.x, v.y - 14, ['', '火箭雨', '霜', '鐵水'][MODE.ch] + '被燒掉了！', '#ffb040', 20); S.shake = 12; beat(0.8); }
     else if (k === 'guardEnd') { const g = hero('gren'); if (g && !g.dead) floatT(g.v.x, g.v.y, '架勢解除', '#c8b890', 12); }
     else if (k === 'both') { const ar = a, nm = FOE[ar.id].n; bothN++; floatT(ar.x, ar.y, ar.id === 'archer' ? '弓手也在瞄準！' : ar.id === 'hook' ? '鉤手也在甩鍊子！' : '抄寫者也在念咒！', '#ff6040', 17); smp('bell', 0.35, 0.8);
       if (bothN === 1) { banner('兩邊一起來！', G.energy >= 5 ? `火夠兩個都接——先擋重擊，再打斷${nm}` : '火只夠一邊——保誰？'); if (!learn.both && !focusF) { slowT = 2.2; hint(G.energy >= 5 ? `重擊和${nm}一起來！<small>擋下 3＋點射 2，兩個都按</small>` : `重擊和${nm}一起來，火只夠一邊！<small>葛倫可能會自己去擋箭——但那樣誰擋重擊？</small>`); learned('both'); } } }
@@ -486,9 +486,10 @@ function tele(f) {
   const v = f.v, want = SLAM(f) ? 'guard' : 'snipe';
   if (f.id === 'hunter') { if (f.mv === 'stomp') { v.c.once('1H_Melee_Attack_Jump_Chop', 0.4, f.chan); smp('doom', 0.4, 1.1); voice('ogre', 0.5); floatT(v.x, v.y, '要踏下來了！', '#ff6040', 18); }
     else if (f.mv === 'shot') { v.c.once('2H_Ranged_Shoot', 0.5, f.chan); smp('chain', 0.4, 1.4); floatT(v.x, v.y, '瞄準了！', '#ff6040', 17); }
-    else { v.c.once('2H_Ranged_Shoot', 0.4, f.chan); smp('whoosh', 0.5, 0.6); smp('power', 0.4, 0.8); floatT(v.x, v.y, '火箭雨！', '#ff8a40', 18); } }
+    else { v.c.once('2H_Ranged_Shoot', 0.4, f.chan); smp('whoosh', 0.5, 0.6); smp('power', 0.4, 0.8); floatT(v.x, v.y, ['', '火箭雨！', '落霜！', '鐵水！'][MODE.ch], MODE.ch === 2 ? '#a8e0ff' : '#ff8a40', 18); } }
   if (f.id === 'hunter' && f.mv === 'rain' && MODE.ch === 2 && !learn.frost && !G.done) { learned('frost'); hint('落霜——地上的藍圈會落下霜<small>被打到的人會凍住一下，不能動、不能打。「擋下」時葛倫的盾罩得住身邊的人</small>'); slowT = 2.0; return; }
-  if (f.id === 'hunter' && f.mv === 'rain' && !learn.rain && !G.done) { learned('rain'); hint('火箭雨——地上的紅圈會落下火箭<small>孩子看得到會自己躲；點射打不斷。「擋下」時葛倫的盾罩得住身邊的人，阿爾的火團能把它燒掉</small>'); slowT = 2.0; return; }
+  if (f.id === 'hunter' && f.mv === 'rain' && MODE.ch === 3 && !learn.slag && !G.done) { learned('slag'); hint('鐵水——地上的紅圈會落下鐵水<small>孩子看得到會自己躲。「擋下」時葛倫的盾罩得住身邊的人，阿爾的火團能把它燒掉。米拉會唱歌補血</small>'); slowT = 2.0; return; }
+  if (f.id === 'hunter' && f.mv === 'rain' && MODE.ch === 1 && !learn.rain && !G.done) { learned('rain'); hint('火箭雨——地上的紅圈會落下火箭<small>孩子看得到會自己躲；點射打不斷。「擋下」時葛倫的盾罩得住身邊的人，阿爾的火團能把它燒掉</small>'); slowT = 2.0; return; }
   if (f.id === 'hunter') return;
   if (f.id === 'brute') { v.c.once('1H_Melee_Attack_Jump_Chop', 0.32, f.chan); voice('ogre', 0.6); smp('doom', 0.35, 1.3); floatT(v.x, v.y, '舉起斧頭了！', '#ff6040', 18); }
   else if (f.id === 'archer') { v.c.once('2H_Ranged_Shoot', 0.5, f.chan); smp('chain', 0.3, 1.8); floatT(v.x, v.y, '瞄準', '#ff6040', 15); }
@@ -537,7 +538,7 @@ function wave(w) {
 }
 function finish() {
   rec(`戰鬥${G.done === 'win' ? '贏' : '輸'}・${Math.round(G.t)}秒・倒地${stats.downs || 0}次・擋下${stats.blocked || 0}・打斷${stats.broke || 0}・火團${stats.fire || 0}・倒下：${G.party.filter(p => p.dead).map(p => LOOK[p.id].n).join('、') || '沒有'}`);
-  const my = G; setTimeout(() => { if (G !== my) return; if (G.done === 'win' && run && run.enc && run.enc.kind === 'boss') { ended = true; return onEnd && onEnd('win'); } if (G.done === 'win' && run) { if (MODE.ch === 2) { ended = true; return onEnd && onEnd('win'); } return rest(); } showEnd(); }, G.done === 'win' && G.enc && G.enc.kind === 'boss' ? 2600 : 1900); hint(''); slowT = 0;
+  const my = G; setTimeout(() => { if (G !== my) return; if (G.done === 'win' && run && run.enc && run.enc.kind === 'boss') { ended = true; return onEnd && onEnd('win'); } if (G.done === 'win' && run) { if (MODE.ch === 2) { if (run.emberN) return emberPick(run.emberN, id => { if (id) addEmber(G, id); ended = true; onEnd && onEnd('win', id); }); ended = true; return onEnd && onEnd('win'); } return rest(); } showEnd(); }, G.done === 'win' && G.enc && G.enc.kind === 'boss' ? 2600 : 1900); hint(''); slowT = 0;
   if (G.done === 'win') { smp('win', 0.7); duck(4, 0.3); for (const p of liveP(G)) after(0.4, () => p.v.c.once('Cheer', 1, 99)); after(0.6, () => say('fia', '贏了！', 2)); after(1.1, () => say('al', '呼……', 1.6)); }
   else { smp('lose', 0.7); setDrone('quiet'); }
 }

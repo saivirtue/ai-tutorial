@@ -165,7 +165,7 @@ export const costOf = (G, k) => downOf(G, k) ? UP_COST : k === 'fire' && em(G, '
 export function addEmber(G, id) { const c = EMBER[id].call; if (c) for (const e of [...G.emb]) if (EMBER[e].call === c) G.emb.delete(e); G.emb.add(id); }
 // 三選一：不重複已經有的；有路線之後，至少一個同路線
 export const ALLOW = new Set(); // 回不來的村民：他們的火會出現在下面
-export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (!EMBER[k].hidden || ALLOW.has(k))), out = [];
+export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (!EMBER[k].hidden || ALLOW.has(k)) && (MODE.ch !== 2 || (EMBER[k].who !== 'al' && !['pierce', 'counter', 'small'].includes(k)))), out = []; // 第二章：阿爾不在；伊妲、哈克、老歐自己就在隊上
   const lost = pool.filter(k => ALLOW.has(k)); if (lost.length && Math.random() < 0.6) out.push(lost[Math.random() * lost.length | 0]);
   const lines = new Set([...H].map(k => EMBER[k].line)), same = pool.filter(k => lines.has(EMBER[k].line));
   if (same.length && !out.length) out.push(same[Math.random() * same.length | 0]);
