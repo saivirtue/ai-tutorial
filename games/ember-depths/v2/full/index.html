@@ -43,7 +43,7 @@
     .sk.dead { opacity: .3; filter: grayscale(1); } .sk:active { transform: scale(.94); }
     .sk.flash { animation: fl .3s; }
     /* 第一章：葛倫在下面敲鐵。拍子條走滿＝「叮」；那一下按鈕發金光 */
-    #beatBar { height: 6px; margin: 0 2px 6px; border-radius: 3px; background: #2a1c18; position: relative; overflow: hidden; border: 1px solid #4a3020; } #beatBar.hide { display: none; }
+    #beatBar { height: 10px; margin: 0 26px 6px 2px; border-radius: 5px; background: #2a1c18; position: relative; overflow: hidden; border: 1px solid #4a3020; } #beatBar.hide { display: none; } #beatBar::after { content: '🔨'; position: fixed; margin-left: 4px; font-size: 15px; line-height: 10px; right: 12px; } #beatBar { overflow: visible; } #beatBar i { border-radius: 5px; }
     #beatBar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #6a4a20, #ffd060); }
     #beatBar.hit { animation: bhit .45s; } #beatBar.echo { animation: becho .35s; } #beatBar.lock i { background: #555; }
     @keyframes bhit { 0% { box-shadow: 0 0 18px #ffe070; background: #ffe070; } 100% { box-shadow: none; } }

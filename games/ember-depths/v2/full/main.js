@@ -134,7 +134,7 @@ async function square(o = {}) {
   else { if (!SV.seen.home3) { SV.seen.home3 = 1; q.push(...CH3.home(mira())); } else { if (o.lost) q.push(...CH3.back(mira())); const b = beatOf(SQ3, o); if (b) q.push(...b); else if (!o.lost) q.push(...pick(SQ3.short)); } }
   save(); await scene({ region: 'hall', ...squareSet(), q, c: { x: CX, y: 7.9 * T }, fire: false, wide: 6.6, carry: { team: C === 3 ? ['gren', 'fia', 'al'] : [...TEAM0], tr: {}, hp: {}, emb: [] } });
   const visit = {};
-  for (;;) {
+  for (;;) { if (o.first) break; // 第一次：說完就下井（村子回來再逛）
     const V = VIL2(), tags = {}; for (const id of Object.keys(V)) { if (SV.lost[id]) continue; const met = SV.met[id] !== undefined; tags[id] = { t: met || id === 'mira' ? V[id].n : '？', d: '', dot: hasNew(id, visit) }; }
     const go = $('goDown'); go.classList.remove('hide');
     const id = await new Promise(res => { fight.village({ c: W, tags, spots: C === 3 ? { gren: [0, 1.15], fia: [-0.95, 0.8], al: [0.95, 0.8] } : undefined }, res); go.onclick = () => { smp('door', 0.5, 1.2); res(null); }; });

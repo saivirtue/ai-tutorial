@@ -115,10 +115,10 @@ export function setChapter(ch) { MODE.ch = ch; if (!HERO0.gren) for (const k in 
   // 第一章：葛倫在下面沒回來。孩子們跟著他敲鐵的聲音往下找；酒館的莫娜帶頭（站在葛倫的位置），烤麵包的洛克背麵包
   if (ch === 1) { TEAM0 = ['gren', 'fia', 'al', 'rock']; VIL = u => true; DOWN = 14; VM = 1.35; UP_COST = 3;
     Object.assign(HERO.gren, { n: '莫娜', hp: 74, atk: 4, cd: 1.15, sp: 2.6 * T, reach: 0.9 * T, r: 0.34 * T });
-    DM = +(globalThis.__DM || 2.0); VM = +(globalThis.__VM || 1.5);
+    DM = +(globalThis.__DM || 2.3); VM = +(globalThis.__VM || 1.5);
     Object.assign(SKILL.guard, { n: '頂住', call: '莫娜，頂住！', d: '莫娜衝到最危險的地方舉盾 2.5 秒：敵人都衝著她，重擊被擋下，重兵露出破綻。' }); }
   BEAT.on = ch !== 2; // 第一章：葛倫在下面敲鐵；第三章：米拉哼冬至的歌；第二章在火裡，上面的聲音傳不下來
-  if (ch === 2) { E2 = 1.15; TEAM0 = ['gren', 'fia', 'mona', 'rock']; VIL = u => true; DOWN = 8; VM = 1.12; UP_COST = 0; DM = +(globalThis.__DM2 || 1.8);
+  if (ch === 2) { E2 = +(globalThis.__E2 || 1.3); TEAM0 = ['gren', 'fia', 'mona', 'rock']; VIL = u => true; DOWN = 8; VM = 1.12; UP_COST = 0; DM = +(globalThis.__DM2 || 2.2);
     Object.assign(HERO.fia, { n: '伊妲', hp: 22 }); Object.assign(HERO.mona, { n: '哈克', hp: 42 }); Object.assign(HERO.rock, { n: '老歐', hp: 38 });
     SKILL.snipe.call = '伊妲！'; SKILL.shove.call = '哈克！'; SKILL.bread.call = '老歐！'; }
   if (ch === 3) { TEAM0 = ['gren', 'fia', 'al', 'rock']; VIL = u => true; DOWN = 6; VM = 1.15; UP_COST = 0;
@@ -192,7 +192,7 @@ export const SLAM = f => f.id === 'brute' || (f.id === 'hunter' && f.mv === 'sto
 export const E_MAX = 10, E_RATE = 1 / 2.2, WEAK = 3.5, WEAK_MUL = 3;
 // 第一章：葛倫在下面敲鐵。跟著敲的那一下喊人（拍上）：不用火，而且更有力（點射更痛、火團更大、頂得更久、麵包更多、喊起來的人站得更穩）。一拍只算一次
 //   p：一拍幾秒（越往下越快）；slow：倒下越多次，敲得越慢（他累了）；pre／post：拍前、拍後多久算拍上
-export const BEAT = { on: false, p: 2.3, slow: 0, pre: 0.22, post: 0.36, pow: 1.5, er: +(globalThis.__ER || 0.5) }; // er：第一章火回得比較慢（拍子才是主要的火）
+export const BEAT = { on: false, p: 2.3, slow: 0, pre: 0.25, post: 0.45, pow: 1.5, er: +(globalThis.__ER || 0.5) }; // er：第一章火回得比較慢（拍子才是主要的火）
 const BEAT_P = { hall: 2.3, lib: 2.15, forge: 2.0, echo: 2.1, core: 1.9 };
 export const onBeat = G => BEAT.on && !G.beatUsed && G.t >= (G.lockTo || 0) && (G.sinceBeat < BEAT.post || G.beatT < BEAT.pre);
 const pw = (G, o) => o && o.pow ? BEAT.pow : 1;

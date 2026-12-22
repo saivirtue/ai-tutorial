@@ -84,14 +84,14 @@ const after = (t, f) => later.push({ t, f });
 // 兩個地方的樣子和開場
 const PLACE = {
   hall: { theme: 'ash', props: [['rubble_half', 1.4, 2.6], ['torch_mounted', 1.2, 4.8], ['torch_mounted', 7.8, 4.6], ['rubble_half', 7.5, 7.2], ['candle_triple', 1.6, 9.4], ['box_large', 7.5, 9.3, 0.8]],
-    w1: '迴廊裡的骷髏', w2: '重兵', intro: ['灰燼迴廊', '往下的第一段路'], lines: [['gren', '跟緊我。米拉走過這裡。', 2.4], ['al', '地、地上都是灰……', 1.8], ['fia', '踩著灰走，腳步聲比較小。', 2.2]],
-    door: '重兵——他舉起斧頭的時候，圈裡的人都會中', doorLines: [['al', '那、那個好大……', 2], ['gren', '別怕，待在我看得到的地方。', 2.2]] },
+    w1: '迴廊裡的骷髏', w2: '重兵', intro: ['灰燼迴廊', '往下的第一段路'], lines: [['gren', '跟緊我。葛倫走過這裡。', 2.4], ['al', '地、地上都是灰……', 1.8], ['rock', '灰上有腳印。很大的。', 2.2]],
+    door: '重兵——他舉起斧頭的時候，圈裡的人都會中', doorLines: [['al', '那、那個好大……', 2], ['gren', '我頂著。你們聽拍子。', 2.2]] },
   lib: { theme: 'lib', props: [['shelf_small_candles', 1.5, 2.2], ['shelf_small_candles', 7.5, 2.6], ['candle_triple', 1.6, 5.2], ['table_medium', 7.4, 6.0], ['stool', 1.7, 9.4], ['candle_triple', 7.4, 9.6]],
-    w1: '攔路的骷髏', w2: '重兵', intro: ['攔路的骷髏', '他們會自己判斷。你喊的時候，他們用自己的方式去做'], lines: [['gren', '阿爾、菲雅，站我後面。', 2.2], ['al', '……嗯。', 1.4]],
-    door: '重兵——他舉起斧頭的時候，圈裡的人都會中', doorLines: [['al', '那、那個好大……', 2], ['gren', '別怕，待在我看得到的地方。', 2.2]] },
+    w1: '攔路的骷髏', w2: '重兵', intro: ['攔路的骷髏', '他們會自己判斷。你喊的時候，他們用自己的方式去做'], lines: [['gren', '阿爾、菲雅，站我後面。', 2.2], ['rock', '……書好多。', 1.6]],
+    door: '重兵——他舉起斧頭的時候，圈裡的人都會中', doorLines: [['al', '那、那個好大……', 2], ['gren', '我頂著。你們聽拍子。', 2.2]] },
   forge: { theme: 'forge', props: [['barrel_large', 1.4, 2.4], ['keg', 7.6, 2.8], ['crates_stacked', 1.5, 6.0], ['barrel_small_stack', 7.5, 6.4], ['torch_mounted', 1.2, 8.6], ['keg', 7.6, 9.5]],
     w1: '鉤手', w2: '熔爐的重兵', intro: ['熔爐前廳', '地上的鐵柵會噴火。鉤手會把人拖過去'], lines: [['gren', '腳下的鐵柵會噴火，看著點。', 2.4], ['fia', '還有那個拿鍊子的。', 1.8], ['al', '會、會噴火……', 1.6]],
-    door: '熔爐的重兵砸得特別重——舉斧的時候一定要擋', doorLines: [['al', '它、它身上在冒煙……', 2], ['gren', '那一下我來擋。你們躲好。', 2.2]] },
+    door: '熔爐的重兵砸得特別重——舉斧的時候一定要擋', doorLines: [['al', '它、它身上在冒煙……', 2], ['gren', '那一下我來頂。你們躲好。', 2.2]] },
 };
 // 第二章：火裡
 const FPROPS = [['barrel_large', 1.4, 2.4], ['keg', 7.6, 2.8], ['crates_stacked', 1.5, 6.0], ['barrel_small_stack', 7.5, 6.4], ['torch_mounted', 1.2, 8.6], ['keg', 7.6, 9.5]];
@@ -117,7 +117,7 @@ let lv = 'forge', ventMesh = []; const bossBar = {};
 export function setLevel(k, r = null) { lv = k; run = r; }
 export const carryOut = () => G && G.done === 'win' ? remember(G) : null;
 // 這一場回不來的村民（倒地沒被叫起來、或整場輸了時還倒在地上）
-export const goneOut = () => G && MODE.ch === 1 ? G.party.filter(u => VIL(u) && u.dead && (u.gone || G.done !== 'win')).map(u => u.id) : [];
+export const goneOut = () => []; // 現在的第一章：莫娜、洛克是隊上的人，倒下不會回不來
 export function setup() {
   const PL = PLACE[lv]; setTheme(PL.theme); buildArena(7, 11); hemi.intensity = lv === 'forge' ? 0.95 : 1.05; lights();
   for (const [k, x, y, s] of PL.props) addProp(k, x * T, y * T, s || 1);
@@ -158,7 +158,7 @@ function buildEnergyBar() { $('enBar').innerHTML = Array.from({ length: E_MAX },
 let banT = 0;
 function banner(a, b = '') { const el = $('banner'); el.querySelector('b').textContent = a; el.querySelector('span').textContent = b; el.style.opacity = 1; clearTimeout(banT); banT = setTimeout(() => { el.style.opacity = 0; }, 2400); }
 const ME = s => MODE.ch === 1 && typeof s === 'string' ? s.replace(/葛倫叔/g, '莫娜姊').replace(/葛倫/g, '莫娜').replace(/「擋下」/g, '「頂住」') : s; // 第一章：帶頭的是莫娜
-function hint(s) { const el = $('hint'); if (s) el.innerHTML = ME(s); el.style.opacity = s ? 1 : 0; }
+function hint(s, raw) { const el = $('hint'); if (s) el.innerHTML = raw ? s : ME(s); el.style.opacity = s ? 1 : 0; }
 function waveLabel() { const PL = PLACE[lv], E = G.enc; $('wave').textContent = (E && E.kind === 'boss' ? FOE.hunter.n : `${run && run.title ? run.title[0] : LEVELS[lv].n}・第 ${G.wave + 1} 波／${E ? E.waves.length : 2}`) + (MODE.ch === 3 && miraN ? `　🕯米拉記得 ${miraN()}` : ''); }
 let miraN = null; export const setMiraN = f => { miraN = f; };
 function bubble(v, s, t = 1.8) { for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].v === v) bubbles.splice(i, 1); bubbles.push({ v, s, t }); }
@@ -409,9 +409,9 @@ const memLines = c => { const L = []; for (const id of ['gren', 'fia', 'al']) fo
 function memCap(id, k) { const M = memOf(id, k); if (!M) return false; memN[k] = (memN[k] || 0) + 1; return true; }
 function beatFx(n) { const loud = { hall: 0.22, lib: 0.28, forge: 0.36 }[lv] || 0.3, boss = G.enc && G.enc.kind === 'boss'; if (MODE.ch === 3) smp('bell', 0.3, n % 4 ? 1.0 : 1.19); else smp('anvil', boss ? 0.5 : loud, boss ? 1.05 : 0.9);
   const bb = $('beatBar'); if (bb) { bb.classList.remove('hit'); void bb.offsetWidth; bb.classList.add('hit'); }
-  if (lv === 'lib' && !boss) after(G.beatP * 0.5, () => { if (!G || G.done) return; smp('anvil', 0.12, 0.7); const b2 = $('beatBar'); if (b2) { b2.classList.remove('echo'); void b2.offsetWidth; b2.classList.add('echo'); } if (!learn.echo) { learned('echo'); hint('書庫有回音<small>小聲的那一下是回音，不算。看拍子條走滿才是葛倫叔敲的</small>'); slowT = 1.4; } });
+  if (lv === 'lib' && !boss) after(G.beatP * 0.5, () => { if (!G || G.done) return; smp('anvil', 0.12, 0.7); const b2 = $('beatBar'); if (b2) { b2.classList.remove('echo'); void b2.offsetWidth; b2.classList.add('echo'); } if (!learn.echo) { learned('echo'); hint('書庫有回音<small>小聲的那一下是回音，不算。看拍子條走滿才是葛倫叔敲的</small>', 1); slowT = 1.4; } });
   if (MODE.ch === 3 && !learn.song && intro <= 0 && n >= 2) { learned('song'); hint('米拉在哼冬至的歌<small>跟第一章一樣：拍子條走滿的那一下喊人，不用火、更有力</small>'); slowT = 1.8; }
-  if (MODE.ch === 1 && !learn.beat && intro <= 0 && n >= 2) { learned('beat'); hint('聽——葛倫叔在下面敲鐵<small>拍子條走滿「叮」的那一下，按鈕會發金光：這時候喊人<b>不用火，而且更有力</b>。沒火又亂喊，大家會愣住</small>'); slowT = 2.4; } }
+  if (MODE.ch === 1 && !learn.beat && intro <= 0 && n >= 2) { learned('beat'); hint('聽——葛倫叔在下面敲鐵<small>拍子條走滿「叮」的那一下，按鈕會發金光：這時候喊人<b>不用火，而且更有力</b>。沒火又亂喊，大家會愣住</small>', 1); slowT = 2.4; } }
 function beat(t = 0.7) { if (focusF || slowT > 0 || beatCd > 0 || G.done) return; beatT = t; beatCd = 3; }
 // 上方字幕拿掉了（替玩家下結論、洩題）；只留角色自己頭上的話
 function caption() { cap = null; }
@@ -581,9 +581,29 @@ const TOPICS = [
   ['clean', S => S.kidDmg <= 4, [[['fia', '太簡單了吧。'], ['gren', '別大意，越往下越難走。'], ['al', '還、還有更下面喔……']]]],
   ['rest', () => true, [[['gren', '喘口氣。'], ['al', '……嗯。'], ['fia', '我去看一下前面。']], [['al', '好安靜……'], ['fia', '安靜才好。']]]],
 ];
+// 現在的第一章：莫娜帶頭、洛克背麵包（說話的 gren＝莫娜）
+const TOPICS1 = [
+  ['fellAl', S => S.fell.al, [[['fia', '……阿爾。'], ['al', '我、我沒事……只是腳軟。'], ['gren', '喊你的時候要應。'], ['al', '……有、有應啊。']]]],
+  ['fellFia', S => S.fell.fia, [[['al', '菲、菲雅姊……'], ['fia', '吵死了，我只是……躺一下。'], ['rock', '吃一口。'], ['fia', '……硬死了。']]]],
+  ['fellMona', S => S.fell.gren, [[['al', '莫、莫娜姊……你剛才……'], ['gren', '沒事。'], ['fia', '你在發抖。'], ['gren', '……是冷。']]]],
+  ['fellRock', S => S.fell.rock, [[['fia', '洛克哥，你倒下的時候麵包撒了一地。'], ['rock', '……撿回來了。'], ['al', '都、都是灰……'], ['rock', '灰也是麵粉。']]]],
+  ['onb', S => (S.onb || 0) >= 6, [[['al', '你、你們有沒有發現……跟著敲的聲音喊，大家都變得好準。'], ['fia', '因為那是葛倫叔。'], ['gren', '他敲了一輩子鐵。節奏比誰都穩。']]]],
+  ['miss', S => (S.miss || 0) >= 2, [[['fia', '剛剛是誰亂喊的？'], ['al', '……'], ['gren', '等那一聲。他敲，我們再動。']]]],
+  ['hookAl', S => S.hookedBy.al, [[['al', '那、那個鍊子……'], ['gren', '我在。它拖不走你。'], ['fia', '你剛剛叫得超大聲。'], ['al', '才、才沒有！']]]],
+  ['hookFia', S => S.hookedBy.fia, [[['fia', '那個甩鍊子的，下次我第一個射他。'], ['rock', '先把手包好。']]]],
+  ['found', S => S.found.al, [[['fia', '你剛剛跑哪去了？'], ['al', '我、我躲在洛克哥後面……'], ['rock', '他躲得很好。我都沒發現。']]]],
+  ['burstKid', S => S.burstHit.al || S.burstHit.fia, [[['al', '我的頭髮……是不是焦了？'], ['rock', '焦了一塊。'], ['al', '真的假的！'], ['rock', '……烤得剛好。']]]],
+  ['fireScared', S => S.fireScared, [[['al', '我、我剛剛手一直抖……可是火出來了！'], ['rock', '看到了。'], ['al', '真的？'], ['rock', '火團那麼大，誰看不到。']]]],
+  ['broke', S => S.broke >= 3, [[['fia', '剛剛打斷了幾次？三次？四次？'], ['al', '……好厲害。'], ['fia', '聽不到。'], ['al', '好厲害啦！']]]],
+  ['shield', S => (S.bodyFor.al || 0) + (S.bodyFor.fia || 0) >= 2, [[['al', '莫、莫娜姊，你的盾……都是洞了。'], ['gren', '還能用。'], ['gren', '我哥的盾，比這個還爛。他也沒換。']]]],
+  ['scared', S => S.scared >= 3, [[['al', '我、我是不是很沒用……'], ['rock', '你很有用。你一怕，大家就會圍過來。'], ['al', '……那、那是有用嗎？'], ['fia', '……算吧。']]]],
+  ['vent', S => S.ventBy.al || S.ventBy.fia, [[['al', '我的鞋底……熱熱的。'], ['fia', '你踩到鐵柵上了吧。'], ['gren', '看腳下。鐵柵紅了就跳開。']]]],
+  ['clean', S => S.kidDmg <= 4, [[['fia', '太簡單了吧。'], ['gren', '別大意。'], ['rock', '……還在敲。往下走。']]]],
+  ['rest', () => true, [[['gren', '喘口氣。'], ['rock', '……還在敲。'], ['al', '嗯。']], [['al', '好安靜……'], ['fia', '安靜才好。'], ['rock', '不。你聽。'], ['rock', '……叮。']]]],
+];
 // 第一次到某個地方，多一兩句（主線的線索，不說破）
-const PLACE_TALK = { hall: [['al', '這、這條直直的線，是米拉姊畫的。', { map: 1 }], ['fia', '歪歪的那條是你的吧。'], ['al', '……我手會抖嘛。']],
-  lib: [['al', '書架上……一排一排都是名字。'], ['fia', '誰會把名字寫在這種地方。'], ['gren', '……走吧。']] };
+const PLACE_TALK = { hall: [['rock', '阿爾，地圖上那兩條線……'], ['al', '直的是米拉姊，歪的是葛倫叔。', { map: 1 }], ['al', '第三條……是我們的。'], ['fia', '畫直一點。']],
+  lib: [['al', '書架上……一排一排都是名字。'], ['rock', '……我爸的名字，會在這裡嗎？'], ['gren', '……走吧。']] };
 // 菲雅的「為什麼」：她的習慣出現夠多次之後，在休息時說一次（三句、握著繃帶）
 const WHY_LINES = ask => [[ask, '……你為什麼一直回頭看？', { quiet: 1 }], ['fia', '這是我爸的繃帶。', { grip: 1, look: 'down' }], ['fia', '他下去那年，我在村口等了一整個冬天。', { grip: 1, look: 'down' }], ['fia', '……他的箭，應該還在下面。', { grip: 0, look: 'up', bell: 1 }]];
 function talk() {
@@ -591,7 +611,7 @@ function talk() {
   const fia = alive('fia'), ask = alive('al') ? 'al' : 'gren';
   if (fia && !habit.why && (habit.n || 0) >= WHY_AT && lv !== 'forge') { habit.why = 1; saveHabit(); return WHY_LINES(ask); }
   if (PLACE_TALK[lv] && !seen['p_' + lv] && alive('al')) { saw('p_' + lv); L.push(...PLACE_TALK[lv]); }
-  for (const [k, ok, V] of TOPICS) { if (used[k] || !ok(stats)) continue; const v = pick(V); if (!v.every(([id]) => alive(id))) continue; used[k] = 1; L.push(...v); break; }
+  for (const [k, ok, V] of MODE.ch === 1 ? TOPICS1 : TOPICS) { if (used[k] || !ok(stats)) continue; const v = pick(V); if (!v.every(([id]) => alive(id))) continue; used[k] = 1; L.push(...v); break; }
   return L;
 }
 // 一趟的終點：熔爐前廳打完，大門前找到米拉的提燈
