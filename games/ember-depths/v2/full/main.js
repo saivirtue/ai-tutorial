@@ -4,7 +4,7 @@ import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDron
 import * as fight from './fight.js?v=full';
 import { rec, dump, count } from './log.js?v=full';
 import { T, CX, EMBER, encounter, HERO, ALLOW, TEAM0, setChapter, MODE } from './rules.js?v=full';
-import { OPENING, DEPART, CAMP_SHORT, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, IDLE, JOIN, PARTY, LOSS, BEATS, END_AGAIN, CH2, CH3, MIRA_MEM, NEW_WINTER, SQ2, SQ3, MIRA_TALK, EVENTS2, DEPART_NG } from './story.js?v=full';
+import { OPENING, DEPART, CAMP_SHORT, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, IDLE, JOIN, PARTY, LOSS, BEATS, END_AGAIN, CH2, CH3, MIRA_MEM, NEW_WINTER, SQ2, SQ3, MIRA_TALK, EVENTS2, DEPART_NG, KNOWN, KNOWN1 } from './story.js?v=full';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });
@@ -21,8 +21,8 @@ const REGS = { 1: [{ k: 'hall', n: '灰燼迴廊' }, { k: 'lib', n: '沉默書�
 const CHN = { 1: '第一章・往下的路', 2: '第二章・火裡', 3: '第三章・回聲' };
 const REG = () => REGS[SV.ch];
 const regN = k => Object.values(REGS).flat().find(r => r.k === k).n;
-const KIND = { fight: ['⚔', '骷髏', '打完撿一點餘燼'], elite: ['☠', '強敵', '比較難；打完三團裡挑一團'], rest: ['🔥', '休息', '傷全好，坐下來聊一下'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['👁', '大門', '有人守著'] };
-const KIND2 = { fight: ['⚔', '骷髏', '打完，火裡流過兩個名字'], elite: ['☠', '強敵', '比較難；流過三個名字'], rest: ['🔥', '坐下來', '傷全好，說說還記得的事'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['❄', '最裡面的門', '有人守著'] };
+const KIND = { fight: ['⚔', '骷髏', '打完撿一點餘燼'], elite: ['☠', '強敵', '比較難；打完三團裡挑兩團'], rest: ['🔥', '休息', '傷全好；下一場一開始火是滿的'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['👁', '大門', '有人守著'] };
+const KIND2 = { fight: ['⚔', '骷髏', '打完，火裡流過兩個名字'], elite: ['☠', '強敵', '比較難；流過三個名字，挑兩個'], rest: ['🔥', '坐下來', '傷全好；下一場火是滿的'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['❄', '最裡面的門', '有人守著'] };
 const KD = () => SV.ch === 2 ? KIND2 : KIND;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pick = a => a[Math.random() * a.length | 0];
@@ -31,6 +31,7 @@ const M3 = q => q.map(l => l[0] === 'mira' ? ['rock', ...l.slice(1)] : l); // �
 // 換章：誰在、叫什麼、首領是誰
 const mode = ch => { setChapter(ch); fight.chapter(ch); };
 fight.setMiraN(() => mira());
+fight.setKnown(id => SV.ch === 1 ? KNOWN1[id] || KNOWN[id] : SV.ch === 3 ? KNOWN[id] : null); // 撿到一團火：認得那個人的家人會開口
 fight.setPull(() => { if (SV.mlost >= MIRA_MEM.length) return '（已經沒有東西可以忘了）'; const t = MIRA_MEM[SV.mlost]; SV.mlost++; save(); return t; });
 
 // ---------- 畫面迴圈 ----------
@@ -54,8 +55,8 @@ const fireCarry = () => ({ team: [...TEAM0], tr: {}, hp: {}, emb: [], burn: { ..
 // ---------- 戰鬥：回傳 'win'／'lose' ----------
 function battle(region, kind, depth, carry, o = {}) { return new Promise(async res => {
   await fadeOut(); clean(); const enc = encounter(region, kind, depth);
-  rec(`戰鬥開始：第${SV.ch}章・${regN(region)}・${KD()[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, title: [regN(region), KD()[kind][1]], lines: o.lines || [] });
-  fight.onFinish((r, id) => { if (id) heard(id); res(r); }); fight.setup(); on = true; fadeIn(); }); }
+  rec(`戰鬥開始：第${SV.ch}章・${regN(region)}・${KD()[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, emberT: kind === 'elite' ? 2 : 1, title: [regN(region), KD()[kind][1]], lines: o.lines || [] });
+  fight.onFinish((r, id) => { if (id) [].concat(id).forEach(heard); res(r); }); fight.setup(); on = true; fadeIn(); }); }
 const addName = n => { if (n && !SV.names.includes(n)) { SV.names.push(n); save(); return true; } return false; };
 const heard = id => addName(EMBER[id].person[0]);
 // 輸了：結算卡上的「回營火」
@@ -104,7 +105,7 @@ function squareSet() { const t = SV.told, X = x => x * T;
     { id: 'popo', x: X(3.0), y: X(6.3), face: 0.3, anim: null },
     { id: 'tak', x: X(6.1), y: X(6.3), face: Math.PI * 0.9, anim: ['1H_Ranged_Shoot', 0.3] },
     { id: 'mimi', x: X(3.1), y: X(9.0), face: Math.PI * 0.55, anim: ['Spellcast_Raise', 0.35] },
-    t.he ? { id: 'he', x: X(5.6), y: X(8.7), face: -Math.PI / 2, anim: null } : { id: 'he', x: X(5.8), y: X(9.2), face: 0.2, anim: ['1H_Melee_Attack_Stab', 0.4] }].filter(n => !SV.lost[n.id]);
+    t.he ? { id: 'he', x: X(5.6), y: X(8.7), face: -Math.PI / 2, anim: null } : { id: 'he', x: X(5.8), y: X(9.2), face: 0.2, anim: ['1H_Melee_Attack_Stab', 0.4] }].filter(n => !SV.lost[n.id] && !(SV.ch === 1 && (n.id === 'mona' || n.id === 'rock')));
   if (SV.ch === 3) npcs.push({ id: 'mira', x: X(4.5), y: X(5.4), face: Math.PI / 2, anim: null }); // 米拉坐在井邊
   const props = [['table_medium', 3.0, 4.7], ['keg', 6.7, 3.8], ['crates_stacked', 7.4, 2.9], ['stool', 6.4, 6.4], ['stool', 2.8, 6.5, 0.8], ['barrel_small_stack', 1.6, 3.3], ['torch_mounted', 1.2, 5.6], ['torch_mounted', 7.8, 6.0], ['banner_patternA_red', 4.5, 2.4]];
   if (!t.he) props.push(['barrel_large', 6.5, 9.5, 0.75]);
@@ -113,7 +114,7 @@ function squareSet() { const t = SV.told, X = x => x * T;
   if (SV.lost.rock) props.push(['stool', 3.0, 4.1, 0.8], ['candle_triple', 3.3, 3.8, 0.7]);
   const sprouts = []; for (let i = 0; i < 5; i++) sprouts.push([X(2.6 + i * 0.3), X(9.55)]); if (t.mimi) for (let i = 0; i < 5; i++) sprouts.push([X(2.7 + i * 0.3), X(9.9)]);
   return { npcs, props, sprouts, well: W, loud: t.popo ? 1 : 0 }; }
-const VIL2 = () => SV.ch === 3 ? { ...VILLAGERS, mira: MIRA_TALK } : VILLAGERS;
+const VIL2 = () => SV.ch === 3 ? { ...VILLAGERS, mira: MIRA_TALK } : (({ mona, rock, ...v }) => v)(VILLAGERS); // 第一章：莫娜、洛克跟著下去了
 function nextTalk(id, visit) { const V = VIL2()[id];
   if (id === 'mira') { const L = MIRA_TALK.lines(mira()); const i = SV.met.mira ?? 0; if (!visit.mira && i < L.length) { SV.met.mira = i + 1; visit.mira = 1; return L[i]; } SV.met.mira = SV.met.mira ?? 0; return [['mira', pick(MIRA_TALK.idle(mira()))]]; }
   if (heardOf(id) && !SV.told[id]) { SV.told[id] = 1; return V.heard; }
@@ -121,18 +122,17 @@ function nextTalk(id, visit) { const V = VIL2()[id];
   if (canJoin(id)) { SV.joined[id] = 1; visit[id] = 1; return JOIN[id]; }
   const i = SV.met[id] ?? 0; if (!visit[id] && i < V.talk.length) { SV.met[id] = i + 1; visit[id] = 1; return V.talk[i]; }
   if (SV.met[id] === undefined) SV.met[id] = 0; return [[id, pick(IDLE[id])]]; }
-const canJoin = id => SV.ch === 1 && JOIN[id] && !SV.joined[id] && !SV.lost[id] && (SV.met[id] ?? 0) >= 2;
+const canJoin = () => false; // 第一章：莫娜、洛克本來就在隊上
 const hasNew = (id, visit) => id === 'mira' ? !visit.mira && (SV.met.mira ?? 0) < MIRA_TALK.lines(mira()).length : (heardOf(id) && !SV.told[id]) || canJoin(id);
 const beatOf = (list, c) => { const b = list.find(x => !SV.beats[x.k] && (!x.when || x.when(SV, c))); if (!b) return null; SV.beats[b.k] = 1; return b.fn ? b.fn(SV, c) : b.lines; };
 async function square(o = {}) {
-  mode(1); setDrone('camp'); let q = []; const C = SV.ch;
+  const C = SV.ch; mode(C === 3 ? 3 : 1); setDrone('camp'); let q = [];
   if (o.first) q = SV.ng && DEPART_NG[SV.lastEnd] ? DEPART_NG[SV.lastEnd] : DEPART;
   else if (C === 1) { if (o.lost) { const f = FORGET.find(x => !SV.forgot.includes(x[1])); if (f && SV.forgot.length < 3) { SV.forgot.push(f[1]); q.push([f[0], f[1], { look: 'down', quiet: 1 }]); } }
-    const gone = Object.keys(SV.lost).find(id => !SV.mourned[id]);
-    if (gone) { SV.mourned[gone] = 1; q.push(...LOSS[gone]); } else { const b = beatOf(BEATS.square, o); q.push(...(b || pick(CAMP_SHORT))); } }
+    const b = beatOf(BEATS.square, o); q.push(...(b || pick(CAMP_SHORT))); }
   else if (C === 2) { const b = beatOf(SQ2, o); q.push(...(b || pick(SQ2.short))); }
   else { if (!SV.seen.home3) { SV.seen.home3 = 1; q.push(...CH3.home(mira())); } else { if (o.lost) q.push(...CH3.back(mira())); const b = beatOf(SQ3, o); if (b) q.push(...b); else if (!o.lost) q.push(...pick(SQ3.short)); } }
-  save(); await scene({ region: 'hall', ...squareSet(), q, c: { x: CX, y: 7.9 * T }, fire: false, wide: 6.6 });
+  save(); await scene({ region: 'hall', ...squareSet(), q, c: { x: CX, y: 7.9 * T }, fire: false, wide: 6.6, carry: { team: C === 3 ? ['gren', 'fia', 'al'] : [...TEAM0], tr: {}, hp: {}, emb: [] } });
   const visit = {};
   for (;;) {
     const V = VIL2(), tags = {}; for (const id of Object.keys(V)) { if (SV.lost[id]) continue; const met = SV.met[id] !== undefined; tags[id] = { t: met || id === 'mira' ? V[id].n : '？', d: '', dot: hasNew(id, visit) }; }
@@ -143,9 +143,6 @@ async function square(o = {}) {
     if (!id) { fight.villageOff(); break; }
     const tq = nextTalk(id, visit); save(); await new Promise(res => fight.chat({ id, q: tq }, res));
   }
-  if (C === 1) { const can = Object.keys(JOIN).filter(id => SV.joined[id] && !SV.lost[id]);
-    if (can.length) { if (!can.includes(SV.party)) SV.party = 'none'; const opts = ['none', ...can]; const i = await choose(opts.map(k => ({ t: PARTY[k][0], d: PARTY[k][1] }))); SV.party = opts[i]; save(); rec(`帶誰：${PARTY[SV.party][0]}`); }
-    else SV.party = 'none'; }
   if (o.first) return 0;
   const starts = REG().slice(0, SV.reachC[C] + 1).map((r, i) => i);
   if (starts.length === 1) return 0;
@@ -155,7 +152,7 @@ async function square(o = {}) {
 
 // ---------- 一趟 ----------
 const DEPTH0 = { 1: 0, 2: 1, 3: 2 };
-const teamFor = C => C === 1 ? (SV.party && SV.party !== 'none' && !SV.lost[SV.party] ? [...TEAM0, SV.party] : [...TEAM0]) : [...TEAM0];
+const teamFor = () => [...TEAM0];
 async function run(r0) {
   const C = SV.ch; mode(C); SV.runs++; SV.runsC[C]++; save();
   if (C === 2 && SV.runsC[2] > 1) { await scene({ region: 'ember', q: pick(CH2.again), carry: fireCarry(), c: { x: CX, y: 7.6 * T }, fire: false }); }
@@ -187,7 +184,7 @@ async function run(r0) {
 function doors(region) { const EV = { ...EVENTS, ...EVENTS2 }; const ev = Object.keys(EV).find(k => EV[k].region === region && !SV.ev[k] && (!EV[k].need || SV.seen['end_' + EV[k].need]) && (!EV[k].when || EV[k].when(SV)));
   const pool = ['fight', 'elite', 'rest', ...(ev ? [ev, ev] : [])], a = pick(pool); let b = pick(pool); while (b === a) b = pick(pool); return [a, b]; }
 const REST_Q = [[['al', '腳、腳好痠……'], ['fia', '才走多遠。'], ['gren', '坐下。喝口水。']], [['gren', '傷給我看。'], ['al', '沒、沒事……'], ['fia', '他有事。']]];
-async function restNode(region, carry) { const C = SV.ch;
+async function restNode(region, carry) { const C = SV.ch; carry.rested = 1;
   if (C === 1) { const q = beatOf(BEATS.rest, { region, team: carry.team }) || pick(REST_Q); carry.hp = {}; await scene({ region, q, carry }); return; }
   if (C === 2) { carry.hp = {}; await scene({ region, q: restQ2(), carry: { ...carry, burn: { ...SV.burn } }, fire: false, c: { x: CX, y: 7.6 * T } }); return; }
   // 第三章：坐下來，或讓葛倫敲鐵給米拉聽（想起一件事）
@@ -235,7 +232,7 @@ async function eventNode(k, carry) { const E = EVENTS[k] || EVENTS2[k], C = SV.c
 // 區域盡頭：第一次完整演，之後會變（迴廊的記號、名冊亮起來的名字）
 async function regionEnd(r) { const R = REG()[r], C = SV.ch, k = R.k; const firstT = !SV.seen['end_' + k]; SV.seen['end_' + k] = 1; SV.endSeen[k] = (SV.endSeen[k] || 0) + 1; let note = null, q;
   if (C === 1) { const E = REGION_END[k]; if (!E) return save();
-    if (E.wall) { const tally = Math.min(SV.falls, 40), marks = tally ? `<div class="tally">${'丨'.repeat(tally)}</div>` : ''; note = `<div class="wall"><b>${E.wall[0]}</b><small>${E.wall[1]}</small>${marks}</div>`; const more = SV.falls > (SV.endMark[k] || 0); SV.endMark[k] = SV.falls; q = firstT ? E.lines : END_AGAIN.hall(SV, more && SV.endSeen[k] > 1); }
+    if (E.wall) { const tally = Math.min(SV.falls, 40), marks = tally ? `<div class="tally">${'丨'.repeat(tally)}</div>` : ''; note = `<div class="wall"><b>${E.wall[0]}</b><small>${E.wall[1]}</small>${E.wall[2] ? `<small style="font-size:1.25em;color:#ffcf6b;letter-spacing:.1em">${E.wall[2]}</small>` : ''}${marks}</div>`; const more = SV.falls > (SV.endMark[k] || 0); SV.endMark[k] = SV.falls; q = firstT ? E.lines : END_AGAIN.hall(SV, more && SV.endSeen[k] > 1); }
     if (E.book) { const hit = REGISTRY.filter(n => SV.names.includes(n)); note = `<div class="book"><h4>點火的人</h4><ol>${REGISTRY.map((n, i) => `<li class="${SV.names.includes(n) ? 'lit' : ''}${n === '杜恩' ? ' dad' : ''}"><i>${i + 1}</i>${n}</li>`).join('')}<li class="blank"><i>47</i><em>下一個是誰？</em></li></ol></div>`;
       const more = hit.length > (SV.endMark[k] || 0); SV.endMark[k] = hit.length; q = firstT ? [...E.lines, ...(hit.length ? E.heard : [])] : END_AGAIN.lib(SV, more); }
     save(); await scene({ region: k, q, note, fire: false, c: { x: CX, y: 7.8 * T } }); return; }
@@ -255,7 +252,7 @@ async function bossPre() { const C = SV.ch, n = SV.bossC[C]++; SV.boss++; save()
 // ---------- 每章的結尾 ----------
 async function chapterEnd() { const C = SV.ch;
   if (C === 1) {
-    await scene({ region: 'forge', q: ENDING.map((l, i) => i === 1 ? [l[0], l[1], { ...(l[2] || {}), fade: 1 }] : l), npc: { x: CX, y: 5.5 * T }, fire: false, c: { x: CX, y: 8.0 * T }, lamp: { x: CX + 0.4 * T, y: 3.4 * T }, quiet: 1 });
+    await scene({ region: 'forge', q: ENDING.map((l, i) => i === 1 ? [l[0], l[1], { ...(l[2] || {}), fade: 1 }] : l), npc: { x: CX, y: 5.5 * T }, npcs: [{ id: 'gren0', x: CX + 0.3 * T, y: 3.9 * T, face: Math.PI / 2 }], fire: false, c: { x: CX, y: 8.0 * T }, lamp: { x: CX + 0.4 * T, y: 3.4 * T }, quiet: 1 });
     SV.cleared = 1; SV.ch = 2; save(); rec('第一章結局');
     await story([CHN[1], '<small>— 完 —</small>'], { big: 1, slow: 2200 });
     await story(CH2.open); await story([CHN[2]], { big: 1, slow: 2000 });
@@ -311,11 +308,6 @@ window.__f1 = fight._t; window.__sv = () => SV;
   const winter = () => { const keep = { names: SV.names, endings: SV.endings, ng: (SV.ng || 0) + 1, lastEnd: SV.lastEnd }; SV = { ...fresh(), ...keep }; save(); };
   $('goBtn').innerHTML = SV.done ? `新的冬天<small>看過的結局 ${Object.keys(SV.endings).length}／3・阿爾的地圖背面還記得 ${SV.names.length} 個名字</small>` : SV.started ? `繼續<small>${CHN[SV.ch]}・走過 ${SV.runs} 趟・地圖描到${REG()[SV.reachC[SV.ch]].n}</small>` : `開始<small>${CHN[1]}</small>`;
   $('reset').classList.toggle('hide', !SV.started);
-  // 在之前的版本（村民下去的那一版）走過第一章的人：可以直接從第二章開始，名字、村子的事都帶過來
-  const OLD = (() => { try { return JSON.parse(localStorage.getItem('ember-g3-save') || 'null'); } catch (e) { return null; } })();
-  if (!SV.started && OLD && (OLD.cleared || OLD.runs >= 3)) { const sk = $('skipBtn'); sk.classList.remove('hide');
-    sk.onclick = () => { audioInit(); rec(`從第二章開始（之前走過 ${OLD.runs} 趟）`); SV = { ...fresh(), started: 1, ch: 2, cleared: 1, names: OLD.names || [], met: OLD.met || {}, told: OLD.told || {}, after: OLD.after || {}, joined: OLD.joined || {}, lost: OLD.lost || {}, mourned: OLD.lost || {}, beats: Object.fromEntries(['wake', 'secret', 'dark', 'bright'].map(k => [k, 1])), falls: Math.min(8, OLD.returns || 0), mlost: Math.min(8, OLD.returns || 0), reachC: { 1: 2, 2: 0, 3: 0 } }; syncLost(); save();
-      $('menu').classList.add('hide'); (async () => { await story(CH2.open); await story([CHN[2]], { big: 1, slow: 2000 }); mode(2); await scene({ region: 'ember', q: CH2.wake(SV.lost), carry: fireCarry(), c: { x: CX, y: 7.6 * T }, fire: false }); begin(); })(); }; }
   $('reset').onclick = () => { if (!confirm('清除所有進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-full-seen'); localStorage.removeItem('ember-full-fia'); } catch (e) { /* 沒差 */ } rec('清除進度'); SV = fresh(); location.reload(); };
   requestAnimationFrame(frame); setDrone('title');
   $('goBtn').onclick = () => { audioInit(); if (SV.done) winter(); rec(`${SV.started ? '繼續' : '開始'}（第${SV.ch}章・走過 ${SV.runs} 趟）・螢幕 ${innerWidth}×${innerHeight}`); begin(); };

@@ -88,7 +88,7 @@ const pk = a => a[Math.random() * a.length | 0];
 // kind：fight（一般）／elite（強敵：第一波多兩個遠的，第二波有重兵）／guard（守門：第二波有重兵）／boss；depth：這一趟第幾場（越深越耐打）
 export function encounter(region, kind, depth = 0) { const E = ENC[region];
   const waves = kind === 'boss' ? E.boss : kind === 'elite' ? [pk(E.elite), pk(E.w2b)] : kind === 'guard' ? [pk(E.w1), pk(E.w2b)] : [pk(E.w1), pk(E.w2n)];
-  return { region, kind, waves, cover: pk(E.cover), vents: E.vents ? pk(E.vents) : [], hp: E.hp, big: E.big || {}, mul: 1 + 0.035 * depth }; }
+  return { region, kind, waves, cover: pk(E.cover), vents: E.vents ? pk(E.vents) : [], hp: E.hp, big: E.big || {}, mul: (1 + 0.035 * depth) * (kind === 'elite' ? +(globalThis.__EL || 0.72) : 1) }; } // 強敵：人多，但每隻薄一點
 export const VENT = { r: 0.55 * T, every: 7, warn: 1.3, burn: 1.6, dmg: 3, foe: 0 }; // foe：燙敵人多少（骷髏是骨頭，不怕火）
 export const COVER = [], VENTS = [], WAVES = [];
 let LV = LEVELS.lib;
@@ -102,7 +102,8 @@ export const HERO = {
   rock: { n: '洛克', hp: 50, atk: 4, cd: 1.6, sp: 2.1 * T, reach: 0.85 * T, r: 0.36 * T }, // 烤麵包的。看到誰傷了就走過去塞一塊麵包
 };
 export let TEAM0 = ['gren', 'fia', 'al'];
-export let VIL = u => u.id === 'mona' || u.id === 'rock', DOWN = 20, VM = 1.35, UP_COST = 4; // 村民倒地後 DOWN 秒內打完，就還站得起來
+let E2 = 1; // 第二章：火回得快一點（沒有拍子）
+export let VIL = u => u.id === 'mona' || u.id === 'rock', DOWN = 20, VM = 1.35, UP_COST = 4, DM = 1; // DM：骷髏打人多痛 // 村民倒地後 DOWN 秒內打完，就還站得起來
 // ---------- 三章：誰下去、倒下付出什麼 ----------
 // 第一章：葛倫＋兩個孩子（＋一個村民，倒下就回不來）
 // 第二章：火裡。葛倫＋被燒過的人（伊妲、哈克、老歐，用菲雅／莫娜／洛克的位置）。倒下 DOWN 秒沒人喊＝燒掉一段記憶
@@ -110,13 +111,18 @@ export let VIL = u => u.id === 'mona' || u.id === 'rock', DOWN = 20, VM = 1.35, 
 export const MODE = { ch: 1 };
 const HERO0 = {}; let SKILL0 = null;
 export function setChapter(ch) { MODE.ch = ch; if (!HERO0.gren) for (const k in HERO) HERO0[k] = { ...HERO[k] }; for (const k in HERO0) HERO[k] = { ...HERO0[k] };
-  if (!SKILL0) SKILL0 = Object.fromEntries(Object.entries(SKILL).map(([k, v]) => [k, { ...v }])); for (const k in SKILL0) SKILL[k] = { ...SKILL0[k] };
-  if (ch === 1) { TEAM0 = ['gren', 'fia', 'al']; VIL = u => u.id === 'mona' || u.id === 'rock'; DOWN = 20; VM = 1.35; UP_COST = 4; }
-  if (ch === 2) { TEAM0 = ['gren', 'fia', 'mona', 'rock']; VIL = u => true; DOWN = 8; VM = 1.12; UP_COST = 0;
+  if (!SKILL0) SKILL0 = Object.fromEntries(Object.entries(SKILL).map(([k, v]) => [k, { ...v }])); for (const k in SKILL0) SKILL[k] = { ...SKILL0[k] }; DM = 1; E2 = 1;
+  // 第一章：葛倫在下面沒回來。孩子們跟著他敲鐵的聲音往下找；酒館的莫娜帶頭（站在葛倫的位置），烤麵包的洛克背麵包
+  if (ch === 1) { TEAM0 = ['gren', 'fia', 'al', 'rock']; VIL = u => true; DOWN = 14; VM = 1.35; UP_COST = 3;
+    Object.assign(HERO.gren, { n: '莫娜', hp: 74, atk: 4, cd: 1.15, sp: 2.6 * T, reach: 0.9 * T, r: 0.34 * T });
+    DM = +(globalThis.__DM || 2.0); VM = +(globalThis.__VM || 1.5);
+    Object.assign(SKILL.guard, { n: '頂住', call: '莫娜，頂住！', d: '莫娜衝到最危險的地方舉盾 2.5 秒：敵人都衝著她，重擊被擋下，重兵露出破綻。' }); }
+  BEAT.on = ch !== 2; // 第一章：葛倫在下面敲鐵；第三章：米拉哼冬至的歌；第二章在火裡，上面的聲音傳不下來
+  if (ch === 2) { E2 = 1.15; TEAM0 = ['gren', 'fia', 'mona', 'rock']; VIL = u => true; DOWN = 8; VM = 1.12; UP_COST = 0; DM = +(globalThis.__DM2 || 1.8);
     Object.assign(HERO.fia, { n: '伊妲', hp: 22 }); Object.assign(HERO.mona, { n: '哈克', hp: 42 }); Object.assign(HERO.rock, { n: '老歐', hp: 38 });
     SKILL.snipe.call = '伊妲！'; SKILL.shove.call = '哈克！'; SKILL.bread.call = '老歐！'; }
   if (ch === 3) { TEAM0 = ['gren', 'fia', 'al', 'rock']; VIL = u => true; DOWN = 6; VM = 1.15; UP_COST = 0;
-    Object.assign(HERO.rock, { n: '米拉', hp: 46, atk: 4, cd: 1.3, sp: 2.4 * T });
+    Object.assign(HERO.rock, { n: '米拉', hp: 46, atk: 4, cd: 1.3, sp: 2.4 * T }); DM = +(globalThis.__DM3 || 2.4);
     Object.assign(SKILL.bread, { n: '唱歌', call: '米拉！', d: '米拉唱冬至的歌：身邊的人回 10 點、葛倫回 15 點，阿爾也定下來' }); }
   setBoss(ch); }
 // 首領：每章一個。用同一套動作（站遠處、標出落點、有人貼近就重踏、七成血停一下、半血叫幫手），換人、換數字、換落下來的東西
@@ -165,7 +171,7 @@ export const costOf = (G, k) => downOf(G, k) ? UP_COST : k === 'fire' && em(G, '
 export function addEmber(G, id) { const c = EMBER[id].call; if (c) for (const e of [...G.emb]) if (EMBER[e].call === c) G.emb.delete(e); G.emb.add(id); }
 // 三選一：不重複已經有的；有路線之後，至少一個同路線
 export const ALLOW = new Set(); // 回不來的村民：他們的火會出現在下面
-export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (!EMBER[k].hidden || ALLOW.has(k)) && (MODE.ch !== 2 || (EMBER[k].who !== 'al' && !['pierce', 'counter', 'small'].includes(k)))), out = []; // 第二章：阿爾不在；伊妲、哈克、老歐自己就在隊上
+export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (!EMBER[k].hidden || ALLOW.has(k)) && (MODE.ch !== 1 || EMBER[k].who !== 'mona') && (MODE.ch !== 2 || (EMBER[k].who !== 'al' && !['pierce', 'counter', 'small'].includes(k)))), out = []; // 第二章：阿爾不在；伊妲、哈克、老歐自己就在隊上
   const lost = pool.filter(k => ALLOW.has(k)); if (lost.length && Math.random() < 0.6) out.push(lost[Math.random() * lost.length | 0]);
   const lines = new Set([...H].map(k => EMBER[k].line)), same = pool.filter(k => lines.has(EMBER[k].line));
   if (same.length && !out.length) out.push(same[Math.random() * same.length | 0]);
@@ -184,6 +190,12 @@ export const FOE = {
 // 重擊（要擋，不能打斷）：重兵舉斧、獵人重踏
 export const SLAM = f => f.id === 'brute' || (f.id === 'hunter' && f.mv === 'stomp');
 export const E_MAX = 10, E_RATE = 1 / 2.2, WEAK = 3.5, WEAK_MUL = 3;
+// 第一章：葛倫在下面敲鐵。跟著敲的那一下喊人（拍上）：不用火，而且更有力（點射更痛、火團更大、頂得更久、麵包更多、喊起來的人站得更穩）。一拍只算一次
+//   p：一拍幾秒（越往下越快）；slow：倒下越多次，敲得越慢（他累了）；pre／post：拍前、拍後多久算拍上
+export const BEAT = { on: false, p: 2.3, slow: 0, pre: 0.22, post: 0.36, pow: 1.5, er: +(globalThis.__ER || 0.5) }; // er：第一章火回得比較慢（拍子才是主要的火）
+const BEAT_P = { hall: 2.3, lib: 2.15, forge: 2.0, echo: 2.1, core: 1.9 };
+export const onBeat = G => BEAT.on && !G.beatUsed && G.t >= (G.lockTo || 0) && (G.sinceBeat < BEAT.post || G.beatT < BEAT.pre);
+const pw = (G, o) => o && o.pow ? BEAT.pow : 1;
 export const liveP = G => G.party.filter(u => !u.dead), liveE = G => G.foes.filter(u => !u.dead && u.on);
 const hero = (G, id) => G.party.find(p => p.id === id && !p.dead);
 const say = (G, u, k) => G.ev.push(['say', u, k]);
@@ -193,8 +205,9 @@ const say = (G, u, k) => G.ev.push(['say', u, k]);
 export function newGame(lv = 'lib', carry = null, enc = null) {
   LV = LEVELS[lv] || LEVELS.forge; COVER.length = VENTS.length = WAVES.length = 0; COVER.push(...(enc ? enc.cover : LV.cover)); WAVES.push(...(enc ? enc.waves : LV.alt && Math.random() < 0.5 ? LV.alt : LV.waves)); // 敵人組合每次不一定一樣
   for (const v of enc ? enc.vents : LV.vents) VENTS.push({ ...v, t: v.ph, st: 'idle' });
-  const G = { lv, t: 0, energy: 3, guard: 0, ord: {}, ev: [], party: [], foes: [], shots: [], wave: 0, done: null, stop: 0, fireT: 0, stats: { skills: 0, blocked: 0, broke: 0 },
+  const G = { lv, t: 0, energy: carry && carry.rested ? E_MAX : 3, guard: 0, ord: {}, ev: [], party: [], foes: [], shots: [], wave: 0, done: null, stop: 0, fireT: 0, stats: { skills: 0, blocked: 0, broke: 0 },
     mem: { saved: { fia: 0, al: 0 }, scared: 0, fire: 0, fireScared: 0, band: 0 }, carry, enc, emb: new Set(carry && carry.emb || []), wall: null };
+  G.beatP = (enc && enc.kind === 'boss' ? 1.9 : BEAT_P[lv] || BEAT.p) + BEAT.slow; G.beatT = 1.2; G.sinceBeat = 9; G.beatN = 0; G.beatUsed = false; G.onN = 0; G.offN = 0;
   const team = carry && carry.team || TEAM0, slots = [[CX, 8.5 * T], [CX - 1.0 * T, 9.4 * T], [CX + 1.0 * T, 9.4 * T], [CX + 0.2 * T, 7.7 * T]], P0 = {}; team.forEach((id, i) => { P0[id] = slots[i] || slots[2]; }); G.vm = Math.pow(VM, team.filter(id => id === 'mona' || id === 'rock').length);
   for (const id of team) { const h = HERO[id], tr = carry && carry.tr && carry.tr[id] ? carry.tr[id].map(m => m.k) : [], hp = carry && carry.hp[id] ? carry.hp[id] : h.hp;
     const fear = clamp(40 + (tr.includes('brave') ? MEMFX.braveFear : 0) + (tr.includes('shaken') ? MEMFX.shakenFear : 0), 0, 64);
@@ -268,20 +281,22 @@ function coverSpot(u, from) { let best = null, bd = 1e9; for (const c of COVER) 
 // ---------- 喊話（你的操作） ----------
 export const BREAK = f => f.chan > 0 && !SLAM(f) && !(f.id === 'hunter' && f.mv === 'rain'); // 打得斷的：瞄準、念咒、點燃、獵人的瞄準射擊（火箭雨打不斷）
 export function snipeTarget(G) { const F = liveE(G); return F.filter(BREAK).sort((a, b) => a.chan - b.chan)[0] || F.filter(f => f.id === 'archer' || f.id === 'scribe').sort((a, b) => a.hp - b.hp)[0] || F.sort((a, b) => a.hp - b.hp)[0]; }
-export function canUse(G, k) { const s = SKILL[k], u = hero(G, s.who), d = downOf(G, k); if (d) return !G.done && !d.upN && (MODE.ch !== 2 || d.burnN < 3 || d.id === 'gren') && (MODE.ch !== 3 || (d.id !== 'rock' && !!hero(G, 'rock'))) && G.energy >= UP_COST; if (MODE.ch === 2 && u && u.id !== 'gren' && u.burnN >= 1) return false; return !G.done && u && G.energy >= costOf(G, k) && !G.ord[k] && !(k === 'fire' && G.fireT > 0) && !(k === 'guard' && G.guard > 0); }
+export function canUse(G, k) { const s = SKILL[k], u = hero(G, s.who), d = downOf(G, k); if (d) return !G.done && !d.upN && (MODE.ch !== 2 || d.burnN < 3 || d.id === 'gren') && (MODE.ch !== 3 || (d.id !== 'rock' && !!hero(G, 'rock'))) && (G.energy >= UP_COST || onBeat(G)); if (MODE.ch === 2 && u && u.id !== 'gren' && u.burnN >= 1) return false; return !G.done && u && (G.energy >= costOf(G, k) || onBeat(G)) && !G.ord[k] && !(k === 'fire' && G.fireT > 0) && !(k === 'guard' && G.guard > 0); }
 export function use(G, k) {
-  if (!canUse(G, k)) return false; const s = SKILL[k], d = downOf(G, k);
-  if (d) { G.energy -= UP_COST; d.upN = 1; d.dead = false; d.downT = 0; d.hp = Math.ceil(d.mhp * 0.35); d.stun = 0.8; d.goal = null; if (MODE.ch === 3) { d.hp = Math.ceil(d.mhp * 0.5); G.pulls = (G.pulls || 0) + 1; } G.ev.push(['up', d, MODE.ch === 3 ? 'pull' : 'call']); return true; } // 葛倫喊她的名字：撐起來（一場只能一次）
-  const u = hero(G, s.who); G.energy -= costOf(G, k); G.stats.skills++; G.ord[k] = { t: 0 }; G.ev.push(['call', k, u]);
+  if (!canUse(G, k)) { if (BEAT.on && !G.done && G.t >= (G.lockTo || 0) && SKILL[k] && (hero(G, SKILL[k].who) || downOf(G, k))) { G.lockTo = G.t + G.beatP * 0.9; G.offN++; G.missN = (G.missN || 0) + 1; G.ev.push(['miss', k]); } return false; } // 第一章：亂喊（沒火、又不在拍上）＝他們亂掉，下一拍聽不到
+  const s = SKILL[k], d = downOf(G, k);
+  const ob = onBeat(G); if (BEAT.on) { if (ob) { G.beatUsed = true; G.onN++; G.ev.push(['onbeat', k, d || hero(G, s.who)]); } else G.offN++; }
+  if (d) { G.energy -= ob ? 0 : UP_COST; d.upN = 1; d.dead = false; d.downT = 0; d.hp = Math.ceil(d.mhp * (ob ? 0.6 : 0.35)); d.stun = 0.8; d.goal = null; if (MODE.ch === 3) { d.hp = Math.ceil(d.mhp * 0.5); G.pulls = (G.pulls || 0) + 1; } G.ev.push(['up', d, MODE.ch === 3 ? 'pull' : 'call']); return true; } // 葛倫喊她的名字：撐起來（一場只能一次）
+  const u = hero(G, s.who); G.energy -= ob ? 0 : costOf(G, k); G.stats.skills++; G.ord[k] = { t: 0, pow: ob }; G.ev.push(['call', k, u]);
   if (k === 'guard' && em(G, 'charge') && !liveE(G).some(f => SLAM(f) && f.chan > 0)) { const t = chargeTarget(G); if (t) G.ord.guard.charge = t; }
   if (k === 'shove') { const t = shoveTarget(G); if (t) G.ord.shove.t0 = t; }
   if (k === 'bread') G.ord.bread.c = 0;
-  if (k === 'fire') { G.fireT = u.scared ? (has(u, 'brave') ? MEMFX.braveCast : em(G, 'small') ? 1.0 : 1.6) : em(G, 'small') ? 0.35 : 0.55; G.fireMax = G.fireT; if (u.scared) say(G, u, 'shake'); G.ev.push(['cast', u, u.scared]); }
+  if (k === 'fire') { G.firePow = ob; G.fireT = u.scared ? (has(u, 'brave') ? MEMFX.braveCast : em(G, 'small') ? 1.0 : 1.6) : em(G, 'small') ? 0.35 : 0.55; G.fireMax = G.fireT; if (u.scared) say(G, u, 'shake'); G.ev.push(['cast', u, u.scared]); }
   return true;
 }
 function bracePoint(G, g) { const rn = liveE(G).find(f => f.id === 'hunter' && f.chan > 0 && f.mv === 'rain'); if (rn) return center(kids(G).length ? kids(G) : [g]); /* 火箭雨：跑到孩子中間，用盾罩住 */
   const b = liveE(G).find(f => SLAM(f) && f.chan > 0); if (b) { const c = center(kids(G)), dx = c.x - b.x, dy = c.y - b.y, L = Math.hypot(dx, dy) || 1; return { x: b.x + dx / L * 1.0 * T, y: b.y + dy / L * 1.0 * T }; } return { x: g.x, y: g.y }; }
-function snipeHit(G, fi, t, quiet, weak) { const broke = !weak && BREAK(t); G.ev.push(['snipe', fi, t, quiet]); fire(G, fi, t, weak ? 5 : em(G, 'arrow') ? 16 : 12, 'snipe', 22 * T, true);
+function snipeHit(G, fi, t, quiet, weak) { const broke = !weak && BREAK(t); G.ev.push(['snipe', fi, t, quiet]); fire(G, fi, t, Math.round((weak ? 5 : em(G, 'arrow') ? 16 : 12) * (G.pw || 1)), 'snipe', 22 * T, true);
   if (broke) { release(G, t); t.chan = 0; t.stun = 1; G.stats.broke++; G.ev.push(['break', t]); if (t.id === 'burner') hurt(G, t, 999, 'fia', 'snipe'); } }
 // 穿透：從菲雅射向目標、再往後延伸，路上碰到的敵人
 function pierced(G, fi, t) { const dx = t.x - fi.x, dy = t.y - fi.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
@@ -300,18 +315,19 @@ function orders(G, dt) {
   if (G.ord.shove) { const o = G.ord.shove; o.t += dt; let t = o.t0; if (!t || t.dead) t = o.t0 = shoveTarget(G);
     if (!mo || !t || o.t > 1.8) delete G.ord.shove; else { goTo(mo, t.x, t.y); if (dist(mo, t) < HERO.mona.reach + t.r + 0.1 * T) { delete G.ord.shove; shoveHit(G, mo, t); } } }
   if (G.ord.bread) { const o = G.ord.bread; o.t += dt; if (!rk) delete G.ord.bread; else { const c = center(liveP(G)); goTo(rk, c.x, c.y); if (dist(rk, c) < 0.9 * T || o.t > 0.9) { delete G.ord.bread; G.ev.push(['bread', rk]);
-    for (const p of liveP(G)) if (dist(p, rk) < 2.6 * T) { const h = Math.min(p.mhp - p.hp, p.id === 'gren' ? 15 : 10); p.hp += h; if (h > 0) G.ev.push(['heal', p, h]); if (p.id === 'al') { p.fear = Math.max(0, p.fear - 40); if (p.scared) { p.scared = false; say(G, p, 'calm'); G.ev.push(['calm', p]); } } } } } }
+    const bp = pw(G, o); for (const p of liveP(G)) if (dist(p, rk) < 2.6 * T) { const h = Math.min(p.mhp - p.hp, Math.round((p.id === 'gren' ? 15 : 10) * bp)); p.hp += h; if (h > 0) G.ev.push(['heal', p, h]); if (p.id === 'al') { p.fear = Math.max(0, p.fear - 40); if (p.scared) { p.scared = false; say(G, p, 'calm'); G.ev.push(['calm', p]); } } } } } }
   const g = hero(G, 'gren'), fi = hero(G, 'fia'), al = hero(G, 'al');
   if (G.ord.guard && G.ord.guard.charge) { const o = G.ord.guard, t = o.charge; o.t += dt; // 撲過去：衝向它、撞上去
-    if (!g || t.dead || o.t > 1.6) delete G.ord.guard; else { goTo(g, t.x, t.y); if (dist(g, t) < HERO.gren.reach + t.r) { delete G.ord.guard; G.ev.push(['charge', g, t]); if (t.chan > 0 && !SLAM(t)) { G.stats.broke++; G.ev.push(['break', t]); if (t.id === 'burner') { hurt(G, t, 999, 'gren', 'charge'); return; } } release(G, t); t.chan = 0; t.stun = 1.5; hurt(G, t, 6, 'gren', 'charge'); } } }
-  else if (G.ord.guard) { const o = G.ord.guard; o.t += dt; if (!g) delete G.ord.guard; else { const p = bracePoint(G, g); goTo(g, p.x, p.y); if (dist(g, p) < 0.3 * T || o.t > 1.2) { G.guard = em(G, 'counter') ? 3.5 : 2.5; delete G.ord.guard; G.ev.push(['brace', g]); } } }
+    if (!g || t.dead || o.t > 1.6) delete G.ord.guard; else { goTo(g, t.x, t.y); if (dist(g, t) < HERO.gren.reach + t.r) { delete G.ord.guard; G.ev.push(['charge', g, t]); if (o.pow) t.stun = 2.2; if (t.chan > 0 && !SLAM(t)) { G.stats.broke++; G.ev.push(['break', t]); if (t.id === 'burner') { hurt(G, t, 999, 'gren', 'charge'); return; } } release(G, t); t.chan = 0; t.stun = 1.5; hurt(G, t, 6, 'gren', 'charge'); } } }
+  else if (G.ord.guard) { const o = G.ord.guard; o.t += dt; if (!g) delete G.ord.guard; else { const p = bracePoint(G, g); goTo(g, p.x, p.y); if (dist(g, p) < 0.3 * T || o.t > 1.2) { G.guard = (em(G, 'counter') ? 3.5 : 2.5) + (o.pow ? 1.2 : 0); delete G.ord.guard; G.ev.push(['brace', g]); } } }
   if (G.ord.snipe && fi && fi.chk && HABIT.wait) { /* 她正在回頭：看完才去 */ } else if (G.ord.snipe) { const o = G.ord.snipe; o.t += dt; const t = snipeTarget(G); if (!fi || !t) delete G.ord.snipe;
-    else { const p = losSpot(fi, t); goTo(fi, p.x, p.y); if (los(fi, t) || o.t > 0.9) { delete G.ord.snipe; G.ev.push(['snipe', fi, t]); snipeHit(G, fi, t); if (em(G, 'pierce')) for (const e of pierced(G, fi, t)) snipeHit(G, fi, e, true); if (em(G, 'twin')) { const t2 = liveE(G).filter(e => e !== t && !e.dead).sort((a, b) => ((b.chan > 0 && !SLAM(b)) - (a.chan > 0 && !SLAM(a))) || a.hp - b.hp)[0]; if (t2) snipeHit(G, fi, t2, true, true); } } } }
-  if (G.fireT > 0) { if (!al) { G.fireT = 0; delete G.ord.fire; } else if ((G.fireT -= dt) <= 0) { delete G.ord.fire; G.mem.fire++; if (al.scared) G.mem.fireScared++; if (em(G, 'wall')) { const P = liveP(G); G.wall = { y: Math.min(...P.map(p => p.y)) - 1.0 * T, t: 6 }; G.ev.push(['wall', al, G.wall]); } else { G.ev.push(['boom', al]); if (em(G, 'rock')) for (const p of liveP(G)) { const h = Math.min(p.mhp - p.hp, 4); p.hp += h; if (h > 0) G.ev.push(['heal', p, h]); } const dmg = (em(G, 'small') ? 4 : 8) * (al.scared && em(G, 'fear') ? 2 : 1); for (const f of liveE(G)) { if (f.id === 'hunter' && f.chan > 0 && f.mv === 'rain') { f.chan = 0; f.rain = null; f.stun = 1.2; G.stats.broke++; G.ev.push(['break', f]); G.ev.push(['rainBurn', f]); } else if (f.id !== 'burner' && BREAK(f)) { f.chan = 0; f.stun = 0.6; G.stats.broke++; G.ev.push(['break', f]); } hurt(G, f, dmg, 'al', 'fire'); if (!f.dead) f.burn = em(G, 'small') ? 2 : 3; } } G.stop = 0.12; if (al.scared) { al.fear = 20; al.scared = false; say(G, al, 'brave'); } else al.fear = Math.max(0, al.fear - 30); } }
+    else { const p = losSpot(fi, t); goTo(fi, p.x, p.y); if (los(fi, t) || o.t > 0.9) { delete G.ord.snipe; G.ev.push(['snipe', fi, t]); G.pw = pw(G, o); snipeHit(G, fi, t); G.pw = 1; if (em(G, 'pierce')) for (const e of pierced(G, fi, t)) snipeHit(G, fi, e, true); if (em(G, 'twin')) { const t2 = liveE(G).filter(e => e !== t && !e.dead).sort((a, b) => ((b.chan > 0 && !SLAM(b)) - (a.chan > 0 && !SLAM(a))) || a.hp - b.hp)[0]; if (t2) snipeHit(G, fi, t2, true, true); } } } }
+  if (G.fireT > 0) { if (!al) { G.fireT = 0; delete G.ord.fire; } else if ((G.fireT -= dt) <= 0) { delete G.ord.fire; G.mem.fire++; if (al.scared) G.mem.fireScared++; if (em(G, 'wall')) { const P = liveP(G); G.wall = { y: Math.min(...P.map(p => p.y)) - 1.0 * T, t: 6 }; G.ev.push(['wall', al, G.wall]); } else { G.ev.push(['boom', al]); if (em(G, 'rock')) for (const p of liveP(G)) { const h = Math.min(p.mhp - p.hp, 4); p.hp += h; if (h > 0) G.ev.push(['heal', p, h]); } const dmg = Math.round((em(G, 'small') ? 4 : 8) * (al.scared && em(G, 'fear') ? 2 : 1) * (G.firePow ? BEAT.pow : 1)); for (const f of liveE(G)) { if (f.id === 'hunter' && f.chan > 0 && f.mv === 'rain') { f.chan = 0; f.rain = null; f.stun = 1.2; G.stats.broke++; G.ev.push(['break', f]); G.ev.push(['rainBurn', f]); } else if (f.id !== 'burner' && BREAK(f)) { f.chan = 0; f.stun = 0.6; G.stats.broke++; G.ev.push(['break', f]); } hurt(G, f, dmg, 'al', 'fire'); if (!f.dead) f.burn = em(G, 'small') ? 2 : 3; } } G.stop = 0.12; if (al.scared) { al.fear = 20; al.scared = false; say(G, al, 'brave'); } else al.fear = Math.max(0, al.fear - 30); } }
 }
 // ---------- 傷害與飛行物 ----------
 function hurt(G, u, d, src, tag) {
   if (u.dead || d <= 0) return;
+  if (u.team === 'p' && DM !== 1 && src && src.team === 'e') d = Math.max(1, Math.round(d * DM));
   if (u.team === 'p' && u.id === 'gren' && G.guard > 0) d = Math.max(1, Math.round(d * 0.4));
   if (u.team === 'p' && u.id !== 'gren' && G.guard > 0) { const g = hero(G, 'gren'); if (g && dist(g, u) < 1.25 * T) { if (tag === 'rain') { G.ev.push(['umbrella', g, u]); return; } if (em(G, 'mona')) d = Math.max(1, Math.round(d * 0.5)); } } // 盾罩住火箭雨
   if (u.team === 'e' && u.weak > 0) d = Math.round(d * (tag === 'fire' || tag === 'burn' ? (em(G, 'crack') ? 4 : WEAK_MUL) : 1.5));
@@ -342,12 +358,13 @@ function upShots(G, dt) {
 export function step(G, dt) {
   if (G.done) return;
   if (G.stop > 0) { G.stop -= dt; return; }
-  G.t += dt; G.energy = Math.min(E_MAX, G.energy + dt * E_RATE);
+  G.t += dt; G.energy = Math.min(E_MAX, G.energy + dt * E_RATE * (BEAT.on ? BEAT.er : E2));
+  if (BEAT.on) { G.sinceBeat += dt; if ((G.beatT -= dt) <= 0) { G.beatT += G.beatP; G.sinceBeat = 0; G.beatN++; G.beatUsed = false; G.ev.push(['beat', G.beatN]); } }
   if (G.guard > 0 && (G.guard -= dt) <= 0) G.ev.push(['guardEnd']);
   orders(G, dt);
-  for (const u of G.party) if (u.downT > 0 && (u.downT -= dt) <= 0) { if (MODE.ch === 1) { u.gone = true; G.ev.push(['gone', u]); } else if (MODE.ch === 2) { u.burnN = Math.min(3, (u.burnN || 0) + 1); u.dead = false; u.hp = Math.ceil(u.mhp * 0.3); u.goal = null; G.ev.push(['burnMem', u, u.burnN]); G.ev.push(['up', u, 'burn']); } else { u.downT = 0; G.ev.push(['out', u]); } } // 倒地的村民：時間到了還沒打完，就再也起不來
-  const gD = G.party.find(p => p.id === 'gren'); if (MODE.ch === 1 ? !hero(G, 'gren') : MODE.ch === 2 ? !liveP(G).length : (!liveP(G).length || (gD && gD.dead && !(gD.downT > 0)))) { G.done = 'lose'; return; }
-  if (!liveE(G).length) { if (G.wave + 1 < WAVES.length) spawn(G, G.wave + 1); else { G.done = 'win'; for (const u of G.party) if (u.downT > 0) { u.downT = 0; if (MODE.ch > 1) { u.dead = false; u.hp = 1; } G.ev.push(['up', u]); } return; } }
+  for (const u of G.party) if (u.downT > 0 && (u.downT -= dt) <= 0) { if (MODE.ch === 2) { u.burnN = Math.min(3, (u.burnN || 0) + 1); G.ev.push(['burnMem', u, u.burnN]); if (u.burnN >= 3 && u.id !== 'gren') { u.downT = 0; G.ev.push(['out', u]); } else { u.dead = false; u.hp = Math.ceil(u.mhp * 0.3); u.goal = null; G.ev.push(['up', u, 'burn']); } } /* 第二章：燒到第三段（忘了自己的名字）就站不起來了 */ else { u.downT = 0; G.ev.push(['out', u]); } } // 倒地的村民：時間到了還沒打完，就再也起不來
+  const gD = G.party.find(p => p.id === 'gren'); if (MODE.ch <= 2 ? !liveP(G).length : (!liveP(G).length || (gD && gD.dead && !(gD.downT > 0)))) { G.done = 'lose'; return; }
+  if (!liveE(G).length) { if (G.wave + 1 < WAVES.length) spawn(G, G.wave + 1); else { G.done = 'win'; for (const u of G.party) if (u.downT > 0) { u.downT = 0; u.dead = false; u.hp = 1; G.ev.push(['up', u]); } return; } }
   if (G.wave === 0 && WAVES.length > 1 && liveE(G).length <= 2 && G.t > 12) spawn(G, 1);
   for (const f of liveE(G)) if (f.burn > 0) { const a = Math.ceil(f.burn); f.burn -= dt; if (Math.ceil(f.burn) < a) hurt(G, f, 2, null, 'burn'); }
   upShots(G, dt); vents(G, dt);

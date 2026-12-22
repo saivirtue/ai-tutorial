@@ -42,6 +42,15 @@
     #hud.focus .sk:not(.want) { opacity: .18; } #hud.focus .sk.want { border-color: #fff; box-shadow: 0 0 26px 8px #ffb040; animation: hot .3s infinite alternate; }
     .sk.dead { opacity: .3; filter: grayscale(1); } .sk:active { transform: scale(.94); }
     .sk.flash { animation: fl .3s; }
+    /* 第一章：葛倫在下面敲鐵。拍子條走滿＝「叮」；那一下按鈕發金光 */
+    #beatBar { height: 6px; margin: 0 2px 6px; border-radius: 3px; background: #2a1c18; position: relative; overflow: hidden; border: 1px solid #4a3020; } #beatBar.hide { display: none; }
+    #beatBar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(90deg, #6a4a20, #ffd060); }
+    #beatBar.hit { animation: bhit .45s; } #beatBar.echo { animation: becho .35s; } #beatBar.lock i { background: #555; }
+    @keyframes bhit { 0% { box-shadow: 0 0 18px #ffe070; background: #ffe070; } 100% { box-shadow: none; } }
+    @keyframes becho { 0% { box-shadow: 0 0 6px #8a8aa0; } 100% { box-shadow: none; } }
+    #hud.onb .sk.ready { border-color: #ffe070; box-shadow: 0 0 14px #ffd060, inset 0 0 10px #ffd06066; }
+    #hud.onb .sk.ready .cost { color: #ffe070; }
+    .sk.gold { animation: gold .5s; } @keyframes gold { 0% { background: #ffe070; transform: scale(1.06); } 100% { transform: none; } }
     @keyframes hot { to { transform: scale(1.04); } } @keyframes fl { 0% { background: #fff8; } 100% { background: #2c1c18; } }
 
     #hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(140px + var(--sb)); text-align: center; pointer-events: none; font-size: 18px; font-weight: bold; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; line-height: 1.5; opacity: 0; transition: opacity .2s; }
@@ -134,7 +143,7 @@
   <div id="hint"></div>
   <div id="banner"><b></b><span></span></div>
   <div id="hud" class="hide">
-    <div id="en"><div id="enN">3</div><div id="enBar"></div></div>
+    <div id="beatBar" class="hide"><i></i></div><div id="en"><div id="enN">3</div><div id="enBar"></div></div>
     <div id="sk">
       <button class="sk" data-k="guard"><span class="tag">現在！</span><div class="fill"></div><div class="who" style="color:#ffcf6b">葛倫</div><div class="nm">擋下</div><div class="cost">🔥3</div></button>
       <button class="sk" data-k="snipe"><span class="tag">現在！</span><div class="fill"></div><div class="who" style="color:#9fe08a">菲雅</div><div class="nm">點射</div><div class="cost">🔥2</div></button>
@@ -159,12 +168,11 @@
   <div id="menu">
     <h1>餘燼地城</h1>
     <p class="sub2">完整版・三章</p>
-    <p class="l">米拉下去，第三天了。<br>她的爸爸葛倫，帶著阿爾和菲雅往下走。</p>
-    <p class="l">他們會自己判斷：躲、擋、救人、害怕。<br>你手上有「火」，看準了，喊他們。</p>
+    <p class="l">米拉下去，第五天了。<br>她的爸爸葛倫跟著下去，也沒有回來。</p>
+    <p class="l">井底下，一直有人在敲鐵。<br>菲雅和阿爾決定跟著聲音下去。</p>
     <div id="loadBar"><i></i></div>
     <div id="tgo" class="hide">
       <button class="lv" id="goBtn">開始</button>
-      <button class="lv hide" id="skipBtn">從第二章開始<small>你在之前的版本走過第一章了</small></button>
       <button id="reset" class="hide">清除進度，從頭開始</button>
       <button id="logBtn" class="hide"></button><textarea id="logTxt" class="hide" readonly></textarea>
       <p class="go2">有音效，建議開聲音・進度存在這支手機上</p>
