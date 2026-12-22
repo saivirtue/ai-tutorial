@@ -3,7 +3,7 @@
 import { $, S, loadAssets, resize, render, audioInit, hideFx, hideBalls, setDrone, toggleMute, isMuted, smp } from './engine.js?v=full';
 import * as fight from './fight.js?v=full';
 import { rec, dump, count } from './log.js?v=full';
-import { T, CX, EMBER, encounter, HERO, ALLOW, TEAM0, setChapter, MODE } from './rules.js?v=full';
+import { T, CX, EMBER, encounter, HERO, ALLOW, TEAM0, setChapter, MODE, setNamePick } from './rules.js?v=full';
 import { OPENING, DEPART, CAMP_SHORT, FORGET, REGION_END, BOSS_PRE, BOSS_AGAIN, ENDING, EVENTS, REGISTRY, VILLAGERS, IDLE, JOIN, PARTY, LOSS, BEATS, END_AGAIN, CH2, CH3, MIRA_MEM, NEW_WINTER, SQ2, SQ3, MIRA_TALK, EVENTS2, DEPART_NG, KNOWN, KNOWN1 } from './story.js?v=full';
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* 舊版沒有 */ }
 addEventListener('pointerdown', () => audioInit(), { passive: true });
@@ -12,7 +12,7 @@ addEventListener('touchend', () => audioInit(), { passive: true });
 const Q = new URLSearchParams(location.search);
 const KEY = 'ember-full-save';
 // ch：第幾章；reachC：每章地圖描到第幾區；mlost：米拉忘了幾件事；falls：倒下（被拖回井口）幾次；burn：第二章每個人燒掉幾段
-const fresh = () => ({ started: 0, ch: 1, returns: 0, falls: 0, mlost: 0, beats: {}, forgot: [], names: [], reach: 0, reachC: { 1: 0, 2: 0, 3: 0 }, cleared: 0, ev: {}, seen: {}, endSeen: {}, endMark: {}, boss: 0, bossC: { 1: 0, 2: 0, 3: 0 }, runs: 0, runsC: { 1: 0, 2: 0, 3: 0 },
+const fresh = () => ({ started: 0, ch: 1, returns: 0, falls: 0, mlost: 0, beats: {}, forgot: [], names: [], burnt: [], reach: 0, reachC: { 1: 0, 2: 0, 3: 0 }, cleared: 0, ev: {}, seen: {}, endSeen: {}, endMark: {}, boss: 0, bossC: { 1: 0, 2: 0, 3: 0 }, runs: 0, runsC: { 1: 0, 2: 0, 3: 0 },
   met: {}, told: {}, after: {}, joined: {}, lost: {}, mourned: {}, party: 'none', burn: { gren: 0, fia: 0, mona: 0, rock: 0 }, restI: 0, done: 0, endings: {}, ng: 0 });
 let SV = (() => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'), f = fresh(); return { ...f, ...o, reachC: { ...f.reachC, ...(o.reachC || {}) }, bossC: { ...f.bossC, ...(o.bossC || {}) }, runsC: { ...f.runsC, ...(o.runsC || {}) } }; } catch (e) { return fresh(); } })();
 const syncLost = () => { for (const id of Object.keys(SV.lost)) ALLOW.add(id); }; syncLost();
@@ -21,7 +21,7 @@ const REGS = { 1: [{ k: 'hall', n: '灰燼迴廊' }, { k: 'lib', n: '沉默書�
 const CHN = { 1: '第一章・往下的路', 2: '第二章・火裡', 3: '第三章・回聲' };
 const REG = () => REGS[SV.ch];
 const regN = k => Object.values(REGS).flat().find(r => r.k === k).n;
-const KIND = { fight: ['⚔', '骷髏', '打完撿一點餘燼'], elite: ['☠', '強敵', '比較難；打完三團裡挑兩團'], rest: ['🔥', '休息', '傷全好；下一場一開始火是滿的'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['👁', '大門', '有人守著'] };
+const KIND = { fight: ['⚔', '骷髏', '打完撿一點餘燼'], elite: ['☠', '強敵', '比較難；打完三團裡挑兩團'], rest: ['🔥', '休息', '傷全好；營火分一點火給下一場（不燒名字）'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['👁', '大門', '有人守著'] };
 const KIND2 = { fight: ['⚔', '骷髏', '打完，火裡流過兩個名字'], elite: ['☠', '強敵', '比較難；流過三個名字，挑兩個'], rest: ['🔥', '坐下來', '傷全好；下一場火是滿的'], guard: ['🚪', '守門的', '這一區的盡頭'], boss: ['❄', '最裡面的門', '有人守著'] };
 const KD = () => SV.ch === 2 ? KIND2 : KIND;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -56,8 +56,12 @@ const fireCarry = () => ({ team: [...TEAM0], tr: {}, hp: {}, emb: [], burn: { ..
 function battle(region, kind, depth, carry, o = {}) { return new Promise(async res => {
   await fadeOut(); clean(); const enc = encounter(region, kind, depth);
   rec(`戰鬥開始：第${SV.ch}章・${regN(region)}・${KD()[kind][1]}`); fight.setLevel(region, { carry, enc, emberN: kind === 'boss' ? 0 : kind === 'elite' ? 3 : 2, emberT: kind === 'elite' ? 2 : 1, title: [regN(region), KD()[kind][1]], lines: o.lines || [] });
-  fight.onFinish((r, id) => { if (id) [].concat(id).forEach(heard); res(r); }); fight.setup(); on = true; fadeIn(); }); }
-const addName = n => { if (n && !SV.names.includes(n)) { SV.names.push(n); save(); return true; } return false; };
+  fight.onFinish((r, id) => { takeNames(); if (id) [].concat(id).forEach(heard); res(r); }); fight.setup(); on = true; fadeIn(); }); }
+const addName = n => { if (n && !SV.names.includes(n) && !(SV.burnt || []).includes(n)) { SV.names.push(n); save(); return true; } return false; };
+// 火裡的名字（第一、三章）：骷髏散掉時留下的火，帶著一個點火的人的名字。故事裡有份的人不放進來
+const RESERVED = new Set(['安', '托馬', '杜恩', '哈克', '老歐', '洛克', '莫娜', ...Object.values(EMBER).map(e => e.person[0])]);
+setNamePick(G => { const used = new Set([...SV.names, ...(SV.burnt || []), ...G.nameQ, ...G.burnt, ...G.kept]); const pool = REGISTRY.filter(n => !RESERVED.has(n) && !used.has(n)); return pool.length ? pool[(Math.random() * pool.length) | 0] : null; });
+const takeNames = () => { const N = fight.lastNames(); N.kept.forEach(addName); if (N.burnt.length) { SV.burnt = [...new Set([...(SV.burnt || []), ...N.burnt])]; SV.names = SV.names.filter(n => !SV.burnt.includes(n)); save(); } };
 const heard = id => addName(EMBER[id].person[0]);
 // 輸了：結算卡上的「回營火」
 const waitAgain = () => new Promise(res => { $('again').onclick = () => { rec('回井口'); audioInit(); $('end').classList.remove('on'); $('end').classList.add('hide'); res(); }; });
@@ -89,7 +93,7 @@ function map(o) { return new Promise(res => {
 }); }
 // 地圖背面：阿爾把聽到的名字記在這裡
 function backside() { const el = $('back'); el.classList.remove('hide');
-  el.querySelector('.list').innerHTML = (SV.names.length ? SV.names.map(n => { const E = Object.values(EMBER).find(e => e.person[0] === n); return `<p><b>${n}</b>${E && E.person[1] ? `<span>${E.person[1]}</span>` : ''}</p>`; }).join('') : '<p class="none">（還是空的）</p>') + (SV.names.length ? `<p class="none">${SV.names.length} 個名字</p>` : '');
+  el.querySelector('.list').innerHTML = (SV.names.length ? SV.names.map(n => { const E = Object.values(EMBER).find(e => e.person[0] === n); return `<p><b>${n}</b>${E && E.person[1] ? `<span>${E.person[1]}</span>` : ''}</p>`; }).join('') : '<p class="none">（還是空的）</p>') + (SV.names.length ? `<p class="none">${SV.names.length} 個名字</p>` : '') + ((SV.burnt || []).length ? `<h4 style="margin-top:12px">想不起來的</h4><p class="none" style="text-decoration:line-through;opacity:.7">${SV.burnt.join('　')}</p><p class="none">火用掉的時候散掉的 ${SV.burnt.length} 個</p>` : '');
   el.onclick = () => el.classList.add('hide'); }
 // 選一個
 function choose(opts) { return new Promise(res => { const el = $('choice'); el.innerHTML = ''; el.classList.remove('hide');
@@ -270,7 +274,7 @@ async function chapterEnd() { const C = SV.ch;
     return 'next'; }
   // 第三章：火的中心
   await scene({ region: 'core', q: M3(CH3.ending), npc: { x: CX, y: 5.0 * T }, fire: false, c: { x: CX, y: 8.0 * T }, quiet: 1 });
-  const ok = SV.names.length >= 12 && mira() >= 1;
+  const ok = SV.names.length >= 12 && SV.names.length >= (SV.burnt || []).length && mira() >= 1;
   const opts = CH3.choose.map(o => ({ t: o.t, d: o.k === 'true' && !ok ? o.need : o.d, off: o.k === 'true' && !ok }));
   const i = await choose(opts), K = CH3.choose[i].k, F = CH3.fin[K]; rec(`結局：${CH3.choose[i].t}（名字 ${SV.names.length}・米拉記得 ${mira()}）`);
   await new Promise(res => fight.more({ q: M3(typeof F.q === 'function' ? F.q(mira()) : F.q) }, res));
@@ -306,7 +310,7 @@ window.__f1 = fight._t; window.__sv = () => SV;
   try { await loadAssets(k => { $('loadBar').firstElementChild.style.width = k * 100 + '%'; }); }
   catch (e) { $('loadBar').outerHTML = `<p style="color:#f88">載入失敗：${e.message}</p>`; return; }
   $('loadBar').classList.add('hide'); $('tgo').classList.remove('hide');
-  const winter = () => { const keep = { names: SV.names, endings: SV.endings, ng: (SV.ng || 0) + 1, lastEnd: SV.lastEnd }; SV = { ...fresh(), ...keep }; save(); };
+  const winter = () => { const keep = { names: SV.names, burnt: SV.burnt || [], endings: SV.endings, ng: (SV.ng || 0) + 1, lastEnd: SV.lastEnd }; SV = { ...fresh(), ...keep }; save(); };
   $('goBtn').innerHTML = SV.done ? `新的冬天<small>看過的結局 ${Object.keys(SV.endings).length}／3・阿爾的地圖背面還記得 ${SV.names.length} 個名字</small>` : SV.started ? `繼續<small>${CHN[SV.ch]}・走過 ${SV.runs} 趟・地圖描到${REG()[SV.reachC[SV.ch]].n}</small>` : `開始<small>${CHN[1]}</small>`;
   $('reset').classList.toggle('hide', !SV.started);
   $('reset').onclick = () => { if (!confirm('清除所有進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-full-seen'); localStorage.removeItem('ember-full-fia'); } catch (e) { /* 沒差 */ } rec('清除進度'); SV = fresh(); location.reload(); };

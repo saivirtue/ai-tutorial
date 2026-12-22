@@ -2,7 +2,7 @@
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
 import { rec } from './log.js?v=full';
 import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, musBeat, musSing, camUpdate, project, scene, cam, hemi, ownMesh } from './engine.js?v=full';
-import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT } from './rules.js?v=full';
+import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT, NAMED } from './rules.js?v=full';
 import { BOSS_TALK, REGISTRY } from './story.js?v=full';
 const BT = () => BOSS_TALK[MODE.ch];
 
@@ -183,7 +183,7 @@ function relevant() {
   return { guard: (F.some(f => SLAM(f) && f.chan > 0) || (callOf(G, 'guard') === 'charge' && F.some(f => !SLAM(f) && f.chan > 0))) && G.guard <= 0, snipe: F.some(BREAK), fire: (F.length >= 3 || F.some(f => f.weak > 0)) && !(G.fireT > 0), shove: F.some(f => (f.id === 'burner' && f.chan > 0) || BREAK(f)), bread: liveP(G).some(p => p.hp < p.mhp * (p.id === 'gren' ? 0.5 : 0.45)) };
 }
 function upHud() {
-  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', !!G.skipBeat); $('sk').style.setProperty('--bk', clamp(1 - G.beatT / G.beatP, 0, 1).toFixed(3)); } } $('hud').classList.toggle('lock', BEAT.on && !!G.skipBeat); $('hud').classList.toggle('bt', BEAT.on && !G.done); $('bflash').classList.toggle('on', OB && !G.done); $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
+  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', !!G.skipBeat); $('sk').style.setProperty('--bk', clamp(1 - G.beatT / G.beatP, 0, 1).toFixed(3)); } } $('hud').classList.toggle('lock', BEAT.on && !!G.skipBeat); $('hud').classList.toggle('bt', BEAT.on && !G.done); $('bflash').classList.toggle('on', OB && !G.done); $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>${NAMED() ? `<em>${G.nameQ.length} 個名字</em>` : ''}`;
   const cells = $('enBar').children; for (let i = 0; i < cells.length; i++) cells[i].firstElementChild.style.width = clamp(e - i, 0, 1) * 100 + '%';
   const R = relevant();
   for (const b of document.querySelectorAll('.sk')) { const k = b.dataset.k, s = SKILL[k], u = hero(s.who), dead = !u || u.dead, can = canUse(G, k); const here = G.party.some(p => p.id === s.who); if (b.style.display !== (here ? '' : 'none')) b.style.display = here ? '' : 'none'; if (!here) continue; const dn = downOf(G, k);
@@ -322,6 +322,11 @@ function playEvents() {
       shoot(u.v, a, col, dur, tag === 'volley' || tag === 'snipe' ? 0.8 : tag === 'bolt' ? 0.6 : 0.4, tag === 'bolt' ? 0.9 : tag === 'curse' || tag === 'curse0' ? 0.5 : 0.1, 1.5); }
     else if (k === 'hit') hit(u, a, e[3], e[4]);
     else if (k === 'die') { die(u); if (u.team === 'p') stats.fell[u.id] = 1; }
+    else if (k === 'nameDrop') { stats.keepN = (stats.keepN || 0) + 1; const v = u.v; if (v) { floatT(v.x, v.y - 24, a ? a : '……', '#ffc070', 15); glow(v.x, 0.6, v.y, 0xffa040, 1.4, 0.9, { vh: 2 }); } smp('whisper', 0.35, 1.2);
+      if (!learn.nameDrop && !teachB && !focusF) { learned('nameDrop'); hint(`骷髏散掉，留下一點火<small>阿爾聽到火裡有一個名字：「${a || '……'}」</small>`, 1); slowT = 1.8; } }
+    else if (k === 'nameKeep') { const v = u.v; if (v) floatT(v.x, v.y - 24, `阿爾記下：${a || '……'}`, '#ffe0a0', 14); }
+    else if (k === 'nameBurn') { stats.burnN = (stats.burnN || 0) + 1; nameFloat(u); smp('whisper', 0.4, 0.7); rec(`燒掉名字：${u || '（沒有名字）'}`);
+      if (!learn.nameBurn && !teachB) { learned('nameBurn'); hint(`用火喊人——火裡的名字散了<small>……${u || '（想不起來）'}。阿爾想不起來了。<br>在金框收緊的那一下喊，就不用燒火</small>`, 1); slowT = 2.2; } }
     else if (k === 'tele') tele(u);
     else if (k === 'slam') slam(u);
     else if (k === 'slamHit') { if (a > 0) { stats.landed.slam++; S.shake = 16; smp('heavy', 0.8, 0.8); smp('boom', 0.6, 0.7); flash(u.x, u.y, 0xff5020, 0.4, 220); ringFx(u.x, u.y, FOE.brute.aoe * 1.1, 0xff4020, 0.5); burst(u.x, u.y, '#c8a080', 30, 220, 0.7, 0.3, 3); duck(1.5, 0.4); } else { smp('heavy', 0.6, 1); burst(u.x, u.y, '#c8a080', 20, 160, 0.6, 0.3, 3); ringFx(u.x, u.y, FOE.brute.aoe * 1.1, 0xff8040, 0.4); } }
@@ -556,7 +561,11 @@ function wave(w) {
   smp('door', 0.7); S.shake = 6; const PL = PLACE[lv]; if (!G.foes.some(f => f.w === 1 && f.id === 'brute')) { banner('又來了', ''); return; } smp('ogre', 0.7, 0.8, 0.3); smp('heavy', 0.5, 0.6, 0.4); S.shake = 10; duck(2, 0.35); banner('門開了', PL.door);
   PL.doorLines.forEach(([id, t, d], i) => after(1 + i * 1.2, () => say(id, t, d)));
 }
+// 火裡的名字：打完這一場，沒燒掉的記下來、燒掉的想不起來
+export const lastNames = () => G ? { kept: [...G.nameQ, ...G.kept].filter(Boolean), burnt: G.burnt.filter(Boolean) } : { kept: [], burnt: [] };
+function nameFloat(n) { const el = document.createElement('div'); el.className = 'nmf'; el.textContent = n ? `……${n}` : '……'; $('hud').appendChild(el); setTimeout(() => el.remove(), 2200); }
 function finish() {
+  if (NAMED()) { const N = lastNames(); if (N.kept.length || N.burnt.length) { rec(`火裡的名字：記下 ${N.kept.join('、') || '沒有'}／燒掉 ${N.burnt.join('、') || '沒有'}`); if (G.done === 'win') after(0.3, () => banner(N.kept.length ? `阿爾記下 ${N.kept.length} 個名字` : '沒有記下任何名字', N.burnt.length ? `燒掉了 ${N.burnt.length} 個：${N.burnt.slice(0, 4).join('、')}${N.burnt.length > 4 ? '……' : ''}` : '一個都沒有燒掉')); } }
   rec(`戰鬥${G.done === 'win' ? '贏' : '輸'}・${Math.round(G.t)}秒・倒地${stats.downs || 0}次・擋下${stats.blocked || 0}・打斷${stats.broke || 0}・火團${stats.fire || 0}・倒下：${G.party.filter(p => p.dead).map(p => LOOK[p.id].n).join('、') || '沒有'}`);
   const my = G; setTimeout(() => { if (G !== my) return; if (G.done === 'win' && run && run.enc && run.enc.kind === 'boss') { ended = true; return onEnd && onEnd('win'); } if (G.done === 'win' && run) { if (MODE.ch === 2) { if (run.emberN) return picks(run.emberN, run.emberT || 1, ids => { ended = true; onEnd && onEnd('win', ids); }); ended = true; return onEnd && onEnd('win'); } return rest(); } showEnd(); }, G.done === 'win' && G.enc && G.enc.kind === 'boss' ? 2600 : 1900); hint(''); slowT = 0;
   if (G.done === 'win') { smp('win', 0.7); duck(4, 0.3); for (const p of liveP(G)) after(0.4, () => p.v.c.once('Cheer', 1, 99)); after(0.6, () => say('fia', '贏了！', 2)); after(1.1, () => say('al', '呼……', 1.6)); }
@@ -590,6 +599,9 @@ const TOPICS = [
 ];
 // 現在的第一章：莫娜帶頭、洛克背麵包（說話的 gren＝莫娜）
 const TOPICS1 = [
+  ['burnMany', S => (S.burnN || 0) >= 3, [[['al', '剛、剛剛火用掉的時候……我聽到有人叫了一聲。'], ['fia', '是你自己叫的吧。'], ['al', '不是……是名字。一個一個散掉了。', { quiet: 1 }], ['gren', '……']],
+    [['al', '我、我想把名字寫下來……可是有幾個，已經想不起來了。', { map: 1 }], ['rock', '火用掉，就沒了。'], ['fia', '……那就少用一點。']]]],
+  ['keepAll', S => (S.keepN || 0) >= 3 && !(S.burnN || 0), [[['al', '我、我都記下來了。這次一個都沒有散掉。', { map: 1 }], ['rock', '跟著敲的聲音喊，就不用燒火。'], ['gren', '葛倫打鐵一輩子，從來不多燒一塊炭。']]]],
   ['fellAl', S => S.fell.al, [[['fia', '……阿爾。'], ['al', '我、我沒事……只是腳軟。'], ['gren', '喊你的時候要應。'], ['al', '……有、有應啊。']]]],
   ['fellFia', S => S.fell.fia, [[['al', '菲、菲雅姊……'], ['fia', '吵死了，我只是……躺一下。'], ['rock', '吃一口。'], ['fia', '……硬死了。']]]],
   ['fellMona', S => S.fell.gren, [[['al', '莫、莫娜姊……你剛才……'], ['gren', '沒事。'], ['fia', '你在發抖。'], ['gren', '……是冷。']]]],

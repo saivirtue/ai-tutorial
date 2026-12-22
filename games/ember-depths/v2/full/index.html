@@ -27,7 +27,8 @@
     #hud { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 0 10px calc(12px + var(--sb)); background: linear-gradient(transparent, #07050ae8 28%); }
     #en { display: flex; align-items: center; gap: 8px; margin: 0 2px 6px; }
     #enN { width: 46px; flex: none; font-size: 22px; font-weight: bold; color: #ffb050; text-shadow: 0 0 10px #ff6a10; text-align: right; }
-    #enN small { font-size: 12px; color: var(--dim); font-weight: normal; }
+    #enN small { font-size: 12px; color: var(--dim); font-weight: normal; } #enN { position: relative; } #enN em { position: absolute; right: 0; top: -14px; white-space: nowrap; font-size: 11px; font-style: normal; font-weight: normal; color: #ffd8a0; text-shadow: 0 1px 2px #000; }
+    .nmf { position: absolute; left: 10px; top: -10px; z-index: 5; color: #c8bcb0; font-size: 16px; text-decoration: line-through; text-shadow: 0 1px 3px #000; pointer-events: none; animation: nmf 2.2s ease-out forwards; } @keyframes nmf { 0% { opacity: 0; transform: translateY(10px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-60px); } }
     #enBar { flex: 1; display: flex; gap: 3px; height: 14px; }
     #enBar i { flex: 1; background: #2a1c18; border-radius: 3px; position: relative; overflow: hidden; border: 1px solid #4a3020; }
     #enBar i u { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: linear-gradient(#ffd070, #ff7a20); box-shadow: 0 0 8px #ff8a30; }
