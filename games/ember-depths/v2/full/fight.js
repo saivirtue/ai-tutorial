@@ -170,19 +170,20 @@ for (const b of document.querySelectorAll('.sk')) b.addEventListener('pointerdow
 function press(k, b) {
   if (!G || G.done || intro > 0) return;
   const now = liveE(G).filter(f => f.chan > 0).map(f => FOE[f.id].n).join('、'), dn0 = downOf(G, k), nm = dn0 ? `喊${NM(dn0.id)}起來` : (callOf(G, k) ? EMBER[callOf(G, k)].n : CALL_N[k]), tt = `第${G.t.toFixed(1)}秒`;
-  if (focusF && k !== focusF.want) { smp('no', 0.35); rec(`按「${nm}」被擋（慢動作在等別的）${tt}`); return; }
   if (!use(G, k)) { smp('no', 0.35); rec(`按「${nm}」${G.ev.some(e => e[0] === 'miss') ? '喊亂了（沒火、不在拍上）' : '沒反應'}（火${Math.floor(G.energy)}）${tt}${now ? `・正在出招：${now}` : ''}`); return; }
   rec(`按「${nm}」${tt}${BEAT.on ? (G.ev.some(e => e[0] === 'onbeat') ? '・叮（拍上）' : '・不在拍上') : ''}・火剩${Math.floor(G.energy)}${now ? `・正在出招：${now}` : '・沒有人在出招'}`);
   b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); smp('click', 0.35, 1.2);
   if (slowT > 0) { slowT = 0; hint(''); }
   if (focusF) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
 }
+// 提示裡寫的招式名，換成按鈕上現在寫的（撿到餘燼之後會變）
+const BN = m => ME(m).replace(/「(擋下|頂住|點射|火團|撞開|分麵包)」/g, (a, n) => { const k = { 擋下: 'guard', 頂住: 'guard', 點射: 'snipe', 火團: 'fire', 撞開: 'shove', 分麵包: 'bread' }[n], V = callOf(G, k); return `「${V ? EMBER[V].n : CALL_N[k]}」`; });
 function relevant() {
   const F = liveE(G);
   return { guard: (F.some(f => SLAM(f) && f.chan > 0) || (callOf(G, 'guard') === 'charge' && F.some(f => !SLAM(f) && f.chan > 0))) && G.guard <= 0, snipe: F.some(BREAK), fire: (F.length >= 3 || F.some(f => f.weak > 0)) && !(G.fireT > 0), shove: F.some(f => (f.id === 'burner' && f.chan > 0) || BREAK(f)), bread: liveP(G).some(p => p.hp < p.mhp * (p.id === 'gren' ? 0.5 : 0.45)) };
 }
 function upHud() {
-  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', G.t < (G.lockTo || 0)); $('sk').style.setProperty('--bk', clamp(1 - G.beatT / G.beatP, 0, 1).toFixed(3)); } } $('hud').classList.toggle('lock', BEAT.on && G.t < (G.lockTo || 0)); $('hud').classList.toggle('bt', BEAT.on && !G.done); $('bflash').classList.toggle('on', OB && !G.done); $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
+  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', !!G.skipBeat); $('sk').style.setProperty('--bk', clamp(1 - G.beatT / G.beatP, 0, 1).toFixed(3)); } } $('hud').classList.toggle('lock', BEAT.on && !!G.skipBeat); $('hud').classList.toggle('bt', BEAT.on && !G.done); $('bflash').classList.toggle('on', OB && !G.done); $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
   const cells = $('enBar').children; for (let i = 0; i < cells.length; i++) cells[i].firstElementChild.style.width = clamp(e - i, 0, 1) * 100 + '%';
   const R = relevant();
   for (const b of document.querySelectorAll('.sk')) { const k = b.dataset.k, s = SKILL[k], u = hero(s.who), dead = !u || u.dead, can = canUse(G, k); const here = G.party.some(p => p.id === s.who); if (b.style.display !== (here ? '' : 'none')) b.style.display = here ? '' : 'none'; if (!here) continue; const dn = downOf(G, k);
@@ -201,8 +202,10 @@ function upHud() {
 export function update(dtReal) {
   if (!G) return;
   if (slowT > 0) { slowT -= dtReal; if (slowT <= 0) hint(''); }
+  if (focusF && (focusF.wt = (focusF.wt || 0) + dtReal) > 5) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
   if (focusF && (focusF.f.dead || !(focusF.f.chan > 0))) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
   if (beatT > 0) beatT -= dtReal; if (beatCd > 0) beatCd -= dtReal;
+  if (!learn.mark && learn.beat && !teachB && !focusF && slowT <= 0 && intro <= 0 && !G.done && G.t > 6 && liveE(G).length >= 2) { learned('mark'); hint('你也可以直接點敵人<small>點一下：菲雅先射他、莫娜撲過去也先撲他。再點一次取消</small>'); slowT = 2.2; }
   if (!BEAT.on && !G.done && intro <= 0 && !restS && (mClk -= dtReal * ts) <= 0) { mClk = 2.4; musBeat(mN++, 2.4 / Math.max(0.2, ts), lv, heat(), G.enc && G.enc.kind === 'boss'); } // 第二章沒有敲鐵聲，配樂自己數拍子
   const want = focusF ? 0.03 : slowT > 0 ? 0.22 : teachB ? 0.45 : beatT > 0 ? 0.33 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF || teachB ? 1 : 0;
   const dt = dtReal * ts;
@@ -312,7 +315,7 @@ function playEvents() {
   for (const e of G.ev) { const [k, u, a] = e;
     if (k === 'beat') { beatFx(u); continue; }
     if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } musSing(lv); learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
-    if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (teachB) banner('早了一點', '等金框縮到按鈕上'); else if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在金框收緊的那一下喊——大家愣住，下一拍不算。等按鈕變金色再喊</small>'); slowT = 1.6; } else banner('喊亂了', '等「叮」'); continue; }
+    if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (teachB) banner('早了一點', '等金框縮到按鈕上'); else if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在金框收緊的那一下——<b>下一拍不算</b>（金框變灰）。有火的話照樣可以喊</small>'); slowT = 1.6; } else banner('喊亂了', '下一拍不算'); continue; }
     if (k === 'atk') atk(u, a);
     else if (k === 'shot') { const tag = e[3], dur = e[4], col = u.team === 'e' && tag === 'arrow' ? 0xff6040 : SHOTCOL[tag] || 0xffffff;
       if (tag === 'volley') { u.v.c.once('2H_Ranged_Shoot', 2, 0.5); smp('whoosh', 0.6, 1.5); smp('knife', 0.4, 0.8); }
@@ -519,7 +522,7 @@ function tele(f) {
     const tgt = f.id !== 'brute' ? f.tg : null, nm = tgt ? LOOK[tgt.id].n : '';
     const msg = f.id === 'brute' ? '重兵要砸下來了——圈裡的人都會中！<small>按「擋下」：葛倫會衝過去站穩，整個擋住</small>'
       : f.id === 'archer' ? `弓手在瞄準${nm}！<small>按「點射」：菲雅會找位置一箭打斷他</small>` : f.id === 'hook' ? `鉤手要把${nm}拖過去！<small>按「點射」打斷。鍊子是從上面甩的，葛倫擋不住，只有柱子擋得住</small>` : f.curse ? '抄寫者在念咒！<small>按「點射」打斷</small>' : '抄寫者要把倒下的骷髏叫起來！<small>按「點射」打斷</small>';
-    const cost = SKILL[want].cost; hint(G.energy >= cost ? msg : msg.replace(/<small>.*<\/small>/, `<small>火不夠（要 ${cost}）……看他們自己怎麼應付</small>`));
+    const cost = costOf(G, want); hint(G.energy >= cost ? BN(msg) : msg.replace(/<small>.*<\/small>/, `<small>火不夠（要 ${cost}）……看他們自己怎麼應付</small>`));
     if (G.energy >= cost && f.id !== 'scribe' && !focusF) { focusF = { f, want }; $('hud').classList.add('focus'); } else slowT = G.energy >= cost ? 2.4 : 1.2;
   }
 }
@@ -667,6 +670,11 @@ function upRest(dt) {
   if (o.grip !== undefined) v.gripHold = !!o.grip;
   if (o.map) smp('page', 0.5, 1.1); if (o.bell) smp('bell', 0.2, 0.7); if (o.lamp) smp('power', 0.2, 1.4);
 }
+// 點敵人＝指定目標：菲雅先射他、莫娜撲過去也先撲他。點同一個或空地＝取消
+$('cv').addEventListener('pointerdown', e => { if (!G || G.done || restS || intro > 0 || pickS) return; let best = null, bd = 48;
+  for (const f of liveE(G)) { if (!f.v || f.npc) continue; const [x, y, ok] = project(f.v.x, 1.0 * (f.v.sc || 1), f.v.y); const d = ok ? Math.hypot(x - e.clientX, y - e.clientY) : 99; if (d < bd) { bd = d; best = f; } }
+  if (!best || best === G.mark) { if (G.mark) { G.mark = null; smp('click', 0.25, 0.8); rec('取消指定目標'); } return; }
+  G.mark = best; smp('click', 0.4, 1.4); smp('chain', 0.15, 2); floatT(best.v.x, best.v.y - 14, '先打他！', '#ffe070', 16); rec(`指定目標：${FOE[best.id].n}`); if (!learn.mark) learned('mark'); });
 addEventListener('pointerdown', () => { if (restS && restS.wait > 0.3 && restS.t > 2) { restS.wait = 0.3; restS.skip = (restS.skip || 0) + 1; } });
 // 首領倒下：化成一團光
 function fadeNpc(u) { const v = u.v; if (!v || v.gone) return; v.gone = true; v.c.once('Death_C_Skeletons', 0.7, 99, 1); v.c.final = true; smp('power', 0.5, 0.6); smp('bell', 0.3, 0.6); S.shake = 4;
@@ -800,6 +808,8 @@ export function draw(o) {
     else if (u.team === 'e' && u.stun > 0) { o.font = 'bold 15px sans-serif'; o.fillStyle = '#fff0a0'; o.strokeStyle = '#000'; o.lineWidth = 3; o.strokeText('💫 站不穩', x, y - 14); o.fillText('💫 站不穩', x, y - 14); }
     else if (u.team === 'e' && u.burn > 0) { o.font = '13px sans-serif'; o.fillText('🔥', x + w / 2 + 8, y + 2); }
   }
+  if (G.mark && G.mark.dead) G.mark = null;
+  if (G.mark && G.mark.v) { const [x, y, ok] = project(G.mark.v.x, 0.1, G.mark.v.y); if (ok) { const r = 22 + Math.sin(S.time * 8) * 2; o.strokeStyle = '#ffe070'; o.lineWidth = 3; o.setLineDash([8, 6]); o.lineDashOffset = -S.time * 30; o.beginPath(); o.ellipse(x, y, r * 1.3, r * 0.6, 0, 0, 7); o.stroke(); o.setLineDash([]); } }
   const fi = hero('fia'), t = fi && !fi.dead && liveE(G).length ? snipeTarget(G) : null;
   if (t && t.v && !G.done) { const [x, y, ok] = project(t.v.x, 1.3 * t.v.sc, t.v.y); if (ok) { const r = 16 + Math.sin(S.time * 6) * 2, a = S.time * 2, can = canUse(G, 'snipe');
     o.strokeStyle = can ? '#c8ff90' : '#c8ff9055'; o.lineWidth = 2; o.beginPath(); o.arc(x, y, r, 0, 7); o.stroke();

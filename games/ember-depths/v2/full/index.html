@@ -52,7 +52,7 @@
     #hud.onb .sk.ready .cost { color: #ffe070; }
     #sk { position: relative; } #hud.bt #sk::after { content: ''; position: absolute; inset: 0; border: 3px solid #ffd060; border-radius: 16px; pointer-events: none; opacity: calc(var(--bk, 0) * .95); transform: scale(calc(1.22 - .22 * var(--bk, 0)), calc(1.9 - .9 * var(--bk, 0))); }
     #hud.onb #sk::after { border-color: #fff4b0; box-shadow: 0 0 18px #ffd060; }
-    #hud.lock .sk { filter: grayscale(1) brightness(.6); } #hud.lock #sk::before { content: '愣住了……'; position: absolute; z-index: 3; left: 0; right: 0; top: 28px; text-align: center; color: #ddd; font-size: 15px; font-weight: bold; text-shadow: 0 1px 3px #000; pointer-events: none; }
+    #hud.lock #sk::after { border-color: #777; border-style: dashed; box-shadow: none; }
     #bflash { position: fixed; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 50px 10px #ffd060; opacity: 0; transition: opacity .08s; } #bflash.on { opacity: .55; }
     .sk.gold { animation: gold .5s; } @keyframes gold { 0% { background: #ffe070; transform: scale(1.06); } 100% { transform: none; } }
     @keyframes hot { to { transform: scale(1.04); } } @keyframes fl { 0% { background: #fff8; } 100% { background: #2c1c18; } }
