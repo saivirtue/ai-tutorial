@@ -192,7 +192,7 @@ export const SLAM = f => f.id === 'brute' || (f.id === 'hunter' && f.mv === 'sto
 export const E_MAX = 10, E_RATE = 1 / 2.2, WEAK = 3.5, WEAK_MUL = 3;
 // 第一章：葛倫在下面敲鐵。跟著敲的那一下喊人（拍上）：不用火，而且更有力（點射更痛、火團更大、頂得更久、麵包更多、喊起來的人站得更穩）。一拍只算一次
 //   p：一拍幾秒（越往下越快）；slow：倒下越多次，敲得越慢（他累了）；pre／post：拍前、拍後多久算拍上
-export const BEAT = { on: false, p: 2.3, slow: 0, pre: 0.25, post: 0.45, pow: 1.5, er: +(globalThis.__ER || 0.5) }; // er：第一章火回得比較慢（拍子才是主要的火）
+export const BEAT = { on: false, p: 2.3, slow: 0, pre: 0.25, post: 0.55, pow: 1.5, er: +(globalThis.__ER || 0.5) }; // er：第一章火回得比較慢（拍子才是主要的火）
 const BEAT_P = { hall: 2.3, lib: 2.15, forge: 2.0, echo: 2.1, core: 1.9 };
 export const onBeat = G => BEAT.on && !G.beatUsed && G.t >= (G.lockTo || 0) && (G.sinceBeat < BEAT.post || G.beatT < BEAT.pre);
 const pw = (G, o) => o && o.pow ? BEAT.pow : 1;

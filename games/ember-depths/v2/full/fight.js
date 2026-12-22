@@ -52,7 +52,8 @@ export function chapter(ch) { LOOK = LOOKS[ch]; LINES = ch === 2 ? { ...LINES1, 
 export const burnNow = () => G && MODE.ch === 2 ? burnOut(G) : null;
 export const pullsNow = () => G ? G.pulls || 0 : 0;
 
-let chkCap = 0, whyS = null, restS = null, ended = false, run = null, memSeen = {}, memN = {}, beatT = 0, beatCd = 0, marks = [], paths = [], cap = null, bodyN = 0, focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
+let XN = {}; export const setNames = m => { XN = m; }; // 劇情對話框上的名字（村民、葛倫）
+let teachB = 0, chkCap = 0, whyS = null, restS = null, ended = false, run = null, memSeen = {}, memN = {}, beatT = 0, beatCd = 0, marks = [], paths = [], cap = null, bodyN = 0, focusF = null, bothN = 0, G = null, ts = 1, slowT = 0, later = [], intro = 0, onEnd = null, stats = null, tracers = [], bubbles = [];
 const learn = (() => { try { return JSON.parse(localStorage.getItem('ember-full-learn') || '{}'); } catch (e) { return {}; } })();
 const learned = k => { if (learn[k]) return; learn[k] = 1; try { localStorage.setItem('ember-full-learn', JSON.stringify(learn)); } catch (e) { /* 沒差 */ } };
 
@@ -121,7 +122,7 @@ export const goneOut = () => []; // 現在的第一章：莫娜、洛克是隊�
 export function setup() {
   const PL = PLACE[lv]; setTheme(PL.theme); buildArena(7, 11); hemi.intensity = lv === 'forge' ? 0.95 : 1.05; lights();
   for (const [k, x, y, s] of PL.props) addProp(k, x * T, y * T, s || 1);
-  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; ts = 1; slowT = 0; focusF = null; bothN = 0; beatT = 0; beatCd = 0; marks = []; paths = []; cap = null; bodyN = 0; $('hud').classList.remove('focus');
+  for (const g of glows) g.sp.visible = false; shots.length = 0; later = []; tracers = []; bubbles = []; ts = 1; slowT = 0; teachB = 0; focusF = null; bothN = 0; beatT = 0; beatCd = 0; marks = []; paths = []; cap = null; bodyN = 0; $('hud').classList.remove('focus');
   G = newGame(lv, run && run.carry, run && run.enc); if (Q.get('emb')) for (const e of Q.get('emb').split(',')) if (EMBER[e]) addEmber(G, e); // 測試用：直接帶著餘燼 memSeen = {}; memN = {}; ended = false; restS = null; whyS = null;
   for (const c of COVER) { addProp(lv === 'hall' ? 'column' : 'pillar', c.x, c.y, lv === 'hall' ? 0.8 : 0.75); }
   for (const m of ventMesh) scene.remove(m); ventMesh = [];
@@ -161,7 +162,7 @@ const ME = s => MODE.ch === 1 && typeof s === 'string' ? s.replace(/葛倫叔/g,
 function hint(s, raw) { const el = $('hint'); if (s) el.innerHTML = raw ? s : ME(s); el.style.opacity = s ? 1 : 0; }
 function waveLabel() { const PL = PLACE[lv], E = G.enc; $('wave').textContent = (E && E.kind === 'boss' ? FOE.hunter.n : `${run && run.title ? run.title[0] : LEVELS[lv].n}・第 ${G.wave + 1} 波／${E ? E.waves.length : 2}`) + (MODE.ch === 3 && miraN ? `　🕯米拉記得 ${miraN()}` : ''); }
 let miraN = null; export const setMiraN = f => { miraN = f; };
-function bubble(v, s, t = 1.8) { for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].v === v) bubbles.splice(i, 1); bubbles.push({ v, s, t }); }
+function bubble(v, s, t = 1.8, nm) { for (let i = bubbles.length - 1; i >= 0; i--) if (bubbles[i].v === v) bubbles.splice(i, 1); bubbles.push({ v, s, t, nm }); }
 const hero = id => G.party.find(p => p.id === id);
 const say = (id, s, t) => { const u = hero(id); if (u && !u.dead) bubble(u.v, s, t); };
 const line = (id, k, t) => { const L = LINES[id] && LINES[id][k]; if (L) say(id, G && MODE.ch === 2 && id !== 'gren' && burnOf(G, id) >= 2 ? '……' : pick(L), t); };
@@ -181,7 +182,7 @@ function relevant() {
   return { guard: (F.some(f => SLAM(f) && f.chan > 0) || (callOf(G, 'guard') === 'charge' && F.some(f => !SLAM(f) && f.chan > 0))) && G.guard <= 0, snipe: F.some(BREAK), fire: (F.length >= 3 || F.some(f => f.weak > 0)) && !(G.fireT > 0), shove: F.some(f => (f.id === 'burner' && f.chan > 0) || BREAK(f)), bread: liveP(G).some(p => p.hp < p.mhp * (p.id === 'gren' ? 0.5 : 0.45)) };
 }
 function upHud() {
-  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', G.t < (G.lockTo || 0)); } } $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
+  const e = G.energy, OB = onBeat(G); $('hud').classList.toggle('onb', OB); const bb = $('beatBar'); if (bb) { bb.classList.toggle('hide', !BEAT.on); if (BEAT.on) { bb.firstElementChild.style.width = clamp(1 - G.beatT / G.beatP, 0, 1) * 100 + '%'; bb.classList.toggle('lock', G.t < (G.lockTo || 0)); $('sk').style.setProperty('--bk', clamp(1 - G.beatT / G.beatP, 0, 1).toFixed(3)); } } $('hud').classList.toggle('lock', BEAT.on && G.t < (G.lockTo || 0)); $('hud').classList.toggle('bt', BEAT.on && !G.done); $('bflash').classList.toggle('on', OB && !G.done); $('enN').innerHTML = `${Math.floor(e)}<small>/${E_MAX}</small>`;
   const cells = $('enBar').children; for (let i = 0; i < cells.length; i++) cells[i].firstElementChild.style.width = clamp(e - i, 0, 1) * 100 + '%';
   const R = relevant();
   for (const b of document.querySelectorAll('.sk')) { const k = b.dataset.k, s = SKILL[k], u = hero(s.who), dead = !u || u.dead, can = canUse(G, k); const here = G.party.some(p => p.id === s.who); if (b.style.display !== (here ? '' : 'none')) b.style.display = here ? '' : 'none'; if (!here) continue; const dn = downOf(G, k);
@@ -202,7 +203,7 @@ export function update(dtReal) {
   if (slowT > 0) { slowT -= dtReal; if (slowT <= 0) hint(''); }
   if (focusF && (focusF.f.dead || !(focusF.f.chan > 0))) { focusF = null; hint(''); $('hud').classList.remove('focus'); }
   if (beatT > 0) beatT -= dtReal; if (beatCd > 0) beatCd -= dtReal;
-  const want = focusF ? 0.03 : slowT > 0 ? 0.22 : beatT > 0 ? 0.33 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF ? 1 : 0;
+  const want = focusF ? 0.03 : slowT > 0 ? 0.22 : teachB ? 0.45 : beatT > 0 ? 0.33 : 1; ts += (want - ts) * Math.min(1, dtReal * 10); $('slow').style.opacity = slowT > 0 || focusF || teachB ? 1 : 0;
   const dt = dtReal * ts;
   for (let i = later.length - 1; i >= 0; i--) { const l = later[i]; if ((l.t -= dt) <= 0) { later.splice(i, 1); l.f(); } }
   if (MODE.ch > 1 && Math.random() < dtReal * (MODE.ch === 2 ? 7 : 4)) glow(CX + rand(-3.2, 3.2) * T, 0.1, rand(1.5, 10.5) * T, Math.random() < 0.5 ? 0xff7a30 : 0xffb060, rand(0.25, 0.6), rand(2, 3.5), { vh: rand(0.4, 1.0), vx: rand(-6, 6) }); // 火裡：火星一直往上飄
@@ -309,8 +310,8 @@ const SHOTCOL = { arrow: 0xffe0a0, snipe: 0xe8ffc0, bolt: 0xff7a20, volley: 0xff
 function playEvents() {
   for (const e of G.ev) { const [k, u, a] = e;
     if (k === 'beat') { beatFx(u); continue; }
-    if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } learned('onbeat'); continue; }
-    if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在「叮」的那一下喊——大家愣住，下一拍聽不到。等按鈕發金光再喊</small>'); slowT = 1.6; } else banner('喊亂了', '等「叮」'); continue; }
+    if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
+    if (k === 'miss') { stats.miss = (stats.miss || 0) + 1; smp('no', 0.5, 0.8); const P = liveP(G); for (const p of P) if (p.v && Math.random() < 0.5) floatT(p.v.x, p.v.y - 10, '？', '#c8b8b0', 16); if (teachB) banner('早了一點', '等金框縮到按鈕上'); else if (!learn.miss) { learned('miss'); hint('喊亂了<small>沒有火、又不是在金框收緊的那一下喊——大家愣住，下一拍不算。等按鈕變金色再喊</small>'); slowT = 1.6; } else banner('喊亂了', '等「叮」'); continue; }
     if (k === 'atk') atk(u, a);
     else if (k === 'shot') { const tag = e[3], dur = e[4], col = u.team === 'e' && tag === 'arrow' ? 0xff6040 : SHOTCOL[tag] || 0xffffff;
       if (tag === 'volley') { u.v.c.once('2H_Ranged_Shoot', 2, 0.5); smp('whoosh', 0.6, 1.5); smp('knife', 0.4, 0.8); }
@@ -409,9 +410,10 @@ const memLines = c => { const L = []; for (const id of ['gren', 'fia', 'al']) fo
 function memCap(id, k) { const M = memOf(id, k); if (!M) return false; memN[k] = (memN[k] || 0) + 1; return true; }
 function beatFx(n) { const loud = { hall: 0.22, lib: 0.28, forge: 0.36 }[lv] || 0.3, boss = G.enc && G.enc.kind === 'boss'; if (MODE.ch === 3) smp('bell', 0.3, n % 4 ? 1.0 : 1.19); else smp('anvil', boss ? 0.5 : loud, boss ? 1.05 : 0.9);
   const bb = $('beatBar'); if (bb) { bb.classList.remove('hit'); void bb.offsetWidth; bb.classList.add('hit'); }
-  if (lv === 'lib' && !boss) after(G.beatP * 0.5, () => { if (!G || G.done) return; smp('anvil', 0.12, 0.7); const b2 = $('beatBar'); if (b2) { b2.classList.remove('echo'); void b2.offsetWidth; b2.classList.add('echo'); } if (!learn.echo) { learned('echo'); hint('書庫有回音<small>小聲的那一下是回音，不算。看拍子條走滿才是葛倫叔敲的</small>', 1); slowT = 1.4; } });
-  if (MODE.ch === 3 && !learn.song && intro <= 0 && n >= 2) { learned('song'); hint('米拉在哼冬至的歌<small>跟第一章一樣：拍子條走滿的那一下喊人，不用火、更有力</small>'); slowT = 1.8; }
-  if (MODE.ch === 1 && !learn.beat && intro <= 0 && n >= 2) { learned('beat'); hint('聽——葛倫叔在下面敲鐵<small>拍子條走滿「叮」的那一下，按鈕會發金光：這時候喊人<b>不用火，而且更有力</b>。沒火又亂喊，大家會愣住</small>', 1); slowT = 2.4; } }
+  if (lv === 'lib' && !boss) after(G.beatP * 0.5, () => { if (!G || G.done) return; smp('anvil', 0.12, 0.7); const b2 = $('beatBar'); if (b2) { b2.classList.remove('echo'); void b2.offsetWidth; b2.classList.add('echo'); } if (!learn.echo) { learned('echo'); hint('書庫有回音<small>小聲的那一下是回音，不算。金框收緊、按鈕變金色，才是葛倫叔敲的</small>', 1); slowT = 1.4; } });
+  if (MODE.ch === 3 && !learn.song && intro <= 0 && n >= 2) { learned('song'); hint('米拉在哼冬至的歌<small>跟第一章一樣：金框收緊、按鈕變金色的那一下喊人，不用火、更有力</small>'); slowT = 1.8; }
+  if (MODE.ch === 1 && !learn.beat && !teachB && intro <= 0 && n >= 2) { teachB = 1; hint('葛倫叔在下面敲鐵<small>看下面的按鈕：<b>金框收緊、按鈕變金色</b>的那一下，按任何一個人<br>這一下喊人不用火，而且更有力（有聲音的話，就是「叮」）</small>', 1); }
+  else if (teachB && ++teachB > 6) { teachB = 0; learned('beat'); hint(''); } }
 function beat(t = 0.7) { if (focusF || slowT > 0 || beatCd > 0 || G.done) return; beatT = t; beatCd = 3; }
 // 上方字幕拿掉了（替玩家下結論、洩題）；只留角色自己頭上的話
 function caption() { cap = null; }
@@ -654,7 +656,7 @@ function upRest(dt) {
   if (o.take && R.npcU && R.npcU.ember) { const e = R.npcU.ember; e.keep = false; e.life = 0.8; smp('cloth', 0.4, 1.0); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 10; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffb050, 0.5, 0.8, { vh: 1 }); }
   if (o.take && stageX.arrow) { const A = stageX.arrow; A.m.visible = false; A.g.keep = false; A.g.life = 0.4; stageX.arrow = null; smp('cloth', 0.4, 1.2); const f = hero('fia'); if (f && f.v) for (let i = 0; i < 8; i++) glow(f.v.x + rand(-6, 6), rand(0.6, 1.4), f.v.y, 0xffe0a0, 0.4, 0.7, { vh: 1 }); }
   if (!u || u.dead) { R.wait = 0; return; }
-  bubble(u.v, s, R.wait + 0.2); if (VO[id]) voice(VO[id] + '_eff', 0.15, 0.4); else smp('whisper', 0.3, 0.6);
+  for (const b of bubbles) b.t = Math.min(b.t, 0.25); bubble(u.v, s, R.wait + 0.2, id === 'hunter' ? '獵人' : XN[id] || NM(id)); if (VO[id]) voice(VO[id] + '_eff', 0.15, 0.4); else smp('whisper', 0.3, 0.6);
   // 說話的人看著上一個說話的人（第一句看著火）；有些話有動作
   const pid = R.i > 1 ? R.q[R.i - 2][0] : null, prev = pid ? (pid === 'hunter' ? R.npcU : hero(pid) || G.foes.find(f => f.vil && f.id === pid)) : null, v = u.v; if (id === 'hunter') { for (const p of liveP(G)) look(p.v, v, R.wait + 0.3); return; }
   if (o.look === 'down') look(v, { x: v.x + 20, y: v.y + 400 }, R.wait + 0.3); else if (o.look === 'up') look(v, { x: v.x, y: v.y - 400 }, 99);
@@ -823,6 +825,8 @@ function drawBubble(o, b) {
   const v = b.v; if (!v) return; const [x, y0, ok] = project(v.x, 3.3, v.y); if (!ok) return;
   o.font = 'bold 13px sans-serif'; const w = o.measureText(b.s).width + 18, h = 24, y = y0 - 26, xx = clamp(x, w / 2 + 6, S.W - w / 2 - 6);
   o.globalAlpha = clamp(b.t * 4, 0, 1); o.fillStyle = '#f4ead8'; o.beginPath(); o.roundRect(xx - w / 2, y - h / 2, w, h, 9); o.fill();
-  o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 7); o.fill(); o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1); o.globalAlpha = 1;
+  o.beginPath(); o.moveTo(x - 5, y + h / 2 - 1); o.lineTo(x + 5, y + h / 2 - 1); o.lineTo(x, y + h / 2 + 7); o.fill(); o.fillStyle = '#2a1a10'; o.fillText(b.s, xx, y + 1);
+  if (b.nm) { o.font = 'bold 12px sans-serif'; const nw = o.measureText(b.nm).width + 12, nx = xx - w / 2 + nw / 2 + 2; o.fillStyle = '#3a2416'; o.beginPath(); o.roundRect(nx - nw / 2, y - h / 2 - 15, nw, 17, 6); o.fill(); o.fillStyle = '#ffd890'; o.fillText(b.nm, nx, y - h / 2 - 2); }
+  o.globalAlpha = 1;
 }
 export const _t = { get rest() { return restS && { i: restS.i, n: restS.q.length, q: restS.q.map(l => l[0] + '：' + l[1]) }; }, get G() { return G; }, get cap() { return cap; }, press: k => press(k, document.querySelector(`.sk[data-k="${k}"]`)), get intro() { return intro; }, get slow() { return slowT; }, get focus() { return focusF; } };

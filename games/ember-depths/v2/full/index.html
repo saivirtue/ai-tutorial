@@ -50,10 +50,14 @@
     @keyframes becho { 0% { box-shadow: 0 0 6px #8a8aa0; } 100% { box-shadow: none; } }
     #hud.onb .sk.ready { border-color: #ffe070; box-shadow: 0 0 14px #ffd060, inset 0 0 10px #ffd06066; }
     #hud.onb .sk.ready .cost { color: #ffe070; }
+    #sk { position: relative; } #hud.bt #sk::after { content: ''; position: absolute; inset: 0; border: 3px solid #ffd060; border-radius: 16px; pointer-events: none; opacity: calc(var(--bk, 0) * .95); transform: scale(calc(1.22 - .22 * var(--bk, 0)), calc(1.9 - .9 * var(--bk, 0))); }
+    #hud.onb #sk::after { border-color: #fff4b0; box-shadow: 0 0 18px #ffd060; }
+    #hud.lock .sk { filter: grayscale(1) brightness(.6); } #hud.lock #sk::before { content: '愣住了……'; position: absolute; z-index: 3; left: 0; right: 0; top: 28px; text-align: center; color: #ddd; font-size: 15px; font-weight: bold; text-shadow: 0 1px 3px #000; pointer-events: none; }
+    #bflash { position: fixed; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 50px 10px #ffd060; opacity: 0; transition: opacity .08s; } #bflash.on { opacity: .55; }
     .sk.gold { animation: gold .5s; } @keyframes gold { 0% { background: #ffe070; transform: scale(1.06); } 100% { transform: none; } }
     @keyframes hot { to { transform: scale(1.04); } } @keyframes fl { 0% { background: #fff8; } 100% { background: #2c1c18; } }
 
-    #hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(140px + var(--sb)); text-align: center; pointer-events: none; font-size: 18px; font-weight: bold; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; line-height: 1.5; opacity: 0; transition: opacity .2s; }
+    #hint { position: fixed; z-index: 4; left: 16px; right: 16px; bottom: calc(140px + var(--sb)); text-align: center; pointer-events: none; font-size: 18px; font-weight: bold; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; line-height: 1.5; opacity: 0; transition: opacity .2s; background: #000b; border-radius: 12px; padding: 8px 10px; }
     #hint small { display: block; font-size: 13px; font-weight: normal; color: #ffd8a0; }
     #banner { position: fixed; z-index: 4; top: 13%; left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .4s; text-shadow: 0 2px 8px #000; }
     #banner b { display: block; font-size: 28px; color: var(--gold); letter-spacing: 4px; } #banner span { font-size: 14px; }
@@ -90,6 +94,7 @@
     #map .st { font-size: 13px; text-align: center; line-height: 1.6; } #map .st .low { color: #b02a10; font-weight: bold; } #map .st small { color: #5a4030; font-size: 11px; }
     #map .doors { display: flex; gap: 8px; } #map .door { flex: 1; padding: 12px 6px; border-radius: 10px; border: 2px solid #5a3a1a; background: #f4e8cc; color: #2a1a0e; font: inherit; touch-action: manipulation; }
     #map .door b { display: block; font-size: 17px; letter-spacing: 2px; } #map .door small { display: block; font-size: 11px; color: #5a4030; margin-top: 3px; } #map .door:active { transform: scale(.96); background: #ffe8b0; }
+    #map .mb { display: flex; justify-content: space-between; align-items: center; } #map .lg { background: #3a2818; color: #ffd890; border: 1px solid #6a5038; border-radius: 8px; font: inherit; font-size: 12px; padding: 5px 10px; } #map .lgT { width: 100%; height: 80px; font-size: 10px; margin-top: 6px; }
     #map .bk { align-self: center; background: none; border: none; color: #6a5038; font: inherit; font-size: 12px; text-decoration: underline; padding: 2px; }
     #back { position: fixed; inset: 0; z-index: 22; background: #000d; display: flex; align-items: center; justify-content: center; padding: 20px; }
     #back .pg { width: 100%; max-width: 380px; max-height: 86vh; overflow-y: auto; background: linear-gradient(#d8c59c, #c8b088); color: #2a1a0e; border-radius: 6px; padding: 14px 16px; }
@@ -106,6 +111,7 @@
     #note .book h4 { text-align: center; letter-spacing: 6px; font-size: 14px; margin-bottom: 4px; } #note .book ol { list-style: none; display: grid; grid-template-rows: repeat(12, auto); grid-auto-flow: column; column-gap: 6px; font-size: 11px; line-height: 1.55; }
     #note .book li i { font-style: normal; color: #8a7050; font-size: 9px; margin-right: 2px; } #note .book li.lit { color: #c03a08; font-weight: bold; text-shadow: 0 0 6px #ffb050; } #note .book li.dad { text-decoration: underline; } #note .book li.blank em { font-family: 'Kaiti TC', serif; font-style: normal; color: #2a1a0e; }
     #note .carve { max-width: 360px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 16px 18px; background: #3a2e28; border-radius: 4px; box-shadow: inset 0 0 30px #120a06, 0 0 30px #000; font-family: 'Kaiti TC', 'STKaiti', serif; font-size: 15px; color: #8a7a6a; text-shadow: 0 1px 0 #1a120c, 0 -1px 0 #5a4a3e; }
+    #note .cast { background: #120c0ae6; border: 1px solid #5a4030; border-radius: 10px; padding: 8px 14px; font-size: 13px; color: #d8c8b0; line-height: 1.7; } #note .cast b { display: inline-block; width: 3em; font-size: 14px; }
     #note .carve span { display: inline-block; } #note .carve .lit { color: #ffb060; text-shadow: 0 0 8px #ff7a20; } #note .carve .half { color: #6a5a4a; }
     /* 井口廣場：村民的名牌、下井 */
     #vtags { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
@@ -138,7 +144,7 @@
 </head>
 <body>
   <canvas id="cv"></canvas><canvas id="ov"></canvas>
-  <div id="vig"></div><div id="hurt"></div><div id="slow"></div>
+  <div id="vig"></div><div id="bflash"></div><div id="hurt"></div><div id="slow"></div>
   <div id="top" class="hide"><b id="wave"></b></div>
   <div id="hint"></div>
   <div id="banner"><b></b><span></span></div>
@@ -154,7 +160,7 @@
   </div>
   <div id="note"></div><div id="picks"></div><div id="heard"></div>
   <div id="choice" class="hide"></div>
-  <div id="map" class="hide"><div class="pg"><div class="hd"></div><svg></svg><div class="st"></div><div class="doors"></div><button class="bk">地圖背面</button></div></div>
+  <div id="map" class="hide"><div class="pg"><div class="hd"></div><svg></svg><div class="st"></div><div class="doors"></div><div class="mb"><button class="bk">地圖背面</button><button class="lg">📋 複製遊玩紀錄</button></div><textarea class="lgT hide" readonly></textarea></div></div>
   <div id="back" class="hide"><div class="pg"><h4>地圖背面</h4><div class="list"></div><div class="x">阿爾把聽到的名字寫在這裡・點一下關掉</div></div></div>
   <div id="story" class="hide"></div>
   <div id="end" class="hide">

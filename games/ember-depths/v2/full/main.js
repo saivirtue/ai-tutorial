@@ -32,7 +32,7 @@ const M3 = q => q.map(l => l[0] === 'mira' ? ['rock', ...l.slice(1)] : l); // �
 const mode = ch => { setChapter(ch); fight.chapter(ch); };
 fight.setMiraN(() => mira());
 fight.setKnown(id => SV.ch === 1 ? KNOWN1[id] || KNOWN[id] : SV.ch === 3 ? KNOWN[id] : null); // 撿到一團火：認得那個人的家人會開口
-fight.setPull(() => { if (SV.mlost >= MIRA_MEM.length) return '（已經沒有東西可以忘了）'; const t = MIRA_MEM[SV.mlost]; SV.mlost++; save(); return t; });
+fight.setNames({ ...Object.fromEntries(Object.entries(VILLAGERS).filter(([k]) => !HERO[k]).map(([k, v]) => [k, v.n])), gren0: '葛倫' }); fight.setPull(() => { if (SV.mlost >= MIRA_MEM.length) return '（已經沒有東西可以忘了）'; const t = MIRA_MEM[SV.mlost]; SV.mlost++; save(); return t; });
 
 // ---------- 畫面迴圈 ----------
 let on = false, last = performance.now();
@@ -85,6 +85,7 @@ function map(o) { return new Promise(res => {
   for (const ch of o.choices) { const b = document.createElement('button'); b.className = 'door'; const L = lab(ch);
     b.innerHTML = `<b>${L[0]} ${L[1]}</b><small>${L[2]}</small>`; b.onclick = () => { rec(`地圖「${o.title.replace(/<[^>]+>/g, ' ')}」：${o.choices.map(x => lab(x)[1]).join(' / ')} → 選 ${L[1]}`); smp('page', 0.4, 1.1); el.classList.remove('on'); mapT = setTimeout(() => el.classList.add('hide'), 350); res(ch); }; D.appendChild(b); }
   el.querySelector('.bk').onclick = () => { rec('看地圖背面'); backside(); };
+  const lg = el.querySelector('.lg'); lg.textContent = '📋 複製遊玩紀錄'; lg.onclick = async () => { const t = dump(); try { await navigator.clipboard.writeText(t); lg.textContent = '已複製，直接貼給我'; } catch (e) { const ta = el.querySelector('.lgT'); ta.value = t; ta.classList.remove('hide'); ta.select(); lg.textContent = '長按下面的字全選、複製'; } };
 }); }
 // 地圖背面：阿爾把聽到的名字記在這裡
 function backside() { const el = $('back'); el.classList.remove('hide');
