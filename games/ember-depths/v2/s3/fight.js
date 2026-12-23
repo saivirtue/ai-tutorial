@@ -2,7 +2,7 @@
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
 import { rec } from './log.js?v=s3';
 import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, musBeat, musSing, camUpdate, project, scene, cam, camera, hemi, ownMesh } from './engine.js?v=s3';
-import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT, NAMED, SK, decide, LAMP, lit, PLAY, playGuard } from './rules.js?v=s3';
+import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT, NAMED, SK, decide, LAMP, lit, PLAY, playGuard, playDash } from './rules.js?v=s3';
 import { BOSS_TALK, REGISTRY } from './story.js?v=s3';
 const BT = () => BOSS_TALK[MODE.ch];
 
@@ -372,6 +372,8 @@ function playEvents() {
     else if (k === 'fizzle') { say('al', '啊……！', 1.4); if (u.v) floatT(u.v.x, u.v.y, '火散了', '#c8b8b0', 18); smp('no', 0.4, 0.8); rec('阿爾念到一半被打到，火散了'); }
     else if (k === 'dare') { say('al', '燒、燒出來了！', 1.8); floatT(u.v.x, u.v.y, '不抖了', '#ffd080', 18); rec('阿爾抖著手放出火團'); }
     else if (k === 'brace') brace(u);
+    else if (k === 'dash') { const v = u.v; if (v) { v.c.once('1H_Melee_Attack_Slice_Horizontal', 2.2, 0.1); smp('whoosh', 0.55, 1.15); if (e[3]) { smp('clash', 0.4, 1.2); S.shake = Math.max(S.shake, 4); } for (let i = 0; i < 8; i++) glow(v.x + (a.x - v.x) * i / 8, 0.6, v.y + (a.y - v.y) * i / 8, 0xffe0a0, 0.6, 0.35); if (e[3] >= 2) after(0.15, () => floatT(a.x, a.y - 14, `撞開 ${e[3]} 個`, '#ffcf6b', 15)); } }
+    else if (k === 'dodged') { if (u.v && Math.random() < 0.5) floatT(u.v.x, u.v.y - 12, '閃過', '#d0f0ff', 13); }
     else if (k === 'snipe') snipe(u, a);
     else if (k === 'cast') { cast(u, a); if (a) stats.fireScared++; }
     else if (k === 'break') { const v = u.v; stats.broke++; learned(u.id === 'hook' ? 'hook' : 'snipe'); if (v.fx) { dropFx(v.fx); v.fx = null; } after(0.07, () => { floatT(v.x, v.y, '打斷！', '#fff3e0', 22); ringFx(v.x, v.y, 50, 0xfff0a0, 0.35); smp('clash', 0.6, 1.3); smp('bell', 0.35, 1.6); for (let i = 0; i < 8; i++) glow(v.x, 2, v.y, 0xfff0a0, 0.4, 0.45, { vx: rand(-90, 90), vy: rand(-90, 90), vh: rand(0, 3) }); v.c.once('Hit_A', 1, 0.6); }); }
@@ -937,22 +939,25 @@ function drawLamp(o) { const N = 28, pts = []; for (let i = 0; i < N; i++) { con
   if (Math.hypot(LAMP.tx - LAMP.x, LAMP.ty - LAMP.y) > 0.3 * T) { const [x, y, ok] = project(LAMP.tx, 0.04, LAMP.ty); if (ok) { o.strokeStyle = 'rgba(255,220,140,0.6)'; o.lineWidth = 2; o.beginPath(); o.arc(x, y, 8, 0, 7); o.stroke(); } } }
 
 // ---------- 你操作莫娜：拇指按住拖＝走；放開＝她自己打身邊的；點一下＝舉盾 ----------
-let stick = null, moved = false, guardTaught = false, liftTaught = false, walkN = 0; const ray2 = new THREE.Raycaster(), ndc2 = new THREE.Vector2(), gnd2 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-function playInit() { stick = null; moved = false; guardTaught = false; liftTaught = false; walkN = 0; PLAY.mx = PLAY.my = 0; PLAY.cd = 0;
-  after(2.6, () => { if (!moved && G && !G.done) hint('拇指按住、往哪拖，莫娜就往哪走<small>放開手：她站定，自己打身邊的敵人<br>點一下：舉盾——擋重擊、擋箭，敵人都會衝著她</small>', true); }); }
+let stick = null, moved = false, guardTaught = false, liftTaught = false, dashTaught = false, walkN = 0, tapN = 0, tapOk = 0, flickN = 0; const ray2 = new THREE.Raycaster(), ndc2 = new THREE.Vector2(), gnd2 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+function playInit() { stick = null; moved = false; guardTaught = false; liftTaught = false; dashTaught = false; walkN = 0; tapN = 0; tapOk = 0; flickN = 0; PLAY.mx = PLAY.my = 0; PLAY.cd = 0;
+  after(2.6, () => { if (!moved && G && !G.done) hint('拇指按住、往哪拖，莫娜就往哪走<small>放開手：她站定，自己打身邊的敵人</small>', true); }); }
 function toWorld(cx, cy) { const r = cvP.getBoundingClientRect(); ndc2.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray2.setFromCamera(ndc2, camera); const h = new THREE.Vector3(); return ray2.ray.intersectPlane(gnd2, h) ? { x: h.x / U, y: h.z / U } : null; }
+function toWorldD(st) { const a = toWorld(st.s0x, st.s0y), b = toWorld(st.cx, st.cy); return a && b ? { x: b.x - a.x, y: b.y - a.y } : null; }
 function stickDir() { if (!stick) return; const dx = stick.cx - stick.sx, dy = stick.cy - stick.sy, L = Math.hypot(dx, dy);
   if (L > 70) { stick.sx = stick.cx - dx / L * 70; stick.sy = stick.cy - dy / L * 70; } // 拖太遠：底座跟著拇指走
   if (L < 9) { PLAY.mx = PLAY.my = 0; return; } const a = toWorld(stick.sx, stick.sy), b = toWorld(stick.cx, stick.cy); if (!a || !b) return;
   const wx = b.x - a.x, wy = b.y - a.y, wl = Math.hypot(wx, wy) || 1, m = Math.min(1, L / 40); PLAY.mx = wx / wl * m; PLAY.my = wy / wl * m;
   if (!moved && G && !G.done) { moved = true; hint(''); rec(`第一次走・第${G.t.toFixed(1)}秒`); } }
 const cvP = $('cv');
-cvP.addEventListener('pointerdown', e => { if (!PLAY.on || !G || G.done || restS) return; stick = { sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, t0: performance.now(), far: 0, id: e.pointerId }; try { cvP.setPointerCapture(e.pointerId); } catch (er) { /* 沒差 */ } });
+cvP.addEventListener('pointerdown', e => { if (!PLAY.on || !G || G.done || restS) return; stick = { s0x: e.clientX, s0y: e.clientY, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, t0: performance.now(), far: 0, id: e.pointerId }; try { cvP.setPointerCapture(e.pointerId); } catch (er) { /* 沒差 */ } });
 cvP.addEventListener('pointermove', e => { if (!stick || e.pointerId !== stick.id) return; stick.cx = e.clientX; stick.cy = e.clientY; stick.far = Math.max(stick.far, Math.hypot(stick.cx - stick.sx, stick.cy - stick.sy)); stickDir(); });
-for (const k of ['pointerup', 'pointercancel']) cvP.addEventListener(k, e => { if (!stick || e.pointerId !== stick.id) return; const tap = k === 'pointerup' && performance.now() - stick.t0 < 260 && stick.far < 14; stick = null; PLAY.mx = PLAY.my = 0; if (moved) walkN++;
-  if (tap && G && !G.done && intro <= 0) { if (playGuard(G)) { if (!guardTaught) { guardTaught = true; if (slowT > 0) { slowT = 0; hint(''); } } } else if (PLAY.cd > 0 && G.guard <= 0) { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '盾還沒好', '#a89c90', 13); } } });
+for (const k of ['pointerup', 'pointercancel']) cvP.addEventListener(k, e => { if (!stick || e.pointerId !== stick.id) return; const dur = performance.now() - stick.t0, tap = k === 'pointerup' && dur < 320 && stick.far < 22, flick = k === 'pointerup' && !tap && stick.far > 28 && dur < 360 && stick.far / dur > 0.2 ? toWorldD(stick) : null; window.__rel = [dur, stick.far]; stick = null; PLAY.mx = PLAY.my = 0; if (moved) walkN++;
+  if (flick && G && !G.done && intro <= 0) { flickN++; if (playDash(G, flick.x, flick.y)) { if (!dashTaught) { dashTaught = true; hint(''); } } else { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '還在喘', '#a89c90', 13); } }
+  if (tap && G && !G.done && intro <= 0) { tapN++; if (playGuard(G)) { tapOk++; if (!guardTaught) { guardTaught = true; if (slowT > 0) { slowT = 0; hint(''); } } } else if (PLAY.cd > 0 && G.guard <= 0) { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '盾還沒好', '#a89c90', 13); } } });
 function playTick(dt) { if (!G || G.done || intro > 0) return; const F = liveE(G);
-  if (!guardTaught && slowT <= 0) { const sl = F.find(f => SLAM(f) && f.chan > 0); if (sl) { guardTaught = true; slowT = 1.6; hint('重兵舉起斧頭了！<small>點一下畫面：莫娜舉盾。站在她附近的人也一起被擋住</small>', true); rec(`重兵第一次舉斧・第${G.t.toFixed(1)}秒`); } }
+  if (!dashTaught && moved && slowT <= 0 && (G.wave >= 1 || G.t > 14) && !F.some(f => SLAM(f) && f.chan > 0)) { dashTaught = true; slowT = 1.4; hint('手指往一個方向快速一甩<small>莫娜會衝過去，把路上的敵人撞開、打斷他們瞄準和念咒<br>衝的那一下，什麼都打不到她</small>', true); after(5, () => hint('')); rec(`教甩・第${G.t.toFixed(1)}秒`); }
+  if (!guardTaught && slowT <= 0) { const sl = F.find(f => SLAM(f) && f.chan > 0); if (sl) { guardTaught = true; slowT = 1.6; hint('重兵舉起斧頭了！<small>點一下畫面：莫娜舉盾頂住，站她旁邊的人也被護住<br>或者甩一下手指，衝出那一圈</small>', true); rec(`重兵第一次舉斧・第${G.t.toFixed(1)}秒`); } }
   if (!liftTaught) { const dn = G.party.find(p => p.dead && p.downT > 0); if (dn) { liftTaught = true; hint(`${NM(dn.id)}倒下了<small>走到他身邊站一下，就能把他拉起來（倒下太久就回不來了）</small>`, true); after(4, () => hint('')); } } }
 function drawPlay(o) { const g = hero('gren');
   if (g && g.v && !g.dead) { const [x, y, ok] = project(g.v.x, 0.05, g.v.y); if (ok) { // 盾：冷卻圈
@@ -964,3 +969,5 @@ function drawPlay(o) { const g = hero('gren');
     o.font = 'bold 13px sans-serif'; o.textAlign = 'center'; o.fillStyle = '#ffb0a0'; o.fillText(`${Math.ceil(u.downT)}`, x, y + 28); }
   if (stick) { const dx = stick.cx - stick.sx, dy = stick.cy - stick.sy, L = Math.hypot(dx, dy), m = Math.min(L, 40), kx = L ? stick.sx + dx / L * m : stick.sx, ky = L ? stick.sy + dy / L * m : stick.sy, r = cvP.getBoundingClientRect();
     o.save(); o.translate(-r.left, -r.top); o.globalAlpha = 0.35; o.strokeStyle = '#fff'; o.lineWidth = 2; o.beginPath(); o.arc(stick.sx, stick.sy, 40, 0, 7); o.stroke(); o.globalAlpha = 0.5; o.fillStyle = '#ffd890'; o.beginPath(); o.arc(kx, ky, 16, 0, 7); o.fill(); o.restore(); o.globalAlpha = 1; } }
+
+export const playStats = () => ({ tapN, tapOk, flickN });

@@ -146,6 +146,7 @@ export function playTalk(G) { const P = id => G.party.find(p => p.id === id), up
   const s = top(sh); if (s && s[1] >= 2) say(s[0], { fia: `箭都被你擋掉了……擋了${s[1]}次。我自己也躲得掉啦。`, al: `莫、莫娜姊一直站在我前面……箭都、都沒射到我。`, rock: '你擋在我前面。……我麵包差點掉了。' }[s[0]]);
   if (n(ct)) say(ct.al ? 'al' : ct.fia ? 'fia' : 'rock', '鍊子……是你砍斷的。');
   if ((G.stats && G.stats.blocked) > 0) say('fia', '那個大的舉斧頭，你居然頂住了。');
+  if ((G.dashHit || 0) >= 4) say('rock', '你衝過去撞開那些骷髏的時候……我以為你瘋了。');
   if (!n(lf) && !n(sh) && !n(ct)) say('fia', '莫娜姊，你剛剛都在打自己的耶。……也是啦，我們自己也可以。');
   say(up('rock') ? 'rock' : 'al', '……還在敲。往下走吧。');
   return L; }

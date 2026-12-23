@@ -114,7 +114,7 @@ export const MODE = { ch: 1 };
 export const LAMP = { on: false, x: 0, y: 0, tx: 0, ty: 0, r: +(globalThis.__LR || 0.85) * T, sp: 3.6 * T };
 export const lit = u => LAMP.on && !!u && Math.hypot(u.x - LAMP.x, u.y - LAMP.y) < LAMP.r + (u.r || 0) * 0.5;
 // 你操作莫娜：拇指拖＝走；放開＝她自己打身邊的；點一下＝舉盾
-export const PLAY = { on: false, mx: 0, my: 0, cd: 0, gCd: 3.2, gT: 1.6, atk: 8, atkCd: 0.6, lunge: 1.5 * T, sp: 3.0 * T, liftT: 1.3, hp: 90, tk: +(globalThis.__TK || 0.3) };
+export const PLAY = { on: false, mx: 0, my: 0, cd: 0, gCd: 3.2, gT: 1.6, atk: 8, atkCd: 0.6, lunge: 1.5 * T, sp: 3.0 * T, liftT: 1.3, hp: 90, tk: +(globalThis.__TK || 0.46), dcd: 0, dCd: 1.4, dLen: 2.0 * T, dW: 0.75 * T };
 export const SK = { on: false, st: { gren: 'a', fia: 'a', al: 'a', rock: 'a' }, dm: 1.9, gap: 12, max: 3, first: 5, down: 12 };
 const st = id => SK.on && SK.st[id];
 const HERO0 = {}; let SKILL0 = null;
@@ -348,6 +348,7 @@ function hurt(G, u, d, src, tag) {
   if (u.dead || d <= 0) return;
   if (u.team === 'p' && DM !== 1 && src && src.team === 'e') d = Math.max(1, Math.round(d * DM));
   if (u.team === 'p' && u.id === 'gren' && G.guard > 0) d = Math.max(1, Math.round(d * 0.4));
+  if (u.team === 'p' && u.id === 'gren' && PLAY.on && u.dodge > 0) { G.ev.push(['dodged', u, src]); return; } // 衝出去的那一下：什麼都打不到她
   if (u.team === 'p' && u.id === 'gren' && PLAY.on && src && src.team === 'e') d = Math.max(1, Math.round(d * PLAY.tk));
   if (u.team === 'p' && u.id !== 'gren' && G.guard > 0) { const g = hero(G, 'gren'); if (g && dist(g, u) < 1.25 * T) { if (tag === 'rain') { G.ev.push(['umbrella', g, u]); return; } if (em(G, 'mona')) d = Math.max(1, Math.round(d * 0.5)); } } // 盾罩住火箭雨
   if (u.team === 'e' && G.rush > 0 && typeof src === 'string') d = Math.round(d * 1.4); // 「先打完！」
@@ -760,7 +761,7 @@ function lampStep(G, dt) { const L = LAMP, dx = L.tx - L.x, dy = L.ty - L.y, d =
 // ---------- 你操作莫娜 ----------
 export const pb = (G, k, id) => { const P = G.pb || (G.pb = {}); P[k] = P[k] || {}; P[k][id] = (P[k][id] || 0) + 1; };
 export function playGuard(G) { const g = hero(G, 'gren'); if (!g || G.done || PLAY.cd > 0 || G.guard > 0) return false; G.guard = PLAY.gT; PLAY.cd = PLAY.gCd; G.stats.skills++; G.guardN = (G.guardN || 0) + 1; G.ev.push(['brace', g]); return true; }
-function playGren(G, dt) { const g = hero(G, 'gren'); if (!g) return; const F = liveE(G); PLAY.cd = Math.max(0, PLAY.cd - dt); g.spMul = G.guard > 0 ? 0.45 : 1;
+function playGren(G, dt) { const g = hero(G, 'gren'); if (!g) return; const F = liveE(G); PLAY.cd = Math.max(0, PLAY.cd - dt); PLAY.dcd = Math.max(0, PLAY.dcd - dt); if (g.dodge > 0) g.dodge -= dt; if (g.pull) return; g.spMul = G.guard > 0 ? 0.45 : 1;
   const m = Math.hypot(PLAY.mx, PLAY.my); g.walk = m > 0.2;
   if (g.walk) { goTo(g, g.x + PLAY.mx / m * 1.2 * T, g.y + PLAY.my / m * 1.2 * T); g.arr = false; g.foe = null; g.t = Math.max(g.t, 0.12); G.walkT = (G.walkT || 0) + dt; }
   else { const inR = e => e && !e.dead && e.on && dist(g, e) < HERO.gren.reach + e.r + 0.15 * T;
@@ -778,3 +779,15 @@ export function playEnc() { const c = [[{ x: X(-1.4), y: Y(6.8), r: 0.4 * T }, {
     [['burner', X(-1.2), Y(2.2)], ['burner', X(1.2), Y(2.4)], ['hook', X(-1.4), Y(3.4)], ['minion', X(0), Y(2.2), X(0), Y(5)]]]);
   const w3 = [['brute', X(0), Y(2.2), X(0), Y(5.2)], ['minion', X(-0.9), Y(2.0), X(-1.4), Y(5.2)], ['archer', X(1.0), Y(2.0), X(1.5), Y(3.6)]];
   return { region: 'frost', kind: 'fight', waves: [w1, w2, w3], cover: pk(c), vents: [], hp: { minion: 20, brute: 130, burner: 20 }, big: {}, mul: 1 }; }
+
+// 手指一甩：莫娜往那邊衝出去。路上的敵人被撞開、愣一下；念咒瞄準的被打斷；纏人的鍊子鬆開。衝的那一下什麼都打不到她
+export function playDash(G, dx, dy) { const g = hero(G, 'gren'); if (!g || G.done || PLAY.dcd > 0 || g.daze > 0) return false; const L = Math.hypot(dx, dy); if (L < 0.01) return false; const ux = dx / L, uy = dy / L;
+  const tx = clamp(g.x + ux * PLAY.dLen, B.x0, B.x1), ty = clamp(g.y + uy * PLAY.dLen, B.y0 - 0.5 * T, B.y1), len = Math.hypot(tx - g.x, ty - g.y);
+  PLAY.dcd = PLAY.dCd; g.dodge = 0.32; g.pull = { x: tx, y: ty, t: 0.2 }; g.goal = null; g.foe = null; g.t = 0.25; G.dashN = (G.dashN || 0) + 1; let n = 0;
+  for (const f of liveE(G)) { const px = f.x - g.x, py = f.y - g.y, along = px * ux + py * uy, side = Math.abs(px * uy - py * ux); if (along < -0.2 * T || along > len + 0.5 * T || side > PLAY.dW + f.r) continue;
+    n++; const big = f.id === 'brute' || f.id === 'hunter', k = big ? 0.25 : 1.0, sx = side < 0.1 * T ? (Math.random() < 0.5 ? 1 : -1) : Math.sign(px * uy - py * ux) * -1;
+    f.pull = { x: f.x + (ux * 0.6 + uy * sx * 0.7) * T * k, y: f.y + (uy * 0.6 - ux * sx * 0.7) * T * k, t: 0.25 }; f.stun = Math.max(f.stun || 0, big ? 0.3 : 0.9);
+    if (f.reel) { const u = f.reel; release(G, f); pb(G, 'cut', u.id); G.ev.push(['cut', f, u]); }
+    if (f.chan > 0 && !SLAM(f)) { f.chan = 0; G.stats.broke++; G.dashBreak = (G.dashBreak || 0) + 1; G.ev.push(['break', f]); }
+    hurt(G, f, 4, 'gren', 'dash'); }
+  G.dashHit = (G.dashHit || 0) + n; G.ev.push(['dash', g, { x: tx, y: ty }, n]); return true; }

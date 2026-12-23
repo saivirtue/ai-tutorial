@@ -8,7 +8,7 @@ try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } ca
 addEventListener('pointerdown', () => audioInit(), { passive: true });
 addEventListener('touchend', () => audioInit(), { passive: true });
 
-SK.on = true; SK.max = 0; SK.dm = 2.4; PLAY.on = true; setChapter(1); fight.chapter(1); document.body.classList.add('sk1');
+SK.on = true; SK.max = 0; SK.dm = 2.5; PLAY.on = true; setChapter(1); fight.chapter(1); document.body.classList.add('sk1');
 fight.setSketch({ crisis: K.crisis, self: K.self, pulled: K.pulled, react: K.react, liftUp: K.liftUp, talk: G => K.playTalk(G) });
 let talkOpt = {};
 const IDS = ['gren', 'fia', 'al', 'rock'];
@@ -47,7 +47,7 @@ async function orders(o) { const pick = {}, t0 = performance.now(), el = $('pick
 function battle(region, kind, team, title) { return new Promise(async res => {
   await fadeOut(); clean(); const enc = playEnc(); fight.holdIntro(false); fight.talk0();
   fight.setLevel(region, { carry: { team, tr: Object.fromEntries(team.map(id => [id, []])), hp: {}, emb: [] }, enc, emberN: 0, title, lines: [['gren', '跟在我後面。', 1.6], ['fia', '我自己會看著辦啦。', 1.8], ['al', '好、好冷……', 1.6], ['rock', '……地上結冰了。', 1.6]] });
-  fight.onFinish(r => { const G = fight.lastG(); const pb = G.pb || {}, f = o => Object.entries(o || {}).map(([k, v]) => `${K.N[k]}${v}`).join('、') || '沒有'; rec(`莫娜：舉盾 ${G.guardN || 0} 次・擋下重擊 ${G.stats.blocked}・替人擋箭 ${f(pb.shield)}・拉起來 ${f(pb.lift)}・砍斷鍊子 ${f(pb.cut)}・走路 ${Math.round(G.walkT || 0)} 秒`); res({ r, G, talk: [...fight.lastTalk()] }); }); fight.setup(); on = true; fadeIn();
+  fight.onFinish(r => { const G = fight.lastG(); const pb = G.pb || {}, f = o => Object.entries(o || {}).map(([k, v]) => `${K.N[k]}${v}`).join('、') || '沒有'; const ps = fight.playStats(); rec(`莫娜：點一下 ${ps.tapN} 次（舉起盾 ${ps.tapOk}）・甩 ${ps.flickN} 次（衝出去 ${G.dashN || 0}・撞到 ${G.dashHit || 0}・打斷 ${G.dashBreak || 0}）・舉盾 ${G.guardN || 0} 次・擋下重擊 ${G.stats.blocked}・替人擋箭 ${f(pb.shield)}・拉起來 ${f(pb.lift)}・砍斷鍊子 ${f(pb.cut)}・走路 ${Math.round(G.walkT || 0)} 秒`); res({ r, G, talk: [...fight.lastTalk()] }); }); fight.setup(); on = true; fadeIn();
   rec(`戰鬥開始：${title.join('・')}`); }); }
 
 // ---------- 結束：問一個問題 ----------
