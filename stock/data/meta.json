@@ -1,18 +1,18 @@
 {
-  "fetchedAt": "2026-12-22T17:38:36Z",
+  "fetchedAt": "2026-12-23T17:30:06Z",
   "sources": {
     "daily": {
       "label": "個股日成交資訊",
       "path": "exchangeReport/STOCK_DAY_ALL",
       "status": "ok",
-      "count": 1405,
+      "count": 1406,
       "http": "200"
     },
     "valuation": {
       "label": "本益比、殖利率、股價淨值比",
       "path": "exchangeReport/BWIBBU_ALL",
       "status": "ok",
-      "count": 1091,
+      "count": 1092,
       "http": "200"
     },
     "revenue": {
