@@ -322,6 +322,7 @@ function telegraphs() {
 // ---------- 規則的事件 → 畫面和聲音 ----------
 const SHOTCOL = { arrow: 0xffe0a0, snipe: 0xe8ffc0, bolt: 0xff7a20, volley: 0xff4020, curse: 0x8a70ff, curse0: 0x8a90ff };
 function playEvents() {
+  for (const e of G.ev) if (e[0] === 'spawn' && !e[1].v) addFoe(e[1], false); // 同一格先生出來，後面的特效才找得到它
   for (const e of G.ev) { const [k, u, a] = e; if ((SK.on || PLAY.on) && SKM) chatter(k, u, a, e);
     if (k === 'beat') { beatFx(u); continue; }
     if (k === 'onbeat') { stats.onb = (stats.onb || 0) + 1; const v = a && a.v; smp('anvil', 0.55, 1.35); if (v) { floatT(v.x, v.y - 18, '叮！', '#ffe070', 22); glow(v.x, 1.2, v.y, 0xffd060, 2.4, 0.5, { grow: 1 }); } const b = document.querySelector(`.sk[data-k="${u}"]`); if (b) { b.classList.remove('gold'); void b.offsetWidth; b.classList.add('gold'); } musSing(lv); learned('onbeat'); if (teachB) { teachB = 0; learned('beat'); hint(''); banner('就是這一下！', '不用火，而且更有力'); } continue; }
@@ -390,7 +391,7 @@ function playEvents() {
     else if (k === 'rain') { S.shake = 10; smp('boom', 0.6, 1.2); smp('heavy', 0.4, 1.3); for (const q of a || []) { const ice = MODE.ch === 2; ringFx(q.x, q.y, FOE.hunter.rainR, ice ? 0xa8e0ff : 0xff6a20, 0.4); burst(q.x, q.y, ice ? '#d8f0ff' : '#ff9040', 18, 160, 0.6); for (let i = 0; i < 5; i++) glow(q.x + rand(-20, 20), 0.5, q.y + rand(-20, 20), ice ? pick([0xa8e0ff, 0xffffff]) : pick([0xff7a20, 0xffb040]), rand(0.8, 1.6), 0.5, { vh: 3 }); } if (MODE.ch === 2) for (const p of liveP(G)) if (p.frost > 0 && p.v) { floatT(p.v.x, p.v.y - 10, '凍住了', '#bfe8ff', 15); p.frost = 0; } }
     else if (k === 'hunterPause') { const fi = a; bossBar.pause = 1; setDrone('quiet'); const gr = hero('gren'); if (MODE.ch === 1 && fi && fi.v) { look(u.v, fi.v, 3.2); fi.v.gripT = 2.5; } else if (gr && gr.v) look(u.v, gr.v, 3.2); const P = BT().pause; after(0.3, () => bubble(u.v, P[0][1], 2.6)); if (P[1]) after(1.6, () => say(P[1][0], P[1][1], 1.6)); beat(1.2); after(3.3, () => setDrone('gate')); }
     else if (k === 'hunterCall') { bubble(u.v, pick(BT().call), 2); smp('doom', 0.5, 0.8); S.shake = 8; }
-    else if (k === 'spawn') addFoe(u, false);
+    else if (k === 'spawn') { if (!u.v) addFoe(u, false); }
     else if (k === 'wall') wallFx(u, a);
     else if (k === 'wallEnd') { smp('cloth', 0.3, 0.6); }
     else if (k === 'charge') chargeFx(u, a);
@@ -578,7 +579,7 @@ function chargeFx(g, t) { const v = g.v; v.c.once('1H_Melee_Attack_Chop', 2.4, 0
   if (t && t.v) { tracers.push({ a: v, b: t.v, col: '#ffcf6b', t: 0.3, w: 5 }); after(0.12, () => { if (!t.v) return; smp('clash', 0.7, 0.9); ringFx(t.v.x, t.v.y, 46, 0xffcf6b, 0.4); floatT(t.v.x, t.v.y, '撞暈！', '#ffe070', 18); }); } }
 function boom() {
   const F = liveE(G); if (F.length >= 3) learned('fire'); S.shake = 13; smp('boom', 0.8); smp('heavy', 0.5, 1.2); duck(1, 0.5);
-  for (const f of F) { const v = f.v; ringFx(v.x, v.y, 60, 0xff6a20, 0.45); glow(v.x, 1.2, v.y, 0xff7020, 4.5, 0.5, { grow: 0.6 }); burst(v.x, v.y, '#ff8030', 22, 200, 0.7); }
+  for (const f of F) { const v = f.v; if (!v) continue; ringFx(v.x, v.y, 60, 0xff6a20, 0.45); glow(v.x, 1.2, v.y, 0xff7020, 4.5, 0.5, { grow: 0.6 }); burst(v.x, v.y, '#ff8030', 22, 200, 0.7); }
   if (F[0]) flash(F[0].v.x, F[0].v.y, 0xff7020, 0.5, 240);
 }
 function wave(w) {
@@ -813,6 +814,7 @@ function showEnd() {
   if (PLAY.on) { const O = G.obj, ps = playStats();
     if (O && O.k === 'hold' && !win) tips.push('守住的房間：站在阿爾旁邊打，他比較不怕，筆比較快。骷髏從上面來，不要追太遠。');
     if (O && O.k === 'run' && !win) tips.push('衝過去的房間：不要停下來打。孩子會跟著你，倒下的先拉起來再走。');
+    if (G.foes.some(f => f.id === 'hunter') && !win) tips.push('獵人：地上亮起的圈是火箭雨，帶孩子走出去；他走近要踩地時，點一下舉盾。打不動的時候，喊阿爾燒他。');
     if (L.slam && !ps.tapOk) tips.push('重兵舉斧（地上紅圈）時，點一下螢幕：莫娜舉盾，孩子會躲到她後面。');
     if (stats.downN && !win) tips.push('有人倒下時，走到他身邊站一下就能拉起來。等太久就回不來了。');
     if (!ps.flickN) tips.push('被圍住時，手指往一個方向快速一甩：莫娜會衝出去，撞開路上的敵人。');
@@ -825,7 +827,7 @@ function showEnd() {
   if (!PLAY.on && stats.scared && !tips.length) tips.push('阿爾怕的時候，火團要念比較久。葛倫在他旁邊，他會比較快定下來。');
   if (!tips.length) tips.push(win ? (n === 3 ? '完美。再快一點？' : '') : '火不要一有就花光——重兵的重擊要留 3 點擋。');
   $('endTip').innerHTML = win ? '' : (tips[0] || '');
-  $('endInfo').innerHTML = `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}擋下 ${stats.blocked}・打斷 ${stats.broke}・火團 ${stats.fire}${stats.weakFire ? '（破綻 ' + stats.weakFire + '）' : ''}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}${nb ? '（新紀錄）' : ''}` : '');
+  $('endInfo').innerHTML = PLAY.on ? `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}舉盾 ${G.guardN || 0}・衝撞 ${playStats().flickN}・拉人 ${Object.values((G.pb || {}).lift || {}).reduce((a, b) => a + b, 0)}・放火 ${G.fireN || 0}${G.burnt.length ? `（燒掉 ${G.burnt.length} 個名字）` : ''}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}` : '') : `${win ? `用了 ${Math.round(G.t)} 秒・` : ''}擋下 ${stats.blocked}・打斷 ${stats.broke}・火團 ${stats.fire}${stats.weakFire ? '（破綻 ' + stats.weakFire + '）' : ''}` + (best.n ? `<br>最好：${'★'.repeat(best.n)}${best.t ? `・${Math.round(best.t)} 秒` : ''}${nb ? '（新紀錄）' : ''}` : '');
   $('again').textContent = run ? '回營火' : '再打一次'; $('other').classList.toggle('hide', !!run);
   $('hud').classList.add('hide'); $('end').classList.remove('hide'); requestAnimationFrame(() => $('end').classList.add('on'));
   if (onEnd) onEnd(G.done);
@@ -976,7 +978,7 @@ for (const k of ['pointerup', 'pointercancel']) cvP.addEventListener(k, e => { i
   if (tap && G && !G.done && intro <= 0 && G.ctl) { const u = hero(G.ctl); if (u && u.v) floatT(u.v.x, u.v.y - 10, `${NM(u.id)}沒有盾`, '#a89c90', 13); }
   else if (tap && G && !G.done && intro <= 0) { tapN++; if (playGuard(G)) { tapOk++; if (!guardTaught) { guardTaught = true; if (slowT > 0) { slowT = 0; hint(''); } } } else if (PLAY.cd > 0 && G.guard <= 0) { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '盾還沒好', '#a89c90', 13); } } });
 const fireB = $('fireB'); if (fireB) fireB.onclick = e => { e.stopPropagation(); if (!G || G.done || intro > 0 || !PLAY.on) return; if (callFire(G)) { rec(`喊阿爾放火（燒掉一個名字）・第${G.t.toFixed(1)}秒`); } else { const a = hero('al'); if (a && a.v) floatT(a.v.x, a.v.y - 10, !a || a.dead ? '' : G.energy < 2 ? '沒有火了' : '還在念', '#a89c90', 13); } };
-function playTick(dt) { const tk = [moved, guardTaught, liftTaught, dashTaught].join(); if (tk !== lastTk) { lastTk = tk; try { localStorage.setItem('ember-full2-taught', JSON.stringify({ m: moved, g: guardTaught, l: liftTaught, d: dashTaught })); } catch (e) { /* 沒差 */ } } if (G && G.obj && !G.done) objTick(dt); if (fireB && G) { const a = hero('al'), ok = a && !a.dead && G.energy >= 2 && !(G.fireT > 0) && PLAY.fcd <= 0; fireB.classList.toggle('off', !ok); const sm = fireB.querySelector('small'), tx = G.energy < 2 ? '沒有火了・打骷髏撿名字' : PLAY.fcd > 0 ? `還在念・${Math.ceil(PLAY.fcd)}` : (G.loose || 0) >= 2 ? '這把火沒有名字' : G.nameQ.length ? `燒掉「${G.nameQ[0]}」` : '燒掉一個名字'; if (sm.textContent !== tx) sm.textContent = tx; }
+function playTick(dt) { const tk = [moved, guardTaught, liftTaught, dashTaught].join(); if (tk !== lastTk) { lastTk = tk; try { localStorage.setItem('ember-full2-taught', JSON.stringify({ m: moved, g: guardTaught, l: liftTaught, d: dashTaught })); } catch (e) { /* 沒差 */ } } if (G && G.obj && !G.done) objTick(dt); if (fireB && G) { const a = hero('al'), ok = a && !a.dead && G.energy >= 2 && !(G.fireT > 0) && PLAY.fcd <= 0; fireB.classList.toggle('off', !ok); const sm = fireB.querySelector('small'), tx = G.energy < 2 ? '沒有火了・打骷髏撿名字' : PLAY.fcd > 0 ? `還在念・${Math.ceil(PLAY.fcd)}` : (G.loose || 0) >= 2 ? '這把火沒有名字' : G.nameQ[0] ? `燒掉「${G.nameQ[0]}」` : '燒掉一個名字'; if (sm.textContent !== tx) sm.textContent = tx; }
   if (!G || G.done || intro > 0) return; const F = liveE(G);
   if (!dashTaught && moved && slowT <= 0 && (G.wave >= 1 || G.t > 14) && !F.some(f => SLAM(f) && f.chan > 0)) { dashTaught = true; slowT = 1.4; hint('手指往一個方向快速一甩<small>莫娜會衝過去，把路上的敵人撞開、打斷他們瞄準和念咒<br>衝的那一下，什麼都打不到她</small>', true); after(5, () => hint('')); rec(`教甩・第${G.t.toFixed(1)}秒`); }
   if (!guardTaught && slowT <= 0) { const sl = F.find(f => SLAM(f) && f.chan > 0); if (sl) { guardTaught = true; slowT = 1.6; hint('重兵舉起斧頭了！<small>點一下畫面：莫娜舉盾頂住，站她旁邊的人也被護住<br>或者甩一下手指，衝出那一圈</small>', true); rec(`重兵第一次舉斧・第${G.t.toFixed(1)}秒`); } }

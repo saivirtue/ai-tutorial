@@ -261,8 +261,11 @@ async function bossPre() { const C = SV.ch, n = SV.bossC[C]++; SV.boss++; save()
 async function chapterEnd() { const C = SV.ch;
   if (C === 1) {
     await scene({ region: 'forge', q: ENDING.map((l, i) => i === 1 ? [l[0], l[1], { ...(l[2] || {}), fade: 1 }] : l), npc: { x: CX, y: 5.5 * T }, npcs: [{ id: 'gren0', x: CX + 0.3 * T, y: 3.9 * T, face: Math.PI / 2 }], fire: false, c: { x: CX, y: 8.0 * T }, lamp: { x: CX + 0.4 * T, y: 3.4 * T }, quiet: 1 });
-    SV.cleared = 1; SV.ch = 2; save(); rec('第一章結局');
+    SV.cleared = 1; SV.ch1done = (SV.ch1done || 0) + 1; save(); rec('第一章結局');
     await story([CHN[1], '<small>— 完 —</small>'], { big: 1, slow: 2200 });
+    // 完整版二：第二章還在重做（換一個人、換一套動作）。先停在這裡，不接回舊的玩法
+    if (!Q.get('ch2')) { await story(['第二章正在重做', '<small>下一章你手上會換一個人，動作也完全不同。<br>做好之前，可以再走一次第一章：路線、房間、撿到的火都會不一樣，回到村子也還有沒聽過的話。</small>'], { big: 1, slow: 2600 }); location.href = location.pathname; return 'end'; }
+    SV.ch = 2; save();
     await story(CH2.open); await story([CHN[2]], { big: 1, slow: 2000 });
     mode(2); await scene({ region: 'ember', q: CH2.wake(SV.lost), carry: fireCarry(), c: { x: CX, y: 7.6 * T }, fire: false });
     return 'next'; }
