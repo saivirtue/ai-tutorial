@@ -391,7 +391,8 @@ export function step(G, dt) {
   if (G.done) return;
   if (G.stop > 0) { G.stop -= dt; return; }
   G.t += dt; if (PLAY.on && !SK.on) kidsAuto(G, dt); if (SK.on) { G.energy = E_MAX; if (G.rush > 0) G.rush -= dt; if (LAMP.on) lampStep(G, dt); else { autoSk(G, dt); crisis(G); judge(G); } } if (!NAMED()) G.energy = Math.min(E_MAX, G.energy + dt * E_RATE * E2);
-  if (BEAT.on) { G.sinceBeat += dt; if ((G.beatT -= dt) <= 0) { G.beatT += G.beatP; G.sinceBeat = 0; G.beatN++; G.beatUsed = !!G.skipBeat; G.skipBeat = false; G.ev.push(['beat', G.beatN]); } }
+  // 葛倫叔在下面敲鐵：第一章不用對拍子，但一直聽得到（配樂跟著這一下走）；獵人停下來的那幾秒，鐵也停
+  if (G.hush > 0) G.hush -= dt; if (BEAT.on || PLAY.on && !(G.hush > 0)) { G.sinceBeat += dt; if ((G.beatT -= dt) <= 0) { G.beatT += G.beatP; G.sinceBeat = 0; G.beatN++; G.beatUsed = !!G.skipBeat; G.skipBeat = false; G.ev.push(['beat', G.beatN]); } }
   if (G.guard > 0 && (G.guard -= dt) <= 0) G.ev.push(['guardEnd']);
   orders(G, dt);
   for (const u of G.party) if (u.downT > 0 && LAMP.on && lit(u)) { u.litUp = (u.litUp || 0) + dt; if (u.litUp > LIT.up) { u.litUp = 0; u.dead = false; u.downT = 0; u.hp = Math.ceil(u.mhp * 0.4); u.goal = null; u.stun = 0.5; G.ups = (G.ups || 0) + 1; G.ev.push(['up', u, 'lamp']); } } /* 燈照著倒下的人：時間停住，撐一下就起來 */
@@ -648,7 +649,7 @@ function foe(G, f, dt) {
 // 獵人：站在門前遠遠地射；有人靠近就重踏；每隔一陣子火箭雨（落點是孩子現在站的地方）
 function hunter(G, f, dt) { const D = FOE.hunter, g = hero(G, 'gren'), K = kids(G), P = liveP(G);
   if (f.pause > 0) { f.pause -= dt; goTo(f, f.x, f.y); return; }
-  if (!f.paused && f.hp < f.mhp * 0.7) { f.paused = 1; f.pause = 3.4; f.chan = 0; f.rain = null; G.ev.push(['hunterPause', f, hero(G, 'fia')]); return; } // 看到菲雅的繃帶，停了一下
+  if (!f.paused && f.hp < f.mhp * 0.7) { f.paused = 1; f.pause = 3.4; f.chan = 0; f.rain = null; G.hush = 4.2; G.ev.push(['hunterPause', f, hero(G, 'fia')]); return; } // 看到菲雅的繃帶，停了一下
   if (!f.called && f.hp < f.mhp * 0.5) { f.called = 1; G.ev.push(['hunterCall', f]); if (D.call === 'brute') addFoe(G, 'brute', CX + 1.2 * T, 2.2 * T, CX + 1.0 * T, 5.0 * T, 0, { late: 1 }); else for (const x of [CX - 1.5 * T, CX + 1.5 * T]) addFoe(G, D.call || 'burner', x, 2.3 * T, D.call === 'minion' ? x * 0.6 + CX * 0.4 : null, D.call === 'minion' ? 5.2 * T : null, 0, { wait: 0.8, late: 1 }); }
   if (f.chan > 0) { goTo(f, f.x, f.y); if ((f.chan -= dt) <= 0) bigMove(G, f); return; }
   const near = P.filter(p => dist(p, f) < D.stompR + p.r);

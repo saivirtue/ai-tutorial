@@ -382,7 +382,7 @@ function playEvents() {
     else if (k === 'swap') kidSwap(u, a);
     else if (k === 'swapBack') kidBack(u, a);
     else if (k === 'objSeg') { for (const p of G.party) if (p.v) { p.v.x = p.x; p.v.y = p.y; } cam.ready = false; $('fade').style.transition = 'none'; $('fade').style.opacity = 0.85; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .5s'; $('fade').style.opacity = 0; }); banner(`第 ${u} 段／${a}`, '再往前'); rec(`衝過去：第 ${u} 段・第${G.t.toFixed(1)}秒`); smp('door', 0.4); }
-    else if (k === 'objFail') { rec('沒救到被鍊住的人'); banner('沒救到', '他被拖進黑暗裡了'); smp('doom', 0.4); after(0.8, () => say(hero('fia') && !hero('fia').dead ? 'fia' : 'gren', '……他剛剛還在喊。', 2)); }
+    else if (k === 'objFail') { smp('chain', 0.6, 0.7); smp('chain', 0.4, 0.6, 0.5); rec('沒救到被鍊住的人'); banner('沒救到', '他被拖進黑暗裡了'); smp('doom', 0.4); after(0.8, () => say(hero('fia') && !hero('fia').dead ? 'fia' : 'gren', '……他剛剛還在喊。', 2)); }
     else if (k === 'dodged') { if (u.v && Math.random() < 0.5) floatT(u.v.x, u.v.y - 12, '閃過', '#d0f0ff', 13); }
     else if (k === 'snipe') snipe(u, a);
     else if (k === 'cast') { cast(u, a); if (a) stats.fireScared++; }
@@ -402,7 +402,7 @@ function playEvents() {
       else if (CH === 1) { if (!stats.downN && !learn.down1) { stats.downN = 1; learned('down1'); hint(`${NM(u.id)}倒在地上<small>14 秒內按${NM(u.id)}的按鈕喊${VILHE(u)}起來（一場一次）。在「叮」的那一下喊：不用火，站得更穩。時間到了，這一場就起不來；全倒下就輸了</small>`); slowT = 1.8; } else if (!focusF && !SK.on) { slowT = Math.max(slowT, 0.6); banner(`${NM(u.id)}倒下了`, '等「叮」喊名字'); } }
       else if (CH === 2) { if (!stats.downN && !learn.burn) { stats.downN = 1; learned('burn'); hint(`${NM(u.id)}倒在火裡<small>在這裡倒下不會死。8 秒後會自己站起來，但會燒掉一段記憶（燒到第三段，就再也站不起來）。快按${u.id === 'gren' ? '葛倫' : '他'}的按鈕喊名字，就不會忘（不用火，一場一次）</small>`); slowT = 1.8; } else if (!focusF) { slowT = Math.max(slowT, 0.7); banner(`${NM(u.id)}倒下了`, '快喊他的名字'); } }
       else { const mi = hero('rock'), can = u.id !== 'rock' && mi && !mi.dead; if (!learn.pull && can) { learned('pull'); hint(`${NM(u.id)}倒下了<small>按${u.id === 'gren' ? '葛倫' : NM(u.id)}的按鈕，米拉會把${u.id === 'gren' ? '你' : '他'}拉起來——<b>每拉一次，她就忘掉一件事</b>。${u.id === 'gren' ? '6 秒內沒人拉，這一趟就結束' : '不拉，他這一場就起不來'}</small>`); slowT = 2.2; } else if (!focusF) { slowT = Math.max(slowT, 0.7); banner(`${NM(u.id)}倒下了`, can ? (u.id === 'gren' ? '拉不拉？不拉這一趟就結束' : '拉不拉？') : '米拉也倒下了'); } } }
-    else if (k === 'up' && a === 'lift') { rec(`莫娜把${NM(u.id)}拉起來・第${G.t.toFixed(1)}秒`); if (u.v) after(0.1, () => floatT(u.v.x, u.v.y - 12, '拉起來了', '#ffe0a0', 17)); after(0.5, () => say(u.id, SKM.liftUp(u.id), 1.8)); }
+    else if (k === 'up' && a === 'lift') { musSing(lv); rec(`莫娜把${NM(u.id)}拉起來・第${G.t.toFixed(1)}秒`); if (u.v) after(0.1, () => floatT(u.v.x, u.v.y - 12, '拉起來了', '#ffe0a0', 17)); after(0.5, () => say(u.id, SKM.liftUp(u.id), 1.8)); }
     else if (k === 'up' && a === 'lamp') { rec(`${NM(u.id)}被燈照著，撐起來了・第${G.t.toFixed(1)}秒`); if (u.v) after(0.2, () => floatT(u.v.x, u.v.y - 12, '燈照著，撐起來了', '#ffe0a0', 17)); after(0.6, () => say(u.id, SKM.lampUp(u.id), 1.8)); }
     else if (k === 'up' && a !== 'kid') { rec(`${NM(u.id)}站起來（${a === 'call' ? '被喊名字' : a === 'pull' ? (SK.on ? '被拉起來' : '被米拉拉起來') : a === 'burn' ? '燒掉一段記憶' : '打完了'}）・第${G.t.toFixed(1)}秒`); }
     if (k === 'up') { const v = u.v; if (!v) continue; v.dead = false; v.c.final = false; v.c.lock = 0; v.c.once('Jump_Full_Short', 0.9, 0.9, 1); after(0.9, () => v.c.play('Idle')); floatT(v.x, v.y, a === 'call' || a === 'pull' ? '撐起來了' : '站起來了', '#ffe0a0', 18);
@@ -1001,17 +1001,21 @@ export const playStats = () => ({ tapN, tapOk, flickN });
 let capU = null, objTaught = {};
 const OBJT = { hold: ['守住：阿爾在描地圖', '他站在亮的那一圈裡畫。他害怕時手會抖、畫得很慢；倒下就停<br>站在他旁邊，他比較不怕<br>骷髏會一直下來，撐到他畫完'], rescue: ['救人：有人被鍊在裡面', '走到他身邊站一下，就能解開鍊子<br>時間到，他會被拖進黑暗'], run: ['衝過去：地上會噴火', '帶大家跑到上面的門。孩子會跟著你走<br>倒下的人要先拉起來'] };
 function objInit() { if (capU && capU.v) { capU.v.c.root.parent && capU.v.c.root.parent.remove(capU.v.c.root); } capU = null; const O = G && G.obj; if (!O) return;
-  if (O.k === 'rescue') { capU = { x: O.x, y: O.y, r: 0.3 * T, team: 'n', moving: false }; const c = new Char('npc', CLIPS.hero, 0xc8b8a8); c.play('Idle'); c.root.scale.setScalar(0.95); capU.v = mkV(c, capU); capU.v.face = Math.PI / 2; }
+  objSnd = 1.2; objSec = -1; if (O.k === 'rescue') { capU = { x: O.x, y: O.y, r: 0.3 * T, team: 'n', moving: false }; const c = new Char('npc', CLIPS.hero, 0xc8b8a8); c.play('Idle'); c.root.scale.setScalar(0.95); capU.v = mkV(c, capU); capU.v.face = Math.PI / 2; }
   if (!objTaught[O.k]) { objTaught[O.k] = 1; const my = G, tell = () => { if (G !== my || G.done) return; if (intro > 0) { after(0.5, tell); return; } hint(`${OBJT[O.k][0]}<small>${OBJT[O.k][1]}</small>`, true); slowT = 1.2; after(5, () => hint('')); }; after(0.5, tell); } }
+let objSnd = 0, objSec = -1;
 function objTick(dt) { const O = G.obj; if (!O) return; const el = $('wave');
+  // 聲音：描地圖的沙沙聲（筆停了就沒聲音）、鍊子、最後五秒的滴答
+  if (O.k === 'hold' && O.drawing && (objSnd -= dt) <= 0) { objSnd = O.shaky ? 1.6 : 0.9; smp(Math.random() < 0.6 ? 'page' : 'flip', O.shaky ? 0.12 : 0.2, rand(1.1, 1.4)); }
+  if (O.k === 'rescue' && O.st === 'chained') { if ((objSnd -= dt) <= 0) { objSnd = rand(3, 4.5); smp('chain', 0.28, rand(0.8, 1)); } const sec = Math.ceil(O.t); if (sec !== objSec) { objSec = sec; if (sec <= 5 && sec > 0) smp('click', 0.35, sec <= 2 ? 1.3 : 1.1); } }
   if (O.k === 'hold') el.textContent = `描地圖 ${Math.min(100, Math.round(O.p / O.need * 100))}%${!O.drawing ? '・筆停了！' : O.shaky ? '・手在抖' : ''}`;
   if (O.k === 'rescue') el.textContent = O.st === 'chained' ? `⛓ 救他：剩 ${Math.ceil(O.t)} 秒` : O.st === 'free' ? '救出來了・打完剩下的' : '沒救到・打完剩下的';
   if (O.k === 'run') el.textContent = `衝過去 ${O.seg + 1}／${O.segs}・到門口 ${O.in || 0}／${O.need || 0}`;
   if (capU) { if (O.st === 'free') { capU.x += (CX - capU.x) * Math.min(1, dt * 0.8); capU.y += (9.3 * T - capU.y) * Math.min(1, dt * 0.5); capU.moving = Math.abs(9.3 * T - capU.y) > 6; } if (O.st === 'lost' && capU.v) { capU.y -= dt * 40; capU.v.c.root.visible = capU.y > 0.6 * T; } moveV(capU, dt); }
   if (O.k === 'hold' && O.drawing && Math.random() < dt * 6) { const a = hero('al'); if (a && a.v) glow(a.v.x + rand(-6, 6), 0.3, a.v.y + rand(-4, 4), 0xffd890, 0.3, 0.6); } }
-function objDone(k) { rec(`房間目標完成：${{ hold: '阿爾描完地圖', rescue: '救出被鍊住的人', run: '大家衝到門口' }[k]}・第${G.t.toFixed(1)}秒`); smp('power', 0.5);
+function objDone(k) { for (let i = 0; i < 3; i++) after(0.2 + i * 0.4, () => musSing(lv)); rec(`房間目標完成：${{ hold: '阿爾描完地圖', rescue: '救出被鍊住的人', run: '大家衝到門口' }[k]}・第${G.t.toFixed(1)}秒`); smp('power', 0.5);
   if (k === 'hold') { banner('描完了', '這一段路，阿爾畫下來了'); after(0.6, () => say('al', '畫、畫好了！這一段……我記住了。', 2.2)); }
-  if (k === 'rescue') { banner('解開了', '他還活著'); if (capU && capU.v) floatT(capU.v.x, capU.v.y - 14, '得救了', '#ffe0a0', 17); after(0.6, () => { if (capU && capU.v) bubble(capU.v, '……謝、謝謝。我身上還有一點乾糧，你們拿去。', 2.6, '被鍊住的人'); }); }
+  if (k === 'rescue') { smp('chain', 0.6, 1.2); banner('解開了', '他還活著'); if (capU && capU.v) floatT(capU.v.x, capU.v.y - 14, '得救了', '#ffe0a0', 17); after(0.6, () => { if (capU && capU.v) bubble(capU.v, '……謝、謝謝。我身上還有一點乾糧，你們拿去。', 2.6, '被鍊住的人'); }); }
   if (k === 'run') { banner('過來了', '門在身後關上'); after(0.6, () => say('rock', '……呼。腳底板燙的。', 2)); } }
 function drawObj(o) { const O = G.obj; if (!O) return; const ring = (x, y, r, col, w, k = 1, dash) => { const [px, py, ok] = project(x, 0.05, y); if (!ok) return; o.strokeStyle = col; o.lineWidth = w; if (dash) o.setLineDash(dash); o.beginPath(); o.ellipse(px, py, r, r / 2, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); o.stroke(); o.setLineDash([]); };
   if (O.k === 'hold') { ring(O.x, O.y, 34, O.drawing ? 'rgba(255,216,144,0.8)' : 'rgba(255,120,100,0.8)', 3, 1, [6, 5]); ring(O.x, O.y, 40, '#ffd890', 5, Math.min(1, O.p / O.need)); }
@@ -1023,5 +1027,5 @@ const KIDL = { fia: [['fia', '莫娜姊！起來！'], ['gren', '……誰教妳
 function kidSwap(k, g) { rec(`莫娜倒下・換成${NM(k.id)}・第${G.t.toFixed(1)}秒`); smp('doom', 0.5, 0.9); duck(2, 0.3); slowT = 1.6; banner(`${NM('gren')}倒下了`, `換你是${NM(k.id)}`);
   hint(`你現在是${NM(k.id)}<small>跑到${NM('gren')}身邊站著，把她拉起來<br>${k.id === 'fia' ? '站著不動時，菲雅會自己射最近的敵人；' : ''}甩一下手指可以翻滾躲開</small>`, true); after(4.5, () => hint(''));
   if (k.v) after(0.5, () => bubble(k.v, k.id === 'fia' ? '……我來。' : k.id === 'rock' ? '……我去。' : '我、我、我去！', 1.8)); }
-function kidBack(k, g) { rec(`${NM(k.id)}把莫娜拉起來・第${G.t.toFixed(1)}秒`); smp('power', 0.5, 1.2); banner(`${NM(k.id)}把${NM('gren')}拉起來了`, '');
+function kidBack(k, g) { for (let i = 0; i < 3; i++) after(i * 0.45, () => musSing(lv)); rec(`${NM(k.id)}把莫娜拉起來・第${G.t.toFixed(1)}秒`); smp('power', 0.5, 1.2); banner(`${NM(k.id)}把${NM('gren')}拉起來了`, '');
   const L = KIDL[k.id] || []; L.forEach(([id, t], i) => after(0.4 + i * 1.6, () => { const u = hero(id); if (u && u.v) bubble(u.v, t, 1.8); })); }
