@@ -693,7 +693,7 @@ function upRest(dt) {
   L1.position.set(R.c.x * U, 2, R.c.y * U); L1.intensity = 30 + Math.sin(S.time * 11) * 4;
   if ((R.wait -= dt) > 0) return;
   if (R.i >= R.q.length) { if (!R.done) { R.done = true; if (R.fire) { R.fire.keep = false; R.fire.life = 0.6; } if (R.lampG) { R.lampG.keep = false; R.lampG.life = 0.6; } if (R.q.length) rec(`對話 ${R.q.length} 句・點掉 ${R.skip || 0} 次・${Math.round(R.t)}秒`); restS = null; note(null); $('skSub').classList.remove('on'); for (const p of G.party) if (p.v) p.v.gripHold = false; if (R.onDone) R.onDone(); } return; }
-  const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id) || G.foes.find(f => f.vil && f.id === id); R.wait = 1.1 + s.length * 0.13; if (o.lamp) { R.lampOn = true; if (stageX.dim) { stageX.dim.keep = false; stageX.dim.life = 0.3; stageX.dim = null; } } if (o.note) note(o.note);
+  const [id, s, o = {}] = R.q[R.i++], u = id === 'hunter' ? R.npcU : hero(id) || G.foes.find(f => f.vil && f.id === id); R.wait = 0.8 + s.length * 0.085; // 老闆：看完了它還不走，只好點掉。照一般人看中文的速度，短句一秒多 if (o.lamp) { R.lampOn = true; if (stageX.dim) { stageX.dim.keep = false; stageX.dim.life = 0.3; stageX.dim = null; } } if (o.note) note(o.note);
   if (o.fade && R.npcU) fadeNpc(R.npcU);
   if (o.anvil) { for (let i = 0; i < 3; i++) after(i * 0.55, () => { smp('anvil', 0.6, 1.0 + i * 0.03); S.shake = 3; }); R.wait += 1.2; }
   if (o.wake && u && u.v) { u.v.c.once('Jump_Full_Short', 0.6, 0.9, 1); smp('cloth', 0.4, 0.8); }
@@ -716,7 +716,7 @@ $('cv').addEventListener('pointerdown', e => { if (SK.on || PLAY.on || !G || G.d
   for (const f of liveE(G)) { if (!f.v || f.npc) continue; const [x, y, ok] = project(f.v.x, 1.0 * (f.v.sc || 1), f.v.y); const d = ok ? Math.hypot(x - e.clientX, y - e.clientY) : 99; if (d < bd) { bd = d; best = f; } }
   if (!best || best === G.mark) { if (G.mark) { G.mark = null; smp('click', 0.25, 0.8); rec('取消指定目標'); } return; }
   G.mark = best; smp('click', 0.4, 1.4); smp('chain', 0.15, 2); floatT(best.v.x, best.v.y - 14, '先打他！', '#ffe070', 16); rec(`指定目標：${FOE[best.id].n}`); if (!learn.mark) learned('mark'); });
-addEventListener('pointerdown', () => { if (restS && restS.wait > 0.3 && restS.t > 2) { restS.wait = 0.3; restS.skip = (restS.skip || 0) + 1; } });
+addEventListener('pointerdown', () => { if (restS && restS.wait > 0.12 && restS.t > 0.4) { restS.wait = 0.12; restS.skip = (restS.skip || 0) + 1; } });
 // 首領倒下：化成一團光
 function fadeNpc(u) { const v = u.v; if (!v || v.gone) return; v.gone = true; v.c.once('Death_C_Skeletons', 0.7, 99, 1); v.c.final = true; smp('power', 0.5, 0.6); smp('bell', 0.3, 0.6); S.shake = 4;
   for (let i = 0; i < 26; i++) glow(v.x + rand(-14, 14), rand(0.4, 3), v.y + rand(-10, 10), pick([0xff7a20, 0xffb040, 0xffd080]), rand(0.6, 1.4), rand(0.6, 1.4), { vh: rand(1, 4) });

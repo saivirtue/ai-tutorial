@@ -46,7 +46,7 @@ function clean() { hideFx(); hideBalls(); S.parts.length = 0; S.texts.length = 0
 // ---------- 黑底的字：一行一行出來，點一下跳過 ----------
 function story(lines, o = {}) { return new Promise(res => { on = false; const el = $('story'); el.innerHTML = ''; el.classList.remove('hide'); requestAnimationFrame(() => el.classList.add('on')); let i = 0, tm = null;
   const step = () => { clearTimeout(tm); if (i >= lines.length) { el.onclick = null; el.classList.remove('on'); setTimeout(() => { el.classList.add('hide'); res(); }, 700); return; }
-    const p = document.createElement('p'); p.innerHTML = lines[i++]; if (o.big && i === 1) p.className = 'big'; el.appendChild(p); smp('page', 0.25, 0.8); tm = setTimeout(step, o.slow || 2300); };
+    const p = document.createElement('p'); p.innerHTML = lines[i++]; if (o.big && i === 1) p.className = 'big'; el.appendChild(p); smp('page', 0.25, 0.8); const len = lines[i - 1].replace(/<[^>]*>/g, '').length; tm = setTimeout(step, o.slow || Math.max(1200, 800 + len * 75)); }; // 照字數：看完就走，不用等
   el.onclick = () => { rec('黑底的字：點下一句'); step(); }; setTimeout(step, 500); }); }
 
 // ---------- 劇情場景 ----------
