@@ -2,7 +2,7 @@
 // 位置全由規則決定：他們自己走、自己躲、自己擋。畫面只負責讓你看懂他們在想什麼（動作＋一句話）。
 import { rec } from './log.js?v=full2';
 import { THREE, $, S, U, rand, pick, clamp, CLIPS, Char, buildArena, addProp, setTheme, teleFx, dropFx, ringFx, burst, flash, floatT, smp, voice, duck, setDrone, musBeat, musSing, camUpdate, project, scene, cam, camera, hemi, ownMesh } from './engine.js?v=full2';
-import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT, NAMED, SK, decide, LAMP, lit, PLAY, playGuard, playDash, callFire } from './rules.js?v=full2';
+import { T, CX, COVER, VENTS, VENT, LEVELS, HERO, newGame, remember, step, use, canUse, snipeTarget, liveE, liveP, SKILL, FOE, E_MAX, WEAK, HABIT, EMBER, offer, addEmber, costOf, callOf, SLAM, BREAK, downOf, VIL, MODE, burnOf, burnOut, onBeat, BEAT, NAMED, SK, decide, LAMP, lit, PLAY, playGuard, playDash, callFire, kidRoll } from './rules.js?v=full2';
 import { BOSS_TALK, REGISTRY } from './story.js?v=full2';
 const BT = () => BOSS_TALK[MODE.ch];
 
@@ -251,7 +251,7 @@ export function update(dtReal) {
   else if (pickS || (G.done === 'stage' && !restS)) camUpdate(dtReal, CX, 7.9 * T, 0, 36, 10, portrait ? 5.4 : 0);
   else if (camF && hero(camF)) { const v = hero(camF).v; camUpdate(dtReal, v.x, v.y + 1.5 * T, 0, 30, 10.5, 0); }
   else if (whyS) { whyS.t += dtReal; const fv = whyS.f.v; const o = whyS.ask && whyS.t < 4.2 ? whyS.ask.v : fv; camUpdate(dtReal, (fv.x + o.x) / 2, (fv.y + o.y) / 2 + 0.4 * T, 0, +(Q.get('sp') || 26), +(Q.get('sd') || 9) + (o === fv ? 0 : Math.hypot(o.x - fv.x, o.y - fv.y) / T * 3), 0); } // 鏡頭靠過去
-  else if (PLAY.on && intro <= 0 && hero('gren') && !G.done) { const g = hero('gren'), K = P.filter(p => p !== g), kx2 = K.length ? (g.x * 2 + K.reduce((s2, p) => s2 + p.x, 0) / K.length) / 3 : g.x, ky0 = K.length ? (g.y + K.reduce((s2, p) => s2 + p.y, 0) / K.length) / 2 : g.y, O = G.obj, ky2 = O && O.k === 'rescue' && O.st === 'chained' ? Math.min(ky0, (ky0 * 2 + O.y) / 3 + 0.8 * T) : ky0; camUpdate(dtReal, clamp(kx2, CX - 0.7 * T, CX + 0.7 * T), clamp(ky2 + 0.6 * T, 5.2 * T, CAM.y * T), 0, CAM.p, CAM.d, portrait ? CAM.w + 0.9 : 0); }
+  else if (PLAY.on && intro <= 0 && (hero('gren') || G.ctl && hero(G.ctl)) && !G.done) { const g = G.ctl && hero(G.ctl) || hero('gren'), K = P.filter(p => p !== g), kx2 = K.length ? (g.x * 2 + K.reduce((s2, p) => s2 + p.x, 0) / K.length) / 3 : g.x, ky0 = K.length ? (g.y + K.reduce((s2, p) => s2 + p.y, 0) / K.length) / 2 : g.y, O = G.obj, ky2 = O && O.k === 'rescue' && O.st === 'chained' ? Math.min(ky0, (ky0 * 2 + O.y) / 3 + 0.8 * T) : ky0; camUpdate(dtReal, clamp(kx2, CX - 0.7 * T, CX + 0.7 * T), clamp(ky2 + 0.6 * T, 5.2 * T, CAM.y * T), 0, CAM.p, CAM.d, portrait ? CAM.w + 0.9 : 0); }
   else camUpdate(dtReal, clamp(kx, CX - 0.4 * T, CX + 0.4 * T), intro > 0 ? CAM.y * T : ty + (crisisS ? 1.7 * T : 0), 0, intro > 1.2 ? CAM.p + 14 : CAM.p, CAM.d, portrait ? CAM.w : 0);
   return dt;
 }
@@ -375,8 +375,11 @@ function playEvents() {
     else if (k === 'fizzle') { say('al', '啊……！', 1.4); if (u.v) floatT(u.v.x, u.v.y, '火散了', '#c8b8b0', 18); smp('no', 0.4, 0.8); rec('阿爾念到一半被打到，火散了'); }
     else if (k === 'dare') { say('al', '燒、燒出來了！', 1.8); floatT(u.v.x, u.v.y, '不抖了', '#ffd080', 18); rec('阿爾抖著手放出火團'); }
     else if (k === 'brace') brace(u);
+    else if (k === 'dash' && e[4] === 'roll') { const v = u.v; if (v) { v.c.once('Dodge_Forward', 1.6, 0.1); smp('whoosh', 0.4, 1.4); } }
     else if (k === 'dash') { const v = u.v; if (v) { v.c.once('1H_Melee_Attack_Slice_Horizontal', 2.2, 0.1); smp('whoosh', 0.55, 1.15); if (e[3]) { smp('clash', 0.4, 1.2); S.shake = Math.max(S.shake, 4); } for (let i = 0; i < 8; i++) glow(v.x + (a.x - v.x) * i / 8, 0.6, v.y + (a.y - v.y) * i / 8, 0xffe0a0, 0.6, 0.35); if (e[3] >= 2) after(0.15, () => floatT(a.x, a.y - 14, `撞開 ${e[3]} 個`, '#ffcf6b', 15)); } }
     else if (k === 'objDone') objDone(u);
+    else if (k === 'swap') kidSwap(u, a);
+    else if (k === 'swapBack') kidBack(u, a);
     else if (k === 'objSeg') { for (const p of G.party) if (p.v) { p.v.x = p.x; p.v.y = p.y; } cam.ready = false; $('fade').style.transition = 'none'; $('fade').style.opacity = 0.85; requestAnimationFrame(() => { $('fade').style.transition = 'opacity .5s'; $('fade').style.opacity = 0; }); banner(`第 ${u} 段／${a}`, '再往前'); rec(`衝過去：第 ${u} 段・第${G.t.toFixed(1)}秒`); smp('door', 0.4); }
     else if (k === 'objFail') { rec('沒救到被鍊住的人'); banner('沒救到', '他被拖進黑暗裡了'); smp('doom', 0.4); after(0.8, () => say(hero('fia') && !hero('fia').dead ? 'fia' : 'gren', '……他剛剛還在喊。', 2)); }
     else if (k === 'dodged') { if (u.v && Math.random() < 0.5) floatT(u.v.x, u.v.y - 12, '閃過', '#d0f0ff', 13); }
@@ -400,7 +403,7 @@ function playEvents() {
       else { const mi = hero('rock'), can = u.id !== 'rock' && mi && !mi.dead; if (!learn.pull && can) { learned('pull'); hint(`${NM(u.id)}倒下了<small>按${u.id === 'gren' ? '葛倫' : NM(u.id)}的按鈕，米拉會把${u.id === 'gren' ? '你' : '他'}拉起來——<b>每拉一次，她就忘掉一件事</b>。${u.id === 'gren' ? '6 秒內沒人拉，這一趟就結束' : '不拉，他這一場就起不來'}</small>`); slowT = 2.2; } else if (!focusF) { slowT = Math.max(slowT, 0.7); banner(`${NM(u.id)}倒下了`, can ? (u.id === 'gren' ? '拉不拉？不拉這一趟就結束' : '拉不拉？') : '米拉也倒下了'); } } }
     else if (k === 'up' && a === 'lift') { rec(`莫娜把${NM(u.id)}拉起來・第${G.t.toFixed(1)}秒`); if (u.v) after(0.1, () => floatT(u.v.x, u.v.y - 12, '拉起來了', '#ffe0a0', 17)); after(0.5, () => say(u.id, SKM.liftUp(u.id), 1.8)); }
     else if (k === 'up' && a === 'lamp') { rec(`${NM(u.id)}被燈照著，撐起來了・第${G.t.toFixed(1)}秒`); if (u.v) after(0.2, () => floatT(u.v.x, u.v.y - 12, '燈照著，撐起來了', '#ffe0a0', 17)); after(0.6, () => say(u.id, SKM.lampUp(u.id), 1.8)); }
-    else if (k === 'up') { rec(`${NM(u.id)}站起來（${a === 'call' ? '被喊名字' : a === 'pull' ? (SK.on ? '被拉起來' : '被米拉拉起來') : a === 'burn' ? '燒掉一段記憶' : '打完了'}）・第${G.t.toFixed(1)}秒`); }
+    else if (k === 'up' && a !== 'kid') { rec(`${NM(u.id)}站起來（${a === 'call' ? '被喊名字' : a === 'pull' ? (SK.on ? '被拉起來' : '被米拉拉起來') : a === 'burn' ? '燒掉一段記憶' : '打完了'}）・第${G.t.toFixed(1)}秒`); }
     if (k === 'up') { const v = u.v; if (!v) continue; v.dead = false; v.c.final = false; v.c.lock = 0; v.c.once('Jump_Full_Short', 0.9, 0.9, 1); after(0.9, () => v.c.play('Idle')); floatT(v.x, v.y, a === 'call' || a === 'pull' ? '撐起來了' : '站起來了', '#ffe0a0', 18);
       if (a === 'call') { if (u.id === 'gren') say('fia', MODE.ch === 2 ? '葛倫！你女兒還在等你！' : MODE.ch === 1 ? '莫娜姊！起來！' : '葛倫叔！', 1.8); else say('gren', `${NM(u.id)}！起來！`, 1.6); after(0.9, () => line(u.id, 'low', 1.6)); smp('anvil', 0.4, 1.2); beat(0.8); }
       if (a === 'pull') { const mi = hero('rock'); stats.pulls = (stats.pulls || 0) + 1; if (mi && mi.v) { lunge(mi.v, v, 0.4 * T); mi.v.c.once('Spellcast_Raise', 1.4, 0.6); glow(mi.v.x, 1.2, mi.v.y, 0xffe0a0, 3, 0.8, { grow: 1 }); } say('rock', u.id === 'gren' ? '爸——起來！' : `${NM(u.id)}，抓住我！`, 1.8); smp('anvil', 0.5, 1.0); smp('whisper', 0.5, 0.8); beat(1.0); if (onPull) after(0.3, () => { const t = onPull(); if (t) { banner(`米拉忘了：${t}`, '拉一次，忘一件'); rec(`米拉忘了：${t}`); waveLabel(); } }); } }
@@ -954,6 +957,7 @@ function drawLamp(o) { const N = 28, pts = []; for (let i = 0; i < N; i++) { con
 
 // ---------- 你操作莫娜：拇指按住拖＝走；放開＝她自己打身邊的；點一下＝舉盾 ----------
 let stick = null, moved = false, guardTaught = false, liftTaught = false, dashTaught = false, walkN = 0, tapN = 0, tapOk = 0, flickN = 0; const ray2 = new THREE.Raycaster(), ndc2 = new THREE.Vector2(), gnd2 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+let lastTk = ''; try { const t = JSON.parse(localStorage.getItem('ember-full2-taught') || '{}'); moved = !!t.m; guardTaught = !!t.g; liftTaught = !!t.l; dashTaught = !!t.d; lastTk = [moved, guardTaught, liftTaught, dashTaught].join(); } catch (e) { /* 沒差 */ } // 教過的不再教（重新整理也一樣）
 function playInit() { objInit(); stick = null; walkN = 0; tapN = 0; tapOk = 0; flickN = 0; // 教過的不再教（一趟裡） PLAY.mx = PLAY.my = 0; PLAY.cd = 0;
   after(2.6, () => { if (!moved && G && !G.done) hint('拇指按住、往哪拖，莫娜就往哪走<small>放開手：她站定，自己打身邊的敵人</small>', true); }); }
 function toWorld(cx, cy) { const r = cvP.getBoundingClientRect(); ndc2.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray2.setFromCamera(ndc2, camera); const h = new THREE.Vector3(); return ray2.ray.intersectPlane(gnd2, h) ? { x: h.x / U, y: h.z / U } : null; }
@@ -967,19 +971,22 @@ const cvP = $('cv');
 cvP.addEventListener('pointerdown', e => { if (!PLAY.on || !G || G.done || restS) return; stick = { s0x: e.clientX, s0y: e.clientY, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, t0: performance.now(), far: 0, id: e.pointerId }; try { cvP.setPointerCapture(e.pointerId); } catch (er) { /* 沒差 */ } });
 cvP.addEventListener('pointermove', e => { if (!stick || e.pointerId !== stick.id) return; stick.cx = e.clientX; stick.cy = e.clientY; stick.far = Math.max(stick.far, Math.hypot(stick.cx - stick.sx, stick.cy - stick.sy)); stickDir(); });
 for (const k of ['pointerup', 'pointercancel']) cvP.addEventListener(k, e => { if (!stick || e.pointerId !== stick.id) return; const dur = performance.now() - stick.t0, tap = k === 'pointerup' && dur < 320 && stick.far < 22, flick = k === 'pointerup' && !tap && stick.far > 28 && dur < 360 && stick.far / dur > 0.2 ? toWorldD(stick) : null; window.__rel = [dur, stick.far]; stick = null; PLAY.mx = PLAY.my = 0; if (moved) walkN++;
-  if (flick && G && !G.done && intro <= 0) { flickN++; if (playDash(G, flick.x, flick.y)) { if (!dashTaught) { dashTaught = true; hint(''); } } else { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '還在喘', '#a89c90', 13); } }
-  if (tap && G && !G.done && intro <= 0) { tapN++; if (playGuard(G)) { tapOk++; if (!guardTaught) { guardTaught = true; if (slowT > 0) { slowT = 0; hint(''); } } } else if (PLAY.cd > 0 && G.guard <= 0) { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '盾還沒好', '#a89c90', 13); } } });
+  if (flick && G && !G.done && intro <= 0 && G.ctl) { kidRoll(G, flick.x, flick.y); }
+  else if (flick && G && !G.done && intro <= 0) { flickN++; if (playDash(G, flick.x, flick.y)) { if (!dashTaught) { dashTaught = true; hint(''); } } else { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '還在喘', '#a89c90', 13); } }
+  if (tap && G && !G.done && intro <= 0 && G.ctl) { const u = hero(G.ctl); if (u && u.v) floatT(u.v.x, u.v.y - 10, `${NM(u.id)}沒有盾`, '#a89c90', 13); }
+  else if (tap && G && !G.done && intro <= 0) { tapN++; if (playGuard(G)) { tapOk++; if (!guardTaught) { guardTaught = true; if (slowT > 0) { slowT = 0; hint(''); } } } else if (PLAY.cd > 0 && G.guard <= 0) { const g = hero('gren'); if (g && g.v) floatT(g.v.x, g.v.y - 10, '盾還沒好', '#a89c90', 13); } } });
 const fireB = $('fireB'); if (fireB) fireB.onclick = e => { e.stopPropagation(); if (!G || G.done || intro > 0 || !PLAY.on) return; if (callFire(G)) { rec(`喊阿爾放火（燒掉一個名字）・第${G.t.toFixed(1)}秒`); } else { const a = hero('al'); if (a && a.v) floatT(a.v.x, a.v.y - 10, !a || a.dead ? '' : G.energy < 2 ? '沒有火了' : '還在念', '#a89c90', 13); } };
-function playTick(dt) { if (G && G.obj && !G.done) objTick(dt); if (fireB && G) { const a = hero('al'), ok = a && !a.dead && G.energy >= 2 && !(G.fireT > 0) && PLAY.fcd <= 0; fireB.classList.toggle('off', !ok); const sm = fireB.querySelector('small'), tx = G.energy < 2 ? '沒有火了・打骷髏撿名字' : PLAY.fcd > 0 ? `還在念・${Math.ceil(PLAY.fcd)}` : (G.loose || 0) >= 2 ? '這把火沒有名字' : G.nameQ.length ? `燒掉「${G.nameQ[0]}」` : '燒掉一個名字'; if (sm.textContent !== tx) sm.textContent = tx; }
+function playTick(dt) { const tk = [moved, guardTaught, liftTaught, dashTaught].join(); if (tk !== lastTk) { lastTk = tk; try { localStorage.setItem('ember-full2-taught', JSON.stringify({ m: moved, g: guardTaught, l: liftTaught, d: dashTaught })); } catch (e) { /* 沒差 */ } } if (G && G.obj && !G.done) objTick(dt); if (fireB && G) { const a = hero('al'), ok = a && !a.dead && G.energy >= 2 && !(G.fireT > 0) && PLAY.fcd <= 0; fireB.classList.toggle('off', !ok); const sm = fireB.querySelector('small'), tx = G.energy < 2 ? '沒有火了・打骷髏撿名字' : PLAY.fcd > 0 ? `還在念・${Math.ceil(PLAY.fcd)}` : (G.loose || 0) >= 2 ? '這把火沒有名字' : G.nameQ.length ? `燒掉「${G.nameQ[0]}」` : '燒掉一個名字'; if (sm.textContent !== tx) sm.textContent = tx; }
   if (!G || G.done || intro > 0) return; const F = liveE(G);
   if (!dashTaught && moved && slowT <= 0 && (G.wave >= 1 || G.t > 14) && !F.some(f => SLAM(f) && f.chan > 0)) { dashTaught = true; slowT = 1.4; hint('手指往一個方向快速一甩<small>莫娜會衝過去，把路上的敵人撞開、打斷他們瞄準和念咒<br>衝的那一下，什麼都打不到她</small>', true); after(5, () => hint('')); rec(`教甩・第${G.t.toFixed(1)}秒`); }
   if (!guardTaught && slowT <= 0) { const sl = F.find(f => SLAM(f) && f.chan > 0); if (sl) { guardTaught = true; slowT = 1.6; hint('重兵舉起斧頭了！<small>點一下畫面：莫娜舉盾頂住，站她旁邊的人也被護住<br>或者甩一下手指，衝出那一圈</small>', true); rec(`重兵第一次舉斧・第${G.t.toFixed(1)}秒`); } }
-  if (!liftTaught) { const dn = G.party.find(p => p.dead && p.downT > 0); if (dn) { liftTaught = true; hint(`${NM(dn.id)}倒下了<small>走到他身邊站一下，就能把他拉起來（倒下太久就回不來了）</small>`, true); after(4, () => hint('')); } } }
+  if (!liftTaught && !G.ctl) { const dn = G.party.find(p => p.dead && p.downT > 0 && p.id !== 'gren'); if (dn) { liftTaught = true; hint(`${NM(dn.id)}倒下了<small>走到他身邊站一下，就能把他拉起來（倒下太久就回不來了）</small>`, true); after(4, () => hint('')); } } }
 function drawPlay(o) { const g = hero('gren');
   if (g && g.v && !g.dead) { const [x, y, ok] = project(g.v.x, 0.05, g.v.y); if (ok) { // 盾：冷卻圈
     const k = G.guard > 0 ? 1 : 1 - PLAY.cd / PLAY.gCd; o.lineWidth = 4; o.strokeStyle = G.guard > 0 ? 'rgba(255,207,107,0.95)' : k >= 1 ? 'rgba(255,207,107,0.7)' : 'rgba(160,150,140,0.5)';
     o.beginPath(); o.ellipse(x, y, 24, 12, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); o.stroke(); } }
-  for (const u of G.party) if (u.dead && u.downT > 0 && u.v) { const [x, y, ok] = project(u.v.x, 0.05, u.v.y); if (!ok) continue; const k = (u.liftT || 0) / PLAY.liftT;
+  const kc = G.ctl && hero(G.ctl); if (kc && kc.v) { const [x, y, ok] = project(kc.v.x, 0.05, kc.v.y); if (ok) { o.lineWidth = 4; o.strokeStyle = 'rgba(159,224,138,0.95)'; o.beginPath(); o.ellipse(x, y, 22, 11, 0, 0, 7); o.stroke(); } }
+  for (const u of G.party) if (u.dead && u.downT > 0 && u.v) { const [x, y, ok] = project(u.v.x, 0.05, u.v.y); if (!ok) continue; const k = (u.liftT || 0) / (u.id === 'gren' ? 1.8 : PLAY.liftT);
     o.lineWidth = 3; o.strokeStyle = 'rgba(255,120,100,0.6)'; o.setLineDash([4, 4]); o.beginPath(); o.ellipse(x, y, 26, 13, 0, 0, 7); o.stroke(); o.setLineDash([]);
     if (k > 0) { o.strokeStyle = '#ffe0a0'; o.lineWidth = 5; o.beginPath(); o.ellipse(x, y, 26, 13, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); o.stroke(); }
     o.font = 'bold 13px sans-serif'; o.textAlign = 'center'; o.fillStyle = '#ffb0a0'; o.fillText(`${Math.ceil(u.downT)}`, x, y + 28); }
@@ -1008,3 +1015,11 @@ function drawObj(o) { const O = G.obj; if (!O) return; const ring = (x, y, r, co
   if (O.k === 'hold') { ring(O.x, O.y, 34, O.drawing ? 'rgba(255,216,144,0.8)' : 'rgba(255,120,100,0.8)', 3, 1, [6, 5]); ring(O.x, O.y, 40, '#ffd890', 5, Math.min(1, O.p / O.need)); }
   if (O.k === 'rescue' && O.st === 'chained') { const [lx, ly, lok] = project(O.x, 2.6, O.y); if (lok) { o.font = 'bold 13px sans-serif'; o.textAlign = 'center'; o.fillStyle = '#ffd0c0'; o.fillText('⛓ 救我', lx, Math.max(44, ly)); } ring(O.x, O.y, 28, 'rgba(200,200,220,0.7)', 3, 1, [3, 4]); if (O.free > 0) ring(O.x, O.y, 34, '#ffe0a0', 5, O.free / 1.5); ring(O.x, O.y, 40, 'rgba(255,110,90,0.8)', 3, O.t / O.max); }
   if (O.k === 'run') { const [x1, y1, ok1] = project(CX - 2.1 * T, 0.05, O.door), [x2, y2, ok2] = project(CX + 2.1 * T, 0.05, O.door); if (ok1 && ok2) { o.strokeStyle = 'rgba(255,216,120,0.85)'; o.lineWidth = 3; o.setLineDash([10, 6]); o.lineDashOffset = -S.time * 30; o.beginPath(); o.moveTo(x1, y1); o.lineTo(x2, y2); o.stroke(); o.setLineDash([]); o.font = 'bold 14px sans-serif'; o.textAlign = 'center'; o.fillStyle = '#ffd890'; o.fillText('門', (x1 + x2) / 2, (y1 + y2) / 2 - 10); } } }
+
+// ---------- 莫娜倒下：換你是孩子 ----------
+const KIDL = { fia: [['fia', '莫娜姊！起來！'], ['gren', '……誰教妳跑回來的。'], ['fia', '妳啊。']], rock: [['rock', '……吃。'], ['gren', '……硬死了。'], ['rock', '硬的才撐得久。']], al: [['al', '莫、莫娜姊……我、我拉不動……'], ['gren', '拉得動。……你拉起來了。']] };
+function kidSwap(k, g) { rec(`莫娜倒下・換成${NM(k.id)}・第${G.t.toFixed(1)}秒`); smp('doom', 0.5, 0.9); duck(2, 0.3); slowT = 1.6; banner(`${NM('gren')}倒下了`, `換你是${NM(k.id)}`);
+  hint(`你現在是${NM(k.id)}<small>跑到${NM('gren')}身邊站著，把她拉起來<br>${k.id === 'fia' ? '站著不動時，菲雅會自己射最近的敵人；' : ''}甩一下手指可以翻滾躲開</small>`, true); after(4.5, () => hint(''));
+  if (k.v) after(0.5, () => bubble(k.v, k.id === 'fia' ? '……我來。' : k.id === 'rock' ? '……我去。' : '我、我、我去！', 1.8)); }
+function kidBack(k, g) { rec(`${NM(k.id)}把莫娜拉起來・第${G.t.toFixed(1)}秒`); smp('power', 0.5, 1.2); banner(`${NM(k.id)}把${NM('gren')}拉起來了`, '');
+  const L = KIDL[k.id] || []; L.forEach(([id, t], i) => after(0.4 + i * 1.6, () => { const u = hero(id); if (u && u.v) bubble(u.v, t, 1.8); })); }

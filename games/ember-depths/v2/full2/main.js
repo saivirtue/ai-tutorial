@@ -306,7 +306,7 @@ async function begin() {
     if (res === 'win') { const e = await chapterEnd(); if (e === 'end') return; r0 = SV.ch === 2 ? 0 : await square({}); continue; }
     await fell(); r0 = await square({ lost: true }); }
 }
-window.__f1 = fight._t; window.__sv = () => SV; window.__proj2 = (x, y) => project(x, 0.05, y).slice(0, 2);
+window.__f1 = fight._t; window.__sv = () => SV; window.__play = PLAY; window.__proj2 = (x, y) => project(x, 0.05, y).slice(0, 2);
 (async () => {
   resize(); $('fade').style.opacity = 0;
   $('mute').textContent = isMuted() ? '🔇' : '🔊'; $('mute').onclick = e => { e.stopPropagation(); $('mute').textContent = toggleMute() ? '🔇' : '🔊'; };
@@ -316,7 +316,7 @@ window.__f1 = fight._t; window.__sv = () => SV; window.__proj2 = (x, y) => proje
   const winter = () => { const keep = { names: SV.names, burnt: SV.burnt || [], endings: SV.endings, ng: (SV.ng || 0) + 1, lastEnd: SV.lastEnd }; SV = { ...fresh(), ...keep }; save(); };
   $('goBtn').innerHTML = SV.done ? `新的冬天<small>看過的結局 ${Object.keys(SV.endings).length}／3・阿爾的地圖背面還記得 ${SV.names.length} 個名字</small>` : SV.started ? `繼續<small>${CHN[SV.ch]}・走過 ${SV.runs} 趟・地圖描到${REG()[SV.reachC[SV.ch]].n}</small>` : `開始<small>${CHN[1]}</small>`;
   $('reset').classList.toggle('hide', !SV.started);
-  $('reset').onclick = () => { if (!confirm('清除所有進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-full2-seen'); localStorage.removeItem('ember-full2-fia'); } catch (e) { /* 沒差 */ } rec('清除進度'); SV = fresh(); location.reload(); };
+  $('reset').onclick = () => { if (!confirm('清除所有進度，從頭開始？')) return; try { localStorage.removeItem(KEY); localStorage.removeItem('ember-full2-seen'); localStorage.removeItem('ember-full2-fia'); localStorage.removeItem('ember-full2-taught'); } catch (e) { /* 沒差 */ } rec('清除進度'); SV = fresh(); location.reload(); };
   requestAnimationFrame(frame); setDrone('title');
   $('goBtn').onclick = () => { audioInit(); if (SV.done) winter(); rec(`${SV.started ? '繼續' : '開始'}（第${SV.ch}章・走過 ${SV.runs} 趟）・螢幕 ${innerWidth}×${innerHeight}`); begin(); };
   const lb = $('logBtn'); lb.classList.toggle('hide', !count()); lb.textContent = `複製遊玩紀錄（${count()} 筆）`;

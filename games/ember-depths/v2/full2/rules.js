@@ -357,7 +357,7 @@ function hurt(G, u, d, src, tag) {
   if (u.dead || d <= 0) return;
   if (u.team === 'p' && DM !== 1 && src && src.team === 'e') d = Math.max(1, Math.round(d * DM));
   if (u.team === 'p' && u.id === 'gren' && G.guard > 0) d = Math.max(1, Math.round(d * 0.4));
-  if (u.team === 'p' && u.id === 'gren' && PLAY.on && u.dodge > 0) { G.ev.push(['dodged', u, src]); return; } // 衝出去的那一下：什麼都打不到她
+  if (u.team === 'p' && PLAY.on && u.dodge > 0 && (u.id === 'gren' || u.id === G.ctl)) { G.ev.push(['dodged', u, src]); return; } // 衝出去的那一下：什麼都打不到她
   if (u.team === 'p' && u.id === 'gren' && PLAY.on && src && src.team === 'e') d = Math.max(1, Math.round(d * PLAY.tk));
   if (u.team === 'p' && u.id !== 'gren' && G.guard > 0) { const g = hero(G, 'gren'); if (g && dist(g, u) < (UP('wide') ? 2.0 : 1.25) * T) { if (tag === 'rain') { G.ev.push(['umbrella', g, u]); return; } if (em(G, 'mona')) d = Math.max(1, Math.round(d * 0.5)); } } // 盾罩住火箭雨
   if (u.team === 'e' && G.rush > 0 && typeof src === 'string') d = Math.round(d * 1.4); // 「先打完！」
@@ -396,14 +396,18 @@ export function step(G, dt) {
   orders(G, dt);
   for (const u of G.party) if (u.downT > 0 && LAMP.on && lit(u)) { u.litUp = (u.litUp || 0) + dt; if (u.litUp > LIT.up) { u.litUp = 0; u.dead = false; u.downT = 0; u.hp = Math.ceil(u.mhp * 0.4); u.goal = null; u.stun = 0.5; G.ups = (G.ups || 0) + 1; G.ev.push(['up', u, 'lamp']); } } /* 燈照著倒下的人：時間停住，撐一下就起來 */
     else if (u.downT > 0 && (u.downT -= dt) <= 0) { if (MODE.ch === 2) { u.burnN = Math.min(3, (u.burnN || 0) + 1); G.ev.push(['burnMem', u, u.burnN]); if (u.burnN >= 3 && u.id !== 'gren') { u.downT = 0; G.ev.push(['out', u]); } else { u.dead = false; u.hp = Math.ceil(u.mhp * 0.3); u.goal = null; G.ev.push(['up', u, 'burn']); } } /* 第二章：燒到第三段（忘了自己的名字）就站不起來了 */ else { u.downT = 0; G.ev.push(['out', u]); } } // 倒地的村民：時間到了還沒打完，就再也起不來
-  const gD = G.party.find(p => p.id === 'gren'); if (PLAY.on && gD && gD.dead) { G.done = 'lose'; return; } if (MODE.ch <= 2 ? !liveP(G).length : (!liveP(G).length || (gD && gD.dead && !(gD.downT > 0)))) { G.done = 'lose'; return; }
+  const gD = G.party.find(p => p.id === 'gren'); if (PLAY.on && gD && gD.dead) {
+    // 莫娜倒下：換你是孩子（一場一次）。跑過去站在她旁邊，把她拉起來；她的倒數用完、或你也倒下，就輸了
+    if (!G.ctl && !G.swapUsed && gD.downT > 0) { const k = ['fia', 'rock', 'al'].map(id => hero(G, id)).find(u => u); if (k) { G.swapUsed = 1; G.ctl = k.id; gD.downT = Math.max(gD.downT, KID_T); gD.liftT = 0; PLAY.mx = PLAY.my = 0; k.scared = false; k.fear = Math.min(k.fear || 0, 20); G.ev.push(['swap', k, gD]); } }
+    const kc = G.ctl && hero(G, G.ctl); if (!(kc && gD.downT > 0)) { G.done = 'lose'; return; } } if (MODE.ch <= 2 ? !liveP(G).length : (!liveP(G).length || (gD && gD.dead && !(gD.downT > 0)))) { G.done = 'lose'; return; }
   if (G.obj) { objStep(G, dt); if (G.done) return; }
   else if (!liveE(G).length) { if (G.wave + 1 < WAVES.length) spawn(G, G.wave + 1); else { G.done = 'win'; for (const u of G.party) if (u.downT > 0) { u.downT = 0; u.dead = false; u.hp = 1; G.ev.push(['up', u]); } return; } }
   if (!G.obj && G.wave === 0 && WAVES.length > 1 && liveE(G).length <= 2 && G.t > 12) spawn(G, 1);
   if (PLAY.on && !G.obj && G.wave + 1 < WAVES.length && liveE(G).length <= 1 && G.t - (G.waveT || 0) > 8) spawn(G, G.wave + 1);
   for (const f of liveE(G)) if (f.burn > 0) { const a = Math.ceil(f.burn); f.burn -= dt; if (Math.ceil(f.burn) < a) hurt(G, f, 2, null, 'burn'); }
   upShots(G, dt); vents(G, dt);
-  gren(G, dt); fia(G, dt); al(G, dt); mona(G, dt); rock(G, dt); if (SK.on) fetchStep(G, dt);
+  const kc = G.ctl && hero(G, G.ctl); if (kc) playKid(G, kc, dt);
+  gren(G, dt); if (!kc || kc.id !== 'fia') fia(G, dt); if (!kc || kc.id !== 'al') al(G, dt); mona(G, dt); if (!kc || kc.id !== 'rock') rock(G, dt); if (SK.on) fetchStep(G, dt);
   for (const f of liveE(G)) foe(G, f, dt);
   wallStep(G, dt);
   move(G, dt);
@@ -534,7 +538,7 @@ function react(G, u, why) { const F = liveE(G); let kind = null, tgt = null;
   if (u.lastK === kind && u.lastTg === tgt && G.t - (u.lastKT || 0) < 2.5) return; // 同一件事不重複喊
   u.lastK = kind; u.lastTg = tgt; u.lastKT = G.t; G.ev.push(['intent', u, kind, tgt, m]); }
 function gren(G, dt) {
-  if (PLAY.on) { playGren(G, dt); return; }
+  if (PLAY.on) { if (G.ctl) { PLAY.cd = Math.max(0, PLAY.cd - dt); PLAY.dcd = Math.max(0, PLAY.dcd - dt); PLAY.fcd = Math.max(0, PLAY.fcd - dt); return; } playGren(G, dt); return; }
   const g = hero(G, 'gren'); if (!g) return; const F = liveE(G);
   if (G.ord.guard || G.guard > 0) { g.goal = null; if (G.guard > 0) goTo(g, g.x, g.y); } else think(G, g, dt);
   // 盯上一隻就打到它倒下或離開
@@ -829,8 +833,8 @@ export function upOffer() { const k = Object.keys(UPS).filter(k => !PLAY.up.has(
 function kidsAuto(G, dt) { const C = G.kc || (G.kc = { snipe: 2, bread: 4 }); for (const k in C) C[k] -= dt; if (G.t < 1.5) return;
   const F = liveE(G), fi = hero(G, 'fia'), r = hero(G, 'rock'), a = hero(G, 'al');
   const go = (k, cd) => { if (C[k] > 0) return false; const e = G.energy; G.free = true; G.energy = E_MAX; const ok = canUse(G, k) && use(G, k); G.energy = e; G.free = false; if (ok) { C[k] = cd; G.ev.push(['self', k]); } return ok; };
-  if (fi && !G.ord.snipe && !fi.chk) { const t = F.filter(BREAK).sort((x, y) => x.chan - y.chan)[0] || F.find(f => f.reel); if (t && go('snipe', 4.2)) G.snipeT = t; }
-  if (r && !G.ord.bread && liveP(G).filter(p => p.hp < p.mhp * 0.55).length >= 2) go('bread', 10);
+  if (fi && G.ctl !== 'fia' && !G.ord.snipe && !fi.chk) { const t = F.filter(BREAK).sort((x, y) => x.chan - y.chan)[0] || F.find(f => f.reel); if (t && go('snipe', 4.2)) G.snipeT = t; }
+  if (r && G.ctl !== 'rock' && !G.ord.bread && liveP(G).filter(p => p.hp < p.mhp * 0.55).length >= 2) go('bread', 10);
   if (a && a.fear > 70 && !a.scared) a.fear -= 0; }
 // 你喊阿爾放火：燒掉一個名字（火不夠就喊不了）
 export function callFire(G) { const a = hero(G, 'al'); if (!a || a.dead || G.done || G.fireT > 0 || PLAY.fcd > 0 || G.energy < SKILL.fire.cost) return false; const ok = use(G, 'fire'); if (ok) { G.fireN = (G.fireN || 0) + 1; PLAY.fcd = PLAY.fCd; } return ok; }
@@ -865,3 +869,14 @@ function objStep(G, dt) { const O = G.obj, P = G.party, g = hero(G, 'gren');
       for (const [k, x, y] of k2) objFoe(G, k, x, y, x, k === 'burner' ? Y(5) : y); O.next = 3; G.ev.push(['objSeg', O.seg + 1, O.segs]); } } }
 function objFoe(G, k, x, y, hx, hy) { const E = G.enc, hp = Math.round(((E.hp && E.hp[k]) || FOE[k].hp) * E.mul * (G.vm || 1)); return addFoe(G, k, x, y, hx, hy, 1, { hp, late: 1 }); }
 function win(G) { if (G.obj && G.obj.k === 'rescue' && G.obj.st === 'free') for (const p of liveP(G)) p.hp = Math.min(p.mhp, p.hp + Math.round(p.mhp * 0.4)); G.done = 'win'; for (const u of G.party) if (u.downT > 0) { u.downT = 0; u.dead = false; u.hp = 1; G.ev.push(['up', u]); } }
+
+// ---------- 莫娜倒下時：你是孩子 ----------
+const KID_T = 14, KID_LIFT = 1.8;
+function playKid(G, u, dt) { const F = liveE(G), H = HERO[u.id], m = Math.hypot(PLAY.mx, PLAY.my); u.walk = m > 0.2; u.scared = false; if (u.dodge > 0) u.dodge -= dt; if (u.pull) return;
+  if (u.walk) { goTo(u, u.x + PLAY.mx / m * 1.2 * T, u.y + PLAY.my / m * 1.2 * T); u.t = Math.max(u.t || 0, 0.15); }
+  else { goTo(u, u.x, u.y); if ((u.t -= dt) <= 0) { const rng = H.range || H.reach + 0.15 * T, t = F.filter(e => e.on && dist(u, e) < rng + e.r && (!H.range || los(u, e))).sort((a, b) => dist(u, a) - dist(u, b))[0];
+      if (t) { u.t = H.cd; G.ev.push(['atk', u, t]); if (H.range) fire(G, u, t, H.atk + 1, 'arrow', 16 * T, true); else hurt(G, t, H.atk + 1, u.id); } else u.t = 0.1; } }
+  const g = G.party.find(p => p.id === 'gren'); if (!g || !g.dead) { G.ctl = null; return; }
+  if (dist(g, u) < 0.95 * T) { g.downT += dt; g.liftT = (g.liftT || 0) + dt; if (g.liftT >= KID_LIFT) { g.liftT = 0; g.dead = false; g.downT = 0; g.hp = Math.ceil(g.mhp * 0.4); g.goal = null; g.stun = 0.5; g.dodge = 1.0; G.ctl = null; PLAY.mx = PLAY.my = 0; pb(G, 'kidLift', u.id); G.ev.push(['up', g, 'kid', u]); G.ev.push(['swapBack', u, g]); } } else g.liftT = 0; }
+export function kidRoll(G, dx, dy) { const u = G.ctl && hero(G, G.ctl); if (!u || G.done || PLAY.dcd > 0) return false; const L = Math.hypot(dx, dy) || 1, d = 1.4 * T;
+  u.x = clamp(u.x + dx / L * d, X(-2), X(2)); u.y = clamp(u.y + dy / L * d, Y(1.4), Y(10.4)); u.gx = u.x; u.gy = u.y; u.dodge = 0.4; PLAY.dcd = 0.9; G.ev.push(['dash', u, 0, 'roll']); return true; }
