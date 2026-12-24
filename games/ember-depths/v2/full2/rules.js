@@ -114,7 +114,7 @@ export const MODE = { ch: 1 };
 export const LAMP = { on: false, x: 0, y: 0, tx: 0, ty: 0, r: +(globalThis.__LR || 0.85) * T, sp: 3.6 * T };
 export const lit = u => LAMP.on && !!u && Math.hypot(u.x - LAMP.x, u.y - LAMP.y) < LAMP.r + (u.r || 0) * 0.5;
 // 你操作莫娜：拇指拖＝走；放開＝她自己打身邊的；點一下＝舉盾
-export const PLAY = { on: false, mx: 0, my: 0, cd: 0, gCd: 3.2, gT: 1.6, atk: 8, atkCd: 0.6, lunge: 1.5 * T, sp: 3.0 * T, liftT: 1.3, hp: 90, dm: +(globalThis.__DM || 2.4), fireCost: 2, fcd: 0, fCd: 6, tk: +(globalThis.__TK || 0.46), dcd: 0, dCd: 1.4, dLen: 2.0 * T, dW: 0.75 * T, up: new Set() };
+export const PLAY = { on: false, mx: 0, my: 0, cd: 0, gCd: 3.2, gT: 1.6, atk: 8, atkCd: 0.6, lunge: 1.5 * T, sp: 3.0 * T, liftT: 1.3, hp: 90, dm: +(globalThis.__DM || 2.5), fireCost: 2, fcd: 0, fCd: +(globalThis.__FC || 9), tk: +(globalThis.__TK || 0.55), nameP: +(globalThis.__NP || 0.5), gHeal: +(globalThis.__GH || 0.35), deep: +(globalThis.__DP || 0.05), dcd: 0, dCd: 1.4, dLen: 2.0 * T, dW: 0.75 * T, up: new Set() };
 const UP = k => PLAY.on && PLAY.up.has(k);
 const syncUp = (G, add) => { if (!PLAY.on) return; PLAY.up = new Set([...(G.emb || []), add].filter(k => k && UPS[k] && k !== 'alFire')); };
 export const SK = { on: false, st: { gren: 'a', fia: 'a', al: 'a', rock: 'a' }, dm: 1.9, gap: 12, max: 3, first: 5, down: 12 };
@@ -214,7 +214,7 @@ export let namePick = () => null; export const setNamePick = f => { namePick = f
 export const NAMED = () => BEAT.on || PLAY.on, PER_NAME = 2;
 function spend(G, x) { if (x <= 0 || G.free) return; G.energy -= x; if (!NAMED()) return; let need = x - Math.min(G.loose || 0, x); G.loose = Math.max(0, (G.loose || 0) - x);
   while (need > 0 && G.nameQ.length) { const e = G.nameQ.shift(); G.burnt.push(e); G.ev.push(['nameBurn', e]); const take = Math.min(PER_NAME, need); need -= take; G.loose += PER_NAME - take; } }
-function dropName(G, u) { if (!NAMED() || u.team !== 'e' || u.npc || u.id === 'hunter') return; const n = namePick(G) || '';
+function dropName(G, u) { if (!NAMED() || u.team !== 'e' || u.npc || u.id === 'hunter') return; if (PLAY.on && Math.random() > PLAY.nameP) return; /* 不是每一個都還記得自己的名字 */ const n = namePick(G) || '';
   if (G.energy + PER_NAME > E_MAX + 0.01) { G.kept.push(n); G.ev.push(['nameKeep', u, n]); return; } G.energy += PER_NAME; G.nameQ.push(n); G.ev.push(['nameDrop', u, n]); }
 export const E_MAX = 10, E_RATE = 1 / 2.2, WEAK = 3.5, WEAK_MUL = 3;
 // 第一章：葛倫在下面敲鐵。跟著敲的那一下喊人（拍上）：不用火，而且更有力（點射更痛、火團更大、頂得更久、麵包更多、喊起來的人站得更穩）。一拍只算一次
@@ -262,7 +262,8 @@ export const MEMFX = { trustCalm: 25, trustGain: 0.6, braveFear: -12, braveGain:
 // 效果全是「想要」的權重或出發時的心情，不寫新的行為
 export function remember(G) {
   const M = G.mem, P = id => G.party.find(p => p.id === id), al = P('al'), fi = P('fia'), tr = { gren: [], fia: [], al: [], mona: [], rock: [] };
-  const hp = {}; for (const u of G.party) if (u.id !== 'gren') hp[u.id] = u.dead ? Math.ceil(u.mhp * 0.5) : Math.ceil(u.hp + (u.mhp - u.hp) * 0.5);
+  const hp = {}; if (PLAY.on && PLAY.gHeal < 1) { const g = P('gren'); if (g) hp.gren = Math.ceil(g.hp + (g.mhp - g.hp) * PLAY.gHeal); } // 莫娜的傷也會帶到下一場（休息才補滿）
+  for (const u of G.party) if (u.id !== 'gren') hp[u.id] = u.dead ? Math.ceil(u.mhp * 0.5) : Math.ceil(u.hp + (u.mhp - u.hp) * 0.5);
   const lost = u => MODE.ch === 1 && VIL(u) && u.dead && (u.gone || G.done !== 'win'), team = G.party.filter(u => !lost(u)).map(u => u.id), gone = G.party.filter(lost).map(u => u.id); // 村民倒下就回不來；兩個孩子會醒過來
   if (!al || !fi) { if (fi && (fi.dead)) tr.gren.push({ k: 'guard', who: 'fia' }); if (al && al.dead) tr.gren.push({ k: 'guard', who: 'al' }); return { tr, hp, emb: [...G.emb], team, gone }; }
   const alHurt = al.dead || al.hp <= al.mhp * 0.5;
@@ -355,7 +356,7 @@ function orders(G, dt) {
 // ---------- 傷害與飛行物 ----------
 function hurt(G, u, d, src, tag) {
   if (u.dead || d <= 0) return;
-  if (u.team === 'p' && DM !== 1 && src && src.team === 'e') d = Math.max(1, Math.round(d * DM));
+  if (u.team === 'p' && DM !== 1 && src && src.team === 'e') d = Math.max(1, Math.round(d * DM * (PLAY.on && G.enc ? 1 + PLAY.deep * Math.round(((G.enc.mul || 1) - 1) / 0.035) : 1)));
   if (u.team === 'p' && u.id === 'gren' && G.guard > 0) d = Math.max(1, Math.round(d * 0.4));
   if (u.team === 'p' && PLAY.on && u.dodge > 0 && (u.id === 'gren' || u.id === G.ctl)) { G.ev.push(['dodged', u, src]); return; } // 衝出去的那一下：什麼都打不到她
   if (u.team === 'p' && u.id === 'gren' && PLAY.on && src && src.team === 'e') d = Math.max(1, Math.round(d * PLAY.tk));
@@ -844,7 +845,7 @@ export function callFire(G) { const a = hero(G, 'al'); if (!a || a.dead || G.don
 const OBJ = {
   // 守住：阿爾在描地圖。他嚇壞了或倒下，筆就停；骷髏一直從上面下來，撐到他畫完
   hold: (E, region, depth) => ({ region, kind: 'hold', waves: [[['minion', X(-1), Y(4.2)], ['minion', X(1), Y(4.2)], ['archer', X(0), Y(2.6)]]], cover: pk(E.cover), vents: [], hp: E.hp, big: {}, mul: 1 + 0.035 * depth,
-    obj: { k: 'hold', need: 20, p: 0, x: X(0), y: Y(8.1), next: 2.5, pool: ['minion', 'minion', 'burner', 'archer', 'minion', 'scribe'] } }),
+    obj: { k: 'hold', need: 18, p: 0, x: X(0), y: Y(8.1), next: 2.5, pool: ['minion', 'minion', 'burner', 'archer', 'minion', 'scribe'] } }),
   // 救人：有人被鍊在房間最裡面，鍊子一直把他往黑暗裡拖。走到他身邊站一下就能解開
   rescue: (E, region, depth) => ({ region, kind: 'rescue', waves: [pk(E.w1), pk(E.w2n)], cover: pk(E.cover), vents: [], hp: E.hp, big: {}, mul: 1 + 0.035 * depth,
     obj: { k: 'rescue', t: 22, max: 22, x: X(pk([-1.3, 1.3])), y: Y(3.5), free: 0, st: 'chained' } }),

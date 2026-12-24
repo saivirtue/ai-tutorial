@@ -83,7 +83,7 @@ function map(o) { return new Promise(res => {
     g += `<text x="${xs}" y="${Y(i) + 5}" class="ic">${kd ? K[kd] ? K[kd][0] : '❔' : '？'}</text>`; if (kd && done) g += `<text x="${xs + 24}" y="${Y(i) + 5}" class="lb">${K[kd] ? K[kd][1] : EV[kd] ? EV[kd].n : ''}</text>`; }
   el.querySelector('svg').innerHTML = g; el.querySelector('svg').setAttribute('viewBox', `0 0 320 ${Y(N - 1) + 30}`);
   const c = o.carry, hpS = id => { const h = c && c.hp[id] ? c.hp[id] : HERO[id].hp; return `<span class="${h < HERO[id].hp * 0.5 ? 'low' : ''}">${HERO[id].n} ${h}/${HERO[id].hp}</span>`; };
-  let st = c ? `${(c.team || TEAM0).filter(id => id !== 'gren').map(hpS).join('　')}<br><small>${c.emb.length ? c.emb.map(k => `${EMBER[k].person[0]}・${EMBER[k].n}`).join('　') : SV.ch === 2 ? '還沒有撿到名字' : '還沒有撿到餘燼'}</small>` : '';
+  let st = c ? `${(c.team || TEAM0).filter(id => id !== 'gren' || PLAY.on).map(hpS).join('　')}<br><small>${c.emb.length ? c.emb.map(k => `${EMBER[k].person[0]}・${EMBER[k].n}`).join('　') : SV.ch === 2 ? '還沒有撿到名字' : '還沒有撿到餘燼'}</small>` : '';
   if (c && SV.ch === 3) st += `<br><small class="mira">米拉還記得 ${mira()} 件事</small>`;
   el.querySelector('.st').innerHTML = st;
   const D = el.querySelector('.doors'); D.innerHTML = '';
