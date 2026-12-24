@@ -116,6 +116,7 @@ export const lit = u => LAMP.on && !!u && Math.hypot(u.x - LAMP.x, u.y - LAMP.y)
 // 你操作莫娜：拇指拖＝走；放開＝她自己打身邊的；點一下＝舉盾
 export const PLAY = { on: false, mx: 0, my: 0, cd: 0, gCd: 3.2, gT: 1.6, atk: 8, atkCd: 0.6, lunge: 1.5 * T, sp: 3.0 * T, liftT: 1.3, hp: 90, dm: +(globalThis.__DM || 2.4), fireCost: 2, fcd: 0, fCd: 6, tk: +(globalThis.__TK || 0.46), dcd: 0, dCd: 1.4, dLen: 2.0 * T, dW: 0.75 * T, up: new Set() };
 const UP = k => PLAY.on && PLAY.up.has(k);
+const syncUp = (G, add) => { if (!PLAY.on) return; PLAY.up = new Set([...(G.emb || []), add].filter(k => k && UPS[k] && k !== 'alFire')); };
 export const SK = { on: false, st: { gren: 'a', fia: 'a', al: 'a', rock: 'a' }, dm: 1.9, gap: 12, max: 3, first: 5, down: 12 };
 const st = id => SK.on && SK.st[id];
 const HERO0 = {}; let SKILL0 = null;
@@ -159,8 +160,8 @@ export const EMBER = {
   pierce: { who: 'fia', call: 'snipe', n: '穿透', line: 'cut', person: ['伊妲', '我教村裡的孩子射箭。菲雅是最不聽話的那一個。'], d: '點射打穿一整排：路上每一個在瞄準、念咒、點燃的，全部打斷' },
   twin: { who: 'fia', call: 'snipe', n: '連射', line: 'cut', person: ['小雀', '我跑得最快。被選上的時候，大家都說：她一定跑得回來。'], d: '點射時順手多射一箭給另一個敵人（那一箭比較輕，打不斷）' },
   charge: { who: 'gren', call: 'guard', n: '撲過去', line: 'cut', person: ['維克', '我是守門的。站在最前面，是我這輩子最會的事。'], d: '重兵沒舉斧時，擋下變成撲向最危險的敵人：打斷它、撞暈 1.5 秒（舉斧時照樣擋）' },
-  counter: { who: 'gren', call: 'guard', n: '反擊', line: 'guard', person: ['哈克', '酒館打架，我從來沒輸過。我只是不想讓別人去。'], d: '擋下多撐 1 秒；擋下時打他的骷髏，每一下都被打回去 5 點' },
-  crack: { who: 'gren', n: '大破綻', line: 'guard', person: ['洛恩', '打鐵的時候要等。等鐵紅了，等它自己告訴你。'], d: '擋下重擊後，破綻多 2 秒；破綻時火團變四倍' },
+  counter: { who: 'gren', call: 'guard', n: '反擊', line: 'guard', person: ['哈克', '酒館打架，我從來沒輸過。我只是不想讓別人去。'], d: '擋下多撐 1 秒；擋下時打他的骷髏，每一下都被打回去 5 點', d1: '舉盾多撐 1 秒；舉盾時打她的骷髏，每一下都被打回去 5 點' },
+  crack: { who: 'gren', n: '大破綻', line: 'guard', person: ['洛恩', '打鐵的時候要等。等鐵紅了，等它自己告訴你。'], d: '擋下重擊後，破綻多 2 秒；破綻時火團變四倍', d1: '舉盾擋下重擊後，破綻多 2 秒；破綻時阿爾的火變四倍' },
   wall: { who: 'al', call: 'fire', n: '火牆', line: 'guard', person: ['布雷', '冬天最冷的那晚，我把最後一根柴給了隔壁。我不後悔。'], d: '火團變成大家前面的一道火牆（6 秒）：穿過的敵人變慢、燒起來；燃骨碰到就在牆外炸開' },
   small: { who: 'al', call: 'fire', n: '小火團', line: 'burn', person: ['老歐', '我烤的麵包，全村最硬。他們還是每天來買。'], d: '火團只要 3 火、念得快，傷害一半' },
   fear: { who: 'al', n: '越怕越大', line: 'burn', person: ['朵拉', '每年冬至，全村圍著火唱歌。我唱得最難聽，但最大聲。'], d: '阿爾在怕的時候放出火團，傷害兩倍' },
@@ -170,6 +171,13 @@ export const EMBER = {
   arrow: { who: 'fia', n: '爸爸的箭', hidden: 1, line: 'cut', person: ['杜恩', ''], d: '點射更痛' }, // 路上撿到的（不在三選一裡）
   mona: { who: 'gren', n: '不讓別人去', hidden: 1, line: 'guard', person: ['莫娜', '我哥把我的名字劃掉。這次，換我把別人的劃掉。'], d: '葛倫站穩時，貼在他身邊的人也只受一半的傷' },
   rock: { who: 'al', n: '硬麵包', hidden: 1, line: 'burn', person: ['洛克', '硬的麵包才撐得到家。……我沒撐到。'], d: '阿爾放出火團時，大家回 4 點' },
+  // 第一章（你手上是莫娜）才會出現的：改莫娜自己的動作，或孩子怎麼接她的動作
+  wide: { who: 'gren', n: '大盾', line: 'guard', play: 1, person: ['葛瑞', '我做的木門，風雪再大也吹不開。'], d: '盾護住的範圍大一圈，多撐 0.8 秒' },
+  quick: { who: 'gren', n: '腳快', line: 'cut', play: 1, person: ['阿麥', '我是送信的。全村的路，我閉著眼睛都跑得完。'], d: '甩出去衝撞的冷卻短將近一半' },
+  cleave: { who: 'gren', n: '橫掃', line: 'guard', play: 1, person: ['巴頓', '我砍了二十年的柴。手一揮，就是一整排。'], d: '莫娜每一下都砍到身邊所有的敵人' },
+  fiaFollow: { who: 'fia', n: '跟著射', line: 'cut', play: 1, person: ['艾莉', '我和哥哥打獵，他趕、我射。從來沒失手過。'], d: '莫娜衝撞撞到誰，菲雅馬上補一箭' },
+  fireDash: { who: 'al', n: '火沾在盾上', line: 'burn', play: 1, person: ['托比', '我是點燈的。每天晚上，從村頭點到村尾。'], d: '莫娜衝撞撞到的敵人會燒 3 秒' },
+  bread: { who: 'rock', n: '先塞一口', line: 'mind', play: 1, person: ['歐嬸', '誰家孩子跌倒，我都先塞一塊餅給他，再問痛不痛。'], d: '莫娜拉人快一倍；被拉起來的人吃一口洛克的麵包，血回很多' },
   forward: { who: 'fia', n: '往前站', line: 'mind', person: ['奈爾', '下來之前，我在井邊坐了一整晚。星星很多。'], d: '菲雅站得比較前面，箭更痛（+1）；也比較常被盯上' },
 };
 const em = (G, k) => !!(G.emb && G.emb.has(k));
@@ -179,10 +187,10 @@ export const burnOf = (G, id) => { const u = G.party.find(p => p.id === id); ret
 export const burnOut = G => Object.fromEntries(G.party.map(u => [u.id, (u.burnN || 0) + (u.dead && u.downT > 0 && G.done !== 'win' ? 1 : 0)])); // 第二章：這一場結束時每個人燒掉了幾段 // 倒地、還叫得起來的村民
 export const costOf = (G, k) => downOf(G, k) ? UP_COST : k === 'fire' && em(G, 'small') ? 3 : SKILL[k].cost;
 // 撿一個：同一個招只留一種改法
-export function addEmber(G, id) { const c = EMBER[id].call; if (c) for (const e of [...G.emb]) if (EMBER[e].call === c) G.emb.delete(e); G.emb.add(id); }
+export function addEmber(G, id) { syncUp(G, id); const c = EMBER[id].call; if (c) for (const e of [...G.emb]) if (EMBER[e].call === c) G.emb.delete(e); G.emb.add(id); }
 // 三選一：不重複已經有的；有路線之後，至少一個同路線
 export const ALLOW = new Set(); // 回不來的村民：他們的火會出現在下面
-export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (!EMBER[k].hidden || ALLOW.has(k)) && (MODE.ch !== 1 || EMBER[k].who !== 'mona') && (MODE.ch !== 2 || (EMBER[k].who !== 'al' && !['pierce', 'counter', 'small'].includes(k)))), out = []; // 第二章：阿爾不在；伊妲、哈克、老歐自己就在隊上
+export function offer(have) { const H = new Set(have), pool = Object.keys(EMBER).filter(k => !H.has(k) && (PLAY.on ? k !== 'charge' && k !== 'middle' : !EMBER[k].play) && (!EMBER[k].hidden || ALLOW.has(k)) && (MODE.ch !== 1 || EMBER[k].who !== 'mona') && (MODE.ch !== 2 || (EMBER[k].who !== 'al' && !['pierce', 'counter', 'small'].includes(k)))), out = []; // 第二章：阿爾不在；伊妲、哈克、老歐自己就在隊上
   const lost = pool.filter(k => ALLOW.has(k)); if (lost.length && Math.random() < 0.6) out.push(lost[Math.random() * lost.length | 0]);
   const lines = new Set([...H].map(k => EMBER[k].line)), same = pool.filter(k => lines.has(EMBER[k].line));
   if (same.length && !out.length) out.push(same[Math.random() * same.length | 0]);
@@ -224,9 +232,9 @@ const say = (G, u, k) => G.ev.push(['say', u, k]);
 export function newGame(lv = 'lib', carry = null, enc = null) {
   LV = LEVELS[lv] || LEVELS.forge; COVER.length = VENTS.length = WAVES.length = 0; COVER.push(...(enc ? enc.cover : LV.cover)); WAVES.push(...(enc ? enc.waves : LV.alt && Math.random() < 0.5 ? LV.alt : LV.waves)); // 敵人組合每次不一定一樣
   for (const v of enc ? enc.vents : LV.vents) VENTS.push({ ...v, t: v.ph, st: 'idle' });
-  const G = { lv, t: 0, energy: BEAT.on ? (carry && carry.rested ? 4 : 0) : carry && carry.rested ? E_MAX : 3, nameQ: [], burnt: [], kept: [], loose: BEAT.on && carry && carry.rested ? 4 : 0, guard: 0, ord: {}, ev: [], party: [], foes: [], shots: [], wave: 0, done: null, stop: 0, fireT: 0, stats: { skills: 0, blocked: 0, broke: 0 },
+  const G = { lv, t: 0, energy: BEAT.on || PLAY.on ? (carry && carry.rested ? 4 : PLAY.on ? 2 : 0) : carry && carry.rested ? E_MAX : 3, nameQ: [], burnt: [], kept: [], loose: (BEAT.on || PLAY.on) && carry && carry.rested ? 4 : PLAY.on ? 2 : 0, guard: 0, ord: {}, ev: [], party: [], foes: [], shots: [], wave: 0, done: null, stop: 0, fireT: 0, stats: { skills: 0, blocked: 0, broke: 0 },
     mem: { saved: { fia: 0, al: 0 }, scared: 0, fire: 0, fireScared: 0, band: 0 }, carry, enc, emb: new Set(carry && carry.emb || []), wall: null, obj: enc && enc.obj ? { ...enc.obj } : null };
-  G.beatP = (enc && enc.kind === 'boss' ? 1.9 : BEAT_P[lv] || BEAT.p) + BEAT.slow; G.beatT = 1.2; G.sinceBeat = 9; G.beatN = 0; G.beatUsed = false; G.onN = 0; G.offN = 0;
+  syncUp(G); G.beatP = (enc && enc.kind === 'boss' ? 1.9 : BEAT_P[lv] || BEAT.p) + BEAT.slow; G.beatT = 1.2; G.sinceBeat = 9; G.beatN = 0; G.beatUsed = false; G.onN = 0; G.offN = 0;
   const team = carry && carry.team || TEAM0, slots = [[CX, 8.5 * T], [CX - 1.0 * T, 9.4 * T], [CX + 1.0 * T, 9.4 * T], [CX + 0.2 * T, 7.7 * T]], P0 = {}; team.forEach((id, i) => { P0[id] = slots[i] || slots[2]; }); G.vm = Math.pow(VM, team.filter(id => id === 'mona' || id === 'rock').length);
   for (const id of team) { const h = HERO[id], tr = carry && carry.tr && carry.tr[id] ? carry.tr[id].map(m => m.k) : [], hp = carry && carry.hp[id] ? carry.hp[id] : h.hp;
     const fear = clamp(40 + (tr.includes('brave') ? MEMFX.braveFear : 0) + (tr.includes('shaken') ? MEMFX.shakenFear : 0), 0, 64);
@@ -764,7 +772,7 @@ function lampStep(G, dt) { const L = LAMP, dx = L.tx - L.x, dy = L.ty - L.y, d =
 
 // ---------- 你操作莫娜 ----------
 export const pb = (G, k, id) => { const P = G.pb || (G.pb = {}); P[k] = P[k] || {}; P[k][id] = (P[k][id] || 0) + 1; };
-export function playGuard(G) { const g = hero(G, 'gren'); if (!g || G.done || PLAY.cd > 0 || G.guard > 0) return false; G.guard = PLAY.gT + (UP('wide') ? 0.8 : 0);
+export function playGuard(G) { const g = hero(G, 'gren'); if (!g || G.done || PLAY.cd > 0 || G.guard > 0) return false; G.guard = PLAY.gT + (UP('wide') ? 0.8 : 0) + (em(G, 'counter') ? 1 : 0);
   const al = hero(G, 'al'); if (UP('alFire') && al && !al.scared && G.fireT <= 0 && dist(al, g) < 3.5 * T) { G.energy = E_MAX; if (use(G, 'fire')) { G.ev.push(['self', 'fire']); pb(G, 'combo', 'al'); } } PLAY.cd = PLAY.gCd; G.stats.skills++; G.guardN = (G.guardN || 0) + 1; G.ev.push(['brace', g]); return true; }
 function playGren(G, dt) { const g = hero(G, 'gren'); if (!g) return; const F = liveE(G); PLAY.cd = Math.max(0, PLAY.cd - dt); PLAY.dcd = Math.max(0, PLAY.dcd - dt); PLAY.fcd = Math.max(0, PLAY.fcd - dt); if (g.dodge > 0) g.dodge -= dt; if (g.pull) return; g.spMul = G.guard > 0 ? 0.45 : 1;
   const m = Math.hypot(PLAY.mx, PLAY.my); g.walk = m > 0.2;
@@ -834,7 +842,7 @@ const OBJ = {
     obj: { k: 'hold', need: 20, p: 0, x: X(0), y: Y(8.1), next: 2.5, pool: ['minion', 'minion', 'burner', 'archer', 'minion', 'scribe'] } }),
   // 救人：有人被鍊在房間最裡面，鍊子一直把他往黑暗裡拖。走到他身邊站一下就能解開
   rescue: (E, region, depth) => ({ region, kind: 'rescue', waves: [pk(E.w1), pk(E.w2n)], cover: pk(E.cover), vents: [], hp: E.hp, big: {}, mul: 1 + 0.035 * depth,
-    obj: { k: 'rescue', t: 22, max: 22, x: X(pk([-1.3, 1.3])), y: Y(2.6), free: 0, st: 'chained' } }),
+    obj: { k: 'rescue', t: 22, max: 22, x: X(pk([-1.3, 1.3])), y: Y(3.5), free: 0, st: 'chained' } }),
   // 衝過去：地上的鐵柵一直噴火，燃骨追在後面。帶大家跑到對面的門（倒下的要拉起來一起走）
   run: (E, region, depth) => ({ region, kind: 'run', waves: [[['burner', X(-1.2), Y(3.0)], ['burner', X(1.2), Y(3.4)], ['archer', X(-1.5), Y(2.2)], ['archer', X(1.5), Y(2.2)]]], cover: [], hp: { ...E.hp, burner: 26 }, big: {}, mul: 1 + 0.035 * depth,
     vents: [{ x: X(-1.2), y: Y(7.4), ph: 1.0 }, { x: X(0.3), y: Y(7.0), ph: 3.2 }, { x: X(1.3), y: Y(6.0), ph: 5.0 }, { x: X(-0.6), y: Y(5.6), ph: 2.0 }, { x: X(0.8), y: Y(4.6), ph: 4.2 }, { x: X(-1.3), y: Y(4.0), ph: 6.0 }, { x: X(0), y: Y(3.4), ph: 0.4 }],

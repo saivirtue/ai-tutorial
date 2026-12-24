@@ -169,7 +169,7 @@ async function run(r0) {
     const R = RG[r]; if (r > SV.reachC[C]) { SV.reachC[C] = r; save(); }
     for (let n = 0; n < 3; n++) {
       const at = r * 3 + n, boss = r === RG.length - 1 && n === 2;
-      const kinds = n === 0 ? [C === 1 ? (['fight', 'hold', 'run'][r] || 'fight') : 'fight'] : n === 2 ? [boss ? 'boss' : 'guard'] : doors(R.k);
+      const kinds = n === 0 ? [C === 1 ? FIRST1[R.k] || 'fight' : 'fight'] : n === 2 ? [boss ? 'boss' : 'guard'] : doors(R.k);
       const ch = await map({ title: `${R.n}<small>第 ${n + 1} 段／3</small>`, at, nodes, region: r, choices: kinds, carry });
       nodes[at] = ch;
       if (ch === 'rest') { await restNode(R.k, carry); depth++; continue; }
@@ -188,8 +188,9 @@ async function run(r0) {
   }
 }
 // 兩扇門：從 戰鬥／強敵／休息／路上的事 裡挑兩個不一樣的
+const FIRST1 = { hall: 'fight', lib: 'hold', forge: 'run' }; // 第一章：每區第一步固定，讓三區一開始就不一樣
 function doors(region) { const EV = { ...EVENTS, ...EVENTS2 }; const ev = Object.keys(EV).find(k => EV[k].region === region && !SV.ev[k] && (!EV[k].need || SV.seen['end_' + EV[k].need]) && (!EV[k].when || EV[k].when(SV)));
-  const pool = ['fight', 'elite', 'rest', ...(ev ? [ev, ev] : []), ...(SV.ch === 1 ? ['rescue', 'rescue', region === 'forge' ? 'run' : 'hold'] : [])], a = pick(pool); let b = pick(pool); while (b === a) b = pick(pool); return [a, b]; }
+  const pool = ['fight', 'elite', 'rest', ...(ev ? [ev, ev] : []), ...(SV.ch === 1 ? ['rescue', 'rescue', ...['hold', 'run'].filter(k => k !== FIRST1[region])] : [])], a = pick(pool); let b = pick(pool); while (b === a) b = pick(pool); return [a, b]; }
 const REST_Q = [[['al', '腳、腳好痠……'], ['fia', '才走多遠。'], ['gren', '坐下。喝口水。']], [['gren', '傷給我看。'], ['al', '沒、沒事……'], ['fia', '他有事。']]];
 async function restNode(region, carry) { const C = SV.ch; carry.rested = 1;
   if (C === 1) { const q = beatOf(BEATS.rest, { region, team: carry.team }) || pick(REST_Q); carry.hp = {}; await scene({ region, q, carry }); return; }
