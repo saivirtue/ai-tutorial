@@ -1,12 +1,13 @@
 // 地火城的畫面：房間是 Blender 烤好光影的模型，人在遊戲裡擺動作
 import * as T from './vendor/three.bundle.js';
 import { ROOMS, FOLK, COLD } from './data.js';
+import { GUESTS, GUESTIDS } from './guests.js';
 import { CLOTH, PICKAT, PICK } from './play-data.js';
 import { FH, CX, CW, FLOORS, GATE, cellX, cellY } from './sim.js';
 const PI = Math.PI, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
-const HR = { xiaoman: .3, laoshi: .29, aqie: .3, momo: .27, lingling: .29, goat: .28, cold: .27 };
-export const HEAD = { xiaoman: 1.3, laoshi: 1.6, aqie: 1.6, momo: 1.72, lingling: 1.35, goat: 1.5, cold: 1.1 };
+const HR = { xiaoman: .3, laoshi: .29, aqie: .3, momo: .27, lingling: .29, goat: .28, cold: .27, hatter: .27, mailer: .28, sleepy: .36, granny: .28, clocky: .27, snowy: .29 };
+export const HEAD = { xiaoman: 1.3, laoshi: 1.6, aqie: 1.6, momo: 1.72, lingling: 1.35, goat: 1.5, cold: 1.1, hatter: 2.1, mailer: 1.3, sleepy: 1.75, granny: 1.35, clocky: 1.4, snowy: 1.5 };
 
 const FIRE_FS = `varying vec2 v;uniform float t,k;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -58,7 +59,7 @@ class Actor {
   // 裁縫店：把衣服染成別的顏色
   dye(hex, off) {
     if (off) { for (const k of ['body', 'armL', 'armR', 'head']) if (this.p[k]) this.p[k].geometry = this.v.parts[this.kind][k].geometry; return; }
-    for (const k of ['body', 'armL', 'armR', 'head']) { const src = this.v.parts[this.kind][k].geometry; if (this.p[k]) this.p[k].geometry = this.kind === 'cold' ? recolor(src, hex) : redye(src, CLOTH[this.kind] || [], hex); }
+    for (const k of ['body', 'armL', 'armR', 'head']) { const src = this.v.parts[this.kind][k].geometry; if (this.p[k]) this.p[k].geometry = this.kind === 'cold' ? recolor(src, hex) : redye(src, CLOTH[this.kind] || GUESTS[this.kind]?.cloth || [], hex); }
   }
   update(dt, talk) {
     this.t += dt; const t = this.t, P = this.p, k = this.pose; let aL = .06, aR = .06, zL = -.08, zR = .08, lL = 0, lR = 0, by = 0, tilt = 0, hx = 0, hy = Math.sin(t * .7) * .12, hz = 0, lie = 0, bob = Math.sin(t * 2.2) * .012, spin = 0, face = 'smile', eyes = 1;
@@ -118,9 +119,11 @@ export class View {
   }
   async load(progress) {
     this.L = new T.GLTFLoader(); const X = this.X = new T.TextureLoader(); this.src = {}; let n = 0; const first = ['hearth', 'shaft', 'ruin'], tick = () => progress(++n / 4);
-    const chars = this.model('chars').then(g => { this.parts = {}; this.items = {}; g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'item') this.items[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } tick(); });
+    const sort = g => { g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'item') this.items[b] = o; else if (a === 'prop') (this.props ||= {})[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } }; this.parts = {}; this.items = {}; const chars = this.model('chars').then(g => { sort(g); tick(); });
     await Promise.all([chars, ...first.map(f => this.room(f).then(tick))]);
-    this.world(); ['gate', 'door', 'kitchen', 'tea', 'garden', 'bedroom', 'library', 'star', 'bath', 'forge', 'stage', 'tailor', 'cellar', 'coop', 'toys', 'post', 'tree', 'lake', 'greenhouse', 'lookout', 'windmill'].reduce((p, k) => p.then(() => this.room(k)).catch(() => 0), Promise.resolve());
+    // 敲門的人晚一點才會來，先讓遊戲開始
+    this.guests = new Promise(r => this.bringGuests = () => this.model('guests').then(g => { sort(g); r(true); }).catch(() => setTimeout(this.bringGuests, 4000)));
+    this.world(); this.bringGuests(); ['gate', 'door', 'kitchen', 'tea', 'garden', 'bedroom', 'library', 'star', 'bath', 'forge', 'stage', 'tailor', 'cellar', 'coop', 'toys', 'post', 'tree', 'lake', 'greenhouse', 'lookout', 'windmill'].reduce((p, k) => p.then(() => this.room(k)).catch(() => 0), Promise.resolve());
   }
   // 模型包在 .json 裡（見 tools/pack.py）；網路斷一下會自己再試兩次
   async model(k, tries = 3) {
@@ -182,9 +185,16 @@ export class View {
   async sync(sim) {
     await this.place('0:0', 'hearth', 0, 0, false); let deep = 0; const w = [];
     for (const [k, c] of Object.entries(sim.cells)) if (c.s || c.f === GATE) { if (c.state === 'built' || c.state === 'ruin') { deep = Math.max(deep, c.f); w.push(this.open(k, c, true)); if (c.up) w.push(this.shaft(-1, true)); } }
-    for (let f = 1; f <= Math.min(FLOORS, deep); f++) w.push(this.shaft(f, true)); await Promise.all(w); for (const o of Object.values(this.rooms)) o.v = 1; this.plug(sim); this.constellations(sim.stars); for (const [id, h] of Object.entries(sim.cloth)) this.actors[id]?.dye(h);
+    for (let f = 1; f <= Math.min(FLOORS, deep); f++) w.push(this.shaft(f, true)); await Promise.all(w); for (const o of Object.values(this.rooms)) o.v = 1; this.plug(sim); this.constellations(sim.stars); if (sim.hut) { await this.shaft(-1, true); this.porch(); } for (const [k, c] of Object.entries(sim.cells)) if (c.guest) this.prop(k, c.guest); for (const [id, h] of Object.entries(sim.cloth)) this.actors[id]?.dye(h);
   }
   async shaft(f, now) { if (this.rooms['shaft' + f]) return; if (f < 0) { this.ladder.visible = this.hat.visible = true; this.top = 1; this.chimney.position.y = 4 + FH + .4; } await this.place('shaft' + f, 'shaft', 0, -f * FH, false); this.crumble('shaft' + f, now); }
+  // 地面上的門：平常開著，有人敲門的時候是關的
+  porch() {
+    if (this.door) return; const snow = '#eef4ff', w = [[B(18, .14, 1.15), snow, [0, 3.12, 2.12]], [B(1.7, .12, .8), '#8d8794', [0, 3.22, 2.0]], [B(1.3, .05, .5), snow, [.1, 3.29, 2.1]]]; for (let i = 0; i < 7; i++) w.push([S(.42, 12, 6), snow, [(i < 3 ? -2.2 - i * 2.3 : 2.1 + (i - 3) * 1.9), 3.12, 2.1 + (i % 2) * .2], [1.7, .4, .7]]); w.push([Y(.03, .03, .5, 6), '#4a3b32', [.86, 5.35, 1.75], [1, 1, 1], [0, 0, PI / 2]], [B(.2, .28, .2), '#ffcf5a', [1.02, 5.13, 1.78]], [K(.19, .16, 4), '#4a3b32', [1.02, 5.34, 1.78]]);
+    const m = new T.Mesh(fuse(w), this.vmat); this.scene.add(m); const L = new T.Sprite(new T.SpriteMaterial({ map: this.glow, blending: T.AdditiveBlending, depthWrite: false, opacity: .5 })); L.position.set(1.02, 5.13, 1.95); L.scale.setScalar(1.9); this.scene.add(L);
+    const d = [[B(1.1, 2.2, .07), '#8a5138', [.55, 1.1, 0]], [S(.05, 8, 6), '#e0b03c', [.95, 1.05, .08]], [Y(.17, .17, .09, 16), '#ffd98a', [.55, 1.62, 0], [1, 1, 1], [PI / 2, 0, 0]], [new T.TorusGeometry(.18, .03, 6, 18), '#5e3623', [.55, 1.62, .04]]]; for (const y of [.45, 1.15, 1.95]) d.push([B(1.1, .1, .1), '#5e3623', [.55, y, 0]]); this.door = new T.Mesh(fuse(d), this.vmat); this.door.position.set(-.55, FH, 1.5); this.door.rotation.y = this.doorTo = 1.5; this.scene.add(this.door);
+  }
+  async prop(k, id) { await this.guests; const o = this.rooms[k], p = this.props[id]; if (!o || !p || o.prop) return; o.prop = new T.Mesh(p.geometry, new T.MeshLambertMaterial({ vertexColors: true })); o.m.add(o.prop); o.pop = 0; }
   // 還沒挖通的門洞，用木板蓋住
   plug(sim) {
     const on = k => sim.cells[k]?.state === 'built' || sim.cells[k]?.state === 'ruin';
@@ -222,13 +232,14 @@ export class View {
     const out = {}, R = 160, sc = new T.Scene(), cam = new T.PerspectiveCamera(20, 1, .1, 20), rt = new T.WebGLRenderTarget(R, R, { samples: 4 }), buf = new Uint8Array(R * R * 4); sc.add(new T.HemisphereLight('#fff4e4', '#80708a', 2.6)); const d = new T.DirectionalLight('#fff', 1.9); d.position.set(-2, 3, 5); sc.add(d);
     const shoot = (id, kind, opt) => { const a = new Actor(this, kind, opt); if (opt?.dye) a.dye(opt.dye); this.scene.remove(a.g); sc.add(a.g); a.update(.001); a.sh.visible = false; const y = this.parts[kind].head.position.y + HR[kind] * .85; cam.position.set(.5, y + .12, 3.3); cam.lookAt(0, y + .06, 0); out[id] = snap(); sc.remove(a.g); };
     const snap = () => { this.r.setRenderTarget(rt); this.r.setClearColor(0, 0); this.r.clear(); this.r.render(sc, cam); this.r.readRenderTargetPixels(rt, 0, 0, R, R, buf); this.r.setRenderTarget(null); const c = document.createElement('canvas'); c.width = c.height = R; const g = c.getContext('2d'), im = g.createImageData(R, R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const s = ((R - 1 - j) * R + i) * 4, t = (j * R + i) * 4; for (let q = 0; q < 3; q++) im.data[t + q] = 255 * Math.pow(buf[s + q] / 255, 1 / 2.2); im.data[t + 3] = buf[s + 3]; } g.putImageData(im, 0, 0); return c.toDataURL(); };
-    for (const k of Object.keys(FOLK)) shoot(k, k); shoot('goat', 'goat'); for (const c of COLD) shoot(c.id, 'cold', { color: c.color }); shoot('shadow', 'cold', { dark: true }); this.reshoot = (id, kind, hex) => { const k = 'x'; shoot(k, kind, { dye: hex }); return out[k]; };
+    for (const k of Object.keys(FOLK)) shoot(k, k); shoot('goat', 'goat'); for (const c of COLD) shoot(c.id, 'cold', { color: c.color }); shoot('shadow', 'cold', { dark: true }); this.shootGuests = () => { for (const k of GUESTIDS) shoot(k, k); return out; }; this.reshoot = (id, kind, hex) => { const k = 'x'; shoot(k, kind, { dye: hex }); return out[k]; };
     for (const k of Object.keys(THINGS)) { const m = this.thing(k); sc.add(m); m.rotation.y = -.25; cam.position.set(.1, .3, 1.35); cam.lookAt(0, .17, 0); out['i_' + k] = snap(); sc.remove(m); } return out;
   }
   frame(dt, fire = 10) {
     this.time += dt; const t = this.time, c = this.c, q = this.to, k = 1 - Math.exp(-(this.slow || 5) * dt); c.x += (q.x - c.x) * k; c.y += (q.y - c.y) * k; c.z += (q.z - c.z) * k; const D = this.base / c.z; this.cam.position.set(c.x, c.y + D * .045, D + 1.4); this.cam.lookAt(c.x, c.y, 1.4);
     for (const o of Object.values(this.rooms)) { const to = o.lit === false ? .13 : 1; o.v = damp(o.v, to * (this.dim ?? 1), 2.6, dt); const f = o.v * (1 + Math.sin(t * 7 + o.x * 3 + o.y) * .012); o.m.material.color.setRGB(f * (o.v < .5 ? .75 : 1), f * (o.v < .5 ? .85 : 1), f * (o.v < .5 ? 1.25 : 1)); if (o.glow) o.glow.material.opacity = .13 * o.v * (1 + Math.sin(t * 5 + o.y) * .12); }
     for (const o of Object.values(this.rooms)) { if (o.blades) { o.spin = damp(o.spin, .5, .35, dt); o.blades.rotation.z -= o.spin * dt; } if (o.items) o.items.forEach((q, i) => { const on = i < (o.stock ?? 0) && o.lit !== false; q.visible = on || q.scale.x > .1; const z = damp(q.scale.x, on ? 1.2 + Math.sin(t * 3 + i * 2) * .07 : .05, 8, dt); q.scale.setScalar(z); q.rotation.y = Math.sin(t * 1.3 + i) * .5; }); }
+    if (this.door) this.door.rotation.y = damp(this.door.rotation.y, this.doorTo, 4, dt); for (const o of Object.values(this.rooms)) if (o.prop) { o.pop = Math.min(1, o.pop + dt * 1.6); const e = 1 - Math.pow(1 - o.pop, 3); o.prop.scale.y = e * (1 + Math.sin(o.pop * PI) * .18); o.prop.position.y = (1 - o.prop.scale.y) * 1.4; o.prop.material.color.setScalar(.2 + .8 * Math.min(1, o.v)); }
     for (const e of this.trees) {
       if (e.gone) continue; e.sh = Math.max(0, e.sh - dt * 2.5); e.a.rotation.z = Math.sin(t * 34) * .13 * e.sh;
       if (e.fall) { const f = e.fall += dt; e.a.rotation.z = -1.5 * Math.pow(Math.min(1, f * 1.8), 2); if (f > .75) { e.a.visible = false; e.b.visible = f < 2.2; } if (f > 2.3) e.fall = 0; }
@@ -245,4 +256,4 @@ export class View {
     this.r.render(this.scene, this.cam);
   }
 }
-const splitName = n => { for (const k of ['xiaoman', 'laoshi', 'aqie', 'momo', 'lingling', 'goat', 'cold', 'item']) if (n.startsWith(k)) return [k, n.slice(k.length)]; return [n, '']; };
+const splitName = n => { for (const k of ['hatter', 'mailer', 'sleepy', 'granny', 'clocky', 'snowy', 'prop', 'xiaoman', 'laoshi', 'aqie', 'momo', 'lingling', 'goat', 'cold', 'item']) if (n.startsWith(k)) return [k, n.slice(k.length)]; return [n, '']; };

@@ -1,5 +1,6 @@
 // 地火城的規則。沒有畫面，可以在背景直接跑（見 tools/simulate.mjs）
 import { ROOMS, BUILDABLE, SURFACE, LAND, FOLK, COLD, COLDTHINK, ITEMS, COMBOS, PAIRS } from './data.js';
+import { GUESTS, GUESTIDS, BONDCOLD, BONDGUEST } from './guests.js';
 import { BASKET, PICK, WISHES, TASTE, DISHES } from './play-data.js';
 
 export const FH = 3.2, CX = 2.9, FLOORS = 5, GATE = 6, CW = 4.6;
@@ -7,7 +8,7 @@ export const FH = 3.2, CX = 2.9, FLOORS = 5, GATE = 6, CW = 4.6;
 export const cellX = c => c.s ? Math.sign(c.s) * (CX + (Math.abs(c.s) - 1) * CW + (c.room === 'lake' || c.find === 'lake' ? CW / 2 : 0)) : 0;
 export const cellY = c => -c.f * FH;
 export const toWorld = (c, x) => c.s ? cellX(c) - Math.sign(c.s) * x : x;
-export const COST = [4, 7, 11, 15, 19, 23, 27, 31, 35, 39, 42, 45, 48, 50, 52, 54, 56], GATECOST = 60, STAYCOST = 3, RELIGHT = 1;
+export const COST = [4, 7, 11, 15, 20, 27, 34, 41, 48, 55, 62, 68, 74, 80, 85, 90, 95], GATECOST = 100, STAYCOST = 3, RELIGHT = 1;
 const VISITS = [3, 5, 7, 9];
 
 export function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -16,7 +17,7 @@ const shuffle = (a, r) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--
 export class Sim {
   constructor(save, seed = Date.now() & 0xffffff, known = []) {
     this.out = [];
-    if (save) { Object.assign(this, JSON.parse(save)); this.r = mulberry(this.seed + (this.t * 10 | 0)); if (!this.v) this.extend(); return; }
+    if (save) { Object.assign(this, JSON.parse(save)); this.r = mulberry(this.seed + (this.t * 10 | 0)); if (!this.v) this.extend(); if (!this.knock) this.snow(12); return; }
     this.seed = seed; this.r = mulberry(seed); this.t = 0; this.fire = 6; this.dug = 0; this.visits = 0; this.nextOut = 45; this.nextVisit = 0;
     this.you = '城主'; this.memory = { chase: 0, stay: 0, lamp: 0, gifts: [], refused: 0 }; this.mitten = false; this.over = false; this.gate = 'far'; this.usedPairs = []; this.combos = []; this.known = known; this.bag = []; this.taken = [];
     // 每座城的黑房間裡有什麼，都重新排
@@ -27,7 +28,7 @@ export class Sim {
     deck.forEach((d, i) => { const two = side[i] % 2 ? d : [d[1], d[0]]; two.forEach((k, j) => { const s = j ? 1 : -1; this.cells[`${i + 1}:${s}`] = { f: i + 1, s, state: 'dark', find: k, item: gives[k] ? it.pop() : null, room: null, lit: true }; }); });
     this.cells['0:0'] = { f: 0, s: 0, state: 'built', room: 'hearth', lit: true };
     this.cells['6:0'] = { f: GATE, s: 0, state: 'dark', find: 'gate', room: 'gate', lit: true };
-    this.folk = []; this.addFolk('xiaoman', '0:0', -.95, .95); this.addFolk('laoshi', '0:0', -2.1, .6); this.extend();
+    this.folk = []; this.addFolk('xiaoman', '0:0', -.95, .95); this.addFolk('laoshi', '0:0', -2.1, .6); this.extend(); this.snow(55);
   }
   // 第二版加的：左右兩側、地面上、籃子、心願。舊的存檔讀進來也會補上
   extend() {
@@ -35,11 +36,24 @@ export class Sim {
     put(tf, a * 2, 'tree'); put(lf, -a * 2, 'lake'); put(tf === 2 ? 4 : 1 + (tf > 3), a * 2, r() < .5 ? 'wood' : 'ember'); put(lf > 2 ? 1 : 4, -a * 2, 'wood'); put(-1, -1, 'up', true); put(-1, 1, 'up', true);
     this.basket = { flour: 99, mush: 0, egg: 0, jam: 0, flower: 0, fish: 0 }; this.trees = [0, 0, 0, 0]; this.wishes = []; this.nextWish = this.t + 8; this.cool = {}; this.tools = []; this.dishes = []; this.stars = []; this.letters = 0; this.books = 0; this.friends = []; this.cloth = {}; this.chats = {};
   }
+  // 雪夜敲門：每座城的客人順序都不一樣。敲了門就一直等，不會跑掉
+  snow(wait) { this.knock = { order: shuffle(GUESTIDS, mulberry(this.seed ^ 0x3b1d)), at: this.t + wait, door: null, seen: {}, no: 0, soup: 0, mail: [] }; this.bond = {}; }
+  homes() { return Object.keys(this.cells).filter(k => { const c = this.cells[k]; return c.s && c.state === 'built' && !LAND.includes(c.room) && !c.guest; }); }
+  answer(choice, k) {
+    const K = this.knock, id = K.door; K.door = null; K.order = K.order.filter(x => x !== id); K.at = this.t + 60 + this.r() * 25;
+    if (choice === 'no') { K.no++; if (!K.seen[id]) { K.seen[id] = 1; K.order.push(id); } return; }
+    if (choice === 'soup') { K.soup++; const i = this.spare(); if (i) this.basket[i]--; this.fire += 2; K.mail.push({ id, at: this.t + 55 }); return; }
+    const p = this.addFolk(id, '0:0', 0, 2, GUESTS[id].name); p.wx = 0; p.wy = FH; p.wz = 2; p.home = k; this.cells[k].guest = id; if (GUESTS[id].hot?.includes(this.cells[k].room)) p.small = 1; this.fire += 8; return p;
+  }
+  spare() { return Object.keys(this.basket).filter(i => i !== 'flour' && i !== 'flower' && this.basket[i] > 0).sort((a, b) => this.basket[b] - this.basket[a])[0]; }
+  // 客人跟別人：碰第一次面說一段，第二次就定下來是熟還是鬥嘴
+  bondOf(a, b) { const g = GUESTS[a] ? a : b, o = g === a ? b : a, B = GUESTS[g]?.bond[o] || (GUESTS[o] ? BONDGUEST : BONDCOLD), key = GUESTS[o] ? [a, b].sort().join('+') : g + '+' + o; return { g, o, key, type: B[0], label: B[1], n: this.bond[key] || 0, scene: n => B.slice(2 + n * 2, 4 + n * 2).map(([w, t]) => [w === 'G' ? g : w === 'O' ? o : w, t]) }; }
+  bondUp(a, b) { const B = this.bondOf(a, b), n = Math.min(1, B.n), lines = B.scene(n); if (B.n < 2) { this.bond[B.key] = B.n + 1; if (B.n === 1) { this.fire += 6; if (!this.friends.some(f => f.includes(a) && f.includes(b))) this.friends.push([a, b]); this.emit('bond', { a: B.g, b: B.o, label: B.label, kind: B.type }); } } return lines; }
   save() { const o = { ...this }; delete o.r; delete o.out; return JSON.stringify(o); }
   emit(type, d = {}) { this.out.push({ type, ...d }); }
-  def(p) { return FOLK[p.id] || COLD.find(c => c.id === p.id); }
+  def(p) { return FOLK[p.id] || COLD.find(c => c.id === p.id) || GUESTS[p.id]; }
   addFolk(id, cell, x = 0, z = .6, name) {
-    const p = { id, name: name || FOLK[id].name, cell, x, z, path: [], act: 'idle', pose: 'idle', yo: 0, face: 0, until: this.t + 2 + this.r() * 3, mood: .6, item: null, recent: [], say: '', since: this.t };
+    const p = { id, name: name || FOLK[id]?.name || GUESTS[id].name, cell, x, z, path: [], act: 'idle', pose: 'idle', yo: 0, face: 0, until: this.t + 2 + this.r() * 3, mood: .6, item: null, recent: [], say: '', since: this.t };
     this.folk.push(p); return p;
   }
   get(id) { return this.folk.find(p => p.id === id); }
@@ -111,14 +125,14 @@ export class Sim {
       if (!free.length) continue;
       const like = this.like(p, c.room); if (like < .5 && k !== force) continue;
       const far = Math.abs(this.cells[p.cell].f - c.f), others = this.folk.filter(q => q !== p && q.cell === k).length;
-      const v = like * 1.5 - p.recent.lastIndexOf(k) * .9 - far * .25 + Math.min(2, others) * .55 + this.r() * 2.4 + (this.t - (c.born ?? -99) < 20 ? 1.5 : 0) + (k === force ? 50 : 0) - (k === p.cell ? 2.5 : 0) + (this.friends.some(f => f.includes(p.id) && this.folk.some(q => q !== p && q.cell === k && f.includes(q.id))) ? 1.6 : 0) - (c.room === 'hearth' ? .8 : 0);
+      const v = like * 1.5 - p.recent.lastIndexOf(k) * .9 - far * .25 + Math.min(2, others) * .55 + this.r() * 2.4 + (this.t - (c.born ?? -99) < 20 ? 1.5 : 0) + (k === force ? 50 : 0) + (p.home === k ? 1.4 : 0) + (c.guest && c.guest !== p.id && FOLK[p.id] && (this.bond[c.guest + '+' + p.id] || 0) < 2 ? .8 : 0) - (k === p.cell ? 2.5 : 0) + (this.friends.some(f => f.includes(p.id) && this.folk.some(q => q !== p && q.cell === k && f.includes(q.id))) ? 1.6 : 0) - (c.room === 'hearth' ? .8 : 0);
       opts.push([v, k, free]);
     }
     if (!opts.length) { p.until = this.t + 3; return; }
     opts.sort((a, b) => b[0] - a[0]); const [, k, free] = opts[0], room = this.cells[k].room, i = free[free.length > 1 && this.r() < .35 ? 1 : 0], sp = ROOMS[room].spots[i];
     p.recent = [...p.recent, k].slice(-3); p.spot = i; const s = Math.sign(this.cells[k].s);
     this.go(p, k, sp[0], sp[1], { act: room, pose: sp[3], yo: sp[4] || 0, face: sp[2] * (s > 0 ? -1 : 1), dur: 7 + this.r() * 5 });
-    p.say = FOLK[p.id] ? FOLK[p.id].think[room] || '我去看看那扇門。' : (room === 'hearth' ? COLDTHINK.hearth : COLDTHINK.any)[this.r() * 3 | 0];
+    p.say = GUESTS[p.id] ? GUESTS[p.id].think[this.r() * 3 | 0] : FOLK[p.id] ? FOLK[p.id].think[room] || '我去看看那扇門。' : (room === 'hearth' ? COLDTHINK.hearth : COLDTHINK.any)[this.r() * 3 | 0];
     if (this.r() < .55 || force) this.emit('say', { who: p.id, text: p.say });
   }
   // 正在忙不能打斷的事：探路、去點熄掉的燈
@@ -130,7 +144,7 @@ export class Sim {
     if (d <= sp) { [p.wx, p.wy, p.wz] = q; p.path.shift(); return !p.path.length; }
     p.wx += dx / d * sp; p.wy += dy / d * sp; p.wz += dz / d * sp; return false;
   }
-  yieldOf(p, k) { const c = this.cells[k], l = this.like(p, c.room); return 1 + (l >= 2 ? 1 : 0) + (this.combos.some(m => m.k === k || m.q === k) ? 1 : 0); }
+  yieldOf(p, k) { const c = this.cells[k], l = this.like(p, c.room); return 1 + (c.guest ? 1 : 0) + (l >= 2 ? 1 : 0) + (this.combos.some(m => m.k === k || m.q === k) ? 1 : 0); }
   step(dt) {
     this.t += dt; let blocked = !!this.busyDig;
     for (const p of this.folk) {
@@ -147,6 +161,7 @@ export class Sim {
     }
     for (const c of Object.values(this.cells)) if (c.state === 'built' && PICK[c.room]) { if (c.stock >= 3) c.grow = this.t; else if (this.t - c.grow > 13) { c.stock++; c.grow = this.t; } }
     if (this.t > this.nextWish) { this.nextWish = this.t + 22 + this.r() * 14; if (this.wishes.length < 2) this.wish(); }
+    { const K = this.knock; if (!K.door && K.order.length && this.dug >= 3 && this.t > K.at && !blocked && !this.nextVisit && this.homes().length) { K.door = K.order[0]; this.hut = 1; this.emit('knock', { id: K.door }); } }
     // 冷風把某一間的燈吹熄
     if (this.t > this.nextOut && !blocked && this.dug >= 2 && !this.over && !this.tools.includes('lamp')) {
       const b = Object.entries(this.cells).filter(([, c]) => c.s && !LAND.includes(c.room) && c.state === 'built' && c.lit && this.t - c.born > 15); this.nextOut = this.t + 55 + this.r() * 30;
@@ -163,8 +178,8 @@ export class Sim {
   // 心願：居民自己開口，做到了火會大很多
   wish() {
     const free = this.folk.filter(p => !this.wishes.some(w => w.id === p.id) && !this.tied(p)); if (!free.length) return; const p = free[this.r() * free.length | 0];
-    const ing = Object.keys(PICK).filter(r => this.has(r)).map(r => PICK[r]), ts = Object.keys(WISHES).filter(t => WISHES[t].need.every(n => this.has(n)) && t !== this.lastWish && (t !== 'dish' || ing.length) && (t !== 'tea' || this.folk.length > 2) && (t !== 'color' || FOLK[p.id]) && (t !== 'wood' || this.dug < 6)); if (!ts.length) return;
-    const t = ts[this.r() * ts.length | 0], w = { id: p.id, type: t }; if (t === 'dish') { const l = TASTE[FOLK[p.id] ? p.id : 'cold'].love; w.x = ing.includes(l) && this.r() < .6 ? l : ing[this.r() * ing.length | 0]; }
+    const ing = Object.keys(PICK).filter(r => this.has(r)).map(r => PICK[r]), ts = Object.keys(WISHES).filter(t => WISHES[t].need.every(n => this.has(n)) && t !== this.lastWish && (t !== 'dish' || ing.length) && (t !== 'tea' || this.folk.length > 2) && (t !== 'color' || FOLK[p.id] || GUESTS[p.id]) && (t !== 'wood' || this.dug < 6)); if (!ts.length) return;
+    const t = ts[this.r() * ts.length | 0], w = { id: p.id, type: t }; if (t === 'dish') { const l = (GUESTS[p.id] || TASTE[FOLK[p.id] ? p.id : 'cold']).love; w.x = ing.includes(l) && this.r() < .6 ? l : ing[this.r() * ing.length | 0]; }
     if (t === 'tea') { const o = this.folk.filter(q => q !== p); w.y = o[this.r() * o.length | 0].id; }
     this.lastWish = t; w.text = WISHES[t].ask[this.r() * WISHES[t].ask.length | 0]; this.wishes.push(w); this.emit('wish', w);
   }
@@ -177,6 +192,7 @@ export class Sim {
   relight(k) { const c = this.cells[k]; if (c.lit || this.fire < RELIGHT) return false; this.fire -= RELIGHT; c.lit = true; this.emit('relit', { k }); return true; }
   meet(p) {
     const q = this.folk.find(q => q !== p && q.cell === p.cell && ROOMS[q.act] && this.t - (q.chat ?? -99) > 14); if (!q || this.t - (p.chat ?? -99) < 14) return;
+    if (GUESTS[p.id] || GUESTS[q.id]) { const B = this.bondOf(p.id, q.id); if (B.n > 1) return; p.chat = q.chat = this.t; p.until = Math.max(p.until, this.t + 7); q.until = Math.max(q.until, this.t + 7); this.emit('chat', { lines: this.bondUp(p.id, q.id), pair: [p.id, q.id] }); return; }
     const c = PAIRS.map((x, i) => [x, i]).filter(([x, i]) => ((x[0] === p.id && x[1] === q.id) || (x[0] === q.id && x[1] === p.id)) && !this.usedPairs.includes(i)); if (!c.length) return;
     const [x, i] = c[this.r() * c.length | 0]; this.usedPairs.push(i); if (this.usedPairs.length > PAIRS.length - 4) this.usedPairs = this.usedPairs.slice(8);
     p.chat = q.chat = this.t; p.until = Math.max(p.until, this.t + 7); q.until = Math.max(q.until, this.t + 7); this.emit('chat', { lines: x.slice(2), pair: [p.id, q.id] });

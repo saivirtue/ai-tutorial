@@ -4,11 +4,12 @@ import { PICK } from '../play-data.js';
 const ACTIVE = +(process.argv[2] ?? 1); // 0＝只點房間，什麼都不幫忙；1＝大約每 4 秒動一次手
 const rows = [];
 for (let s = 1; s <= 200; s++) {
-  const g = new Sim(null, s * 77); let hand = 0, acts = 0, idle = 0, last = 0, waits = [], combos = 0, dead = 0, lit = 0, first;
+  const g = new Sim(null, s * 77); let hand = 0, acts = 0, idle = 0, last = 0, waits = [], combos = 0, dead = 0, lit = 0, first, knocks = [], bonds = 0;
   while (g.t < 2400) {
     g.step(.1);
     for (const e of g.out.splice(0)) {
-      if (e.type === 'arrive') { if (g.cells[e.k].find === 'gate') { rows.push({ t: g.t / 60, waits, combos, lamp: g.memory.lamp, folk: g.folk.length, lit, dug: g.dug, busy: acts / (acts + idle) }); dead = 1; break; } g.found(e.k); for (const p of g.folk) if (g.bag.length && !p.item) g.give(g.bag[0], p.id); const o = g.cells[e.k].room ? [g.cells[e.k].room] : g.offer(e.k); if (!o.length || (o.length < 2 && !g.cells[e.k].room)) throw 'offer ' + g.dug; g.build(e.k, o[g.r() * o.length | 0]); first ??= g.t; last = g.t; }
+      if (e.type === 'arrive') { if (g.cells[e.k].find === 'gate') { rows.push({ knocks, bonds,  t: g.t / 60, waits, combos, lamp: g.memory.lamp, folk: g.folk.length, lit, dug: g.dug, busy: acts / (acts + idle) }); dead = 1; break; } g.found(e.k); for (const p of g.folk) if (g.bag.length && !p.item) g.give(g.bag[0], p.id); const o = g.cells[e.k].room ? [g.cells[e.k].room] : g.offer(e.k); if (!o.length || (o.length < 2 && !g.cells[e.k].room)) throw 'offer ' + g.dug; g.build(e.k, o[g.r() * o.length | 0]); first ??= g.t; last = g.t; }
+      if (e.type === 'knock') { knocks.push(g.t / 60); const h = g.homes(); g.answer(g.r() < .8 ? 'stay' : g.r() < .5 ? 'soup' : 'no', h[g.r() * h.length | 0]); } if (e.type === 'bond') bonds++;
       if (e.type === 'combo') combos++; if (e.type === 'out') lit++;
       if (e.type === 'visit') g.visit(g.canLamp() ? 'lamp' : 'stay', '冬瓜');
     }
@@ -29,3 +30,4 @@ console.log('走到門前（分鐘，不含讀字）', f(q(rows.map(r => r.t), .
 console.log('每次點燈前等多久（秒，中位數）', rows[0].waits.map((_, i) => f(q(rows.map(r => r.waits[i] ?? 0), .5))).join(' '));
 console.log('組合', q(rows.map(r => r.combos), .5), '留下的影子', q(rows.map(r => r.lamp), .5), '居民', q(rows.map(r => r.folk), .5), '熄燈', q(rows.map(r => r.lit), .5));
 console.log('有事可做的時間', (100 * q(rows.map(r => r.busy), .5)).toFixed(0) + '%', '走到門前點了幾間', q(rows.map(r => r.dug), .5));
+console.log('敲門', q(rows.map(r => r.knocks.length), .5), '次，第一次在第', f(q(rows.map(r => r.knocks[0] || 0), .5)), '分鐘；變熟或鬥嘴', q(rows.map(r => r.bonds), .1), q(rows.map(r => r.bonds), .5), q(rows.map(r => r.bonds), .9), '對');

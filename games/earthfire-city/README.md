@@ -11,15 +11,19 @@
 ## 每蓋一間，就多一件能做的事
 等火的時候要有事做，這是第一版玩過以後最大的回饋。所以房間分成三種手感：馬上拿得到的（摘香菇、砍樹、抓發條老鼠）、要選人的（煮給誰、誰演、誰跟誰喝茶）、會留下來的（星座、衣服顏色、工具、好朋友）。居民也會開口拜託你，左上角會出現頭像。舊存檔讀進來會自動補上新的房間。
 
+## 雪夜敲門
+每隔一陣子有人從地面上來敲門，帶著一件行李和一個小故事。留不留、住哪一間由你決定；不留也沒關係，可以裝一份熱的讓他上路。他住下以後，那一間會掛上他的東西、改名字，他也會慢慢跟老居民變熟或鬥嘴。六個人每次來的順序都不一樣，所以每座城住起來不同。敲門的人會一直等，沒有倒數。舊存檔會自動接上。
+
 ## 檔案
 | 檔案 | 內容 |
 |---|---|
 | `data.js` | 所有台詞、房間、人物喜好、組合。改字改這裡 |
 | `play-data.js` `play.js` | 你能動手做的事：字和資料、演出 |
 | `sim.js` | 規則，沒有畫面，可以在背景跑 |
+| `guests.js` | 來敲門的六個人：故事、想住哪、跟誰合得來 |
 | `view.js` `main.js` `audio.js` | 畫面、流程與操作、即時合成的聲音 |
 | `assets/` | Blender 產生的模型；房間的光影已經烤進貼圖 |
-| `tools/chars.py` `tools/rooms.py` | 產生模型的 Blender 程式 |
+| `tools/chars.py` `tools/guests.py` `tools/rooms.py` | 產生模型的 Blender 程式 |
 | `tools/simulate.mjs` | 背景試玩 200 趟，看節奏（加 `0`＝什麼都不幫忙的玩法） |
 
 ```bash
@@ -27,6 +31,7 @@ python3 -m http.server 8000        # 在 repo 根目錄，開 /games/earthfire-c
 node tools/simulate.mjs            # 調數字以後跑一次
 pip install bpy opencv-python-headless
 python tools/chars.py assets/chars.glb
+python tools/guests.py assets/guests.glb
 python tools/rooms.py assets 1024 72 kitchen   # 不寫房間名稱＝全部重烤（約 30 分鐘）
 python tools/pack.py assets        # 最後一定要跑：把模型包成公開連結也拿得到的格式
 ```

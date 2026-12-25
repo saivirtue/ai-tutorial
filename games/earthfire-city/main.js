@@ -1,5 +1,6 @@
 import { ROOMS, BUILDABLE, FOLK, COLD, COLDNAMES, ITEMS, COMBOS, HINTS, FIND, OPENING, OPENING2, VISIT, CHASE, STAY, LAMP, GATE as GATEL, GATE_NO, GATE_OPEN, ENDING, ENDING_LAST, STEP_LINES } from './data.js';
 import { BASKET, PICK, VERBS, EXTRA_HINTS, EXTRA_FIND } from './play-data.js';
+import { GUESTS, COMEBACK, GATEKNOCK, GUESTEND } from './guests.js';
 import { Sim, FH, GATE, cellX, cellY, toWorld } from './sim.js';
 import { makePlay } from './play.js';
 import { View, HEAD } from './view.js';
@@ -13,7 +14,7 @@ Object.assign(IC, { leaf: 'M5 19C4 9 11 4 20 4c0 9-5 16-15 15zM5 19l8-8', wave: 
 const icon = k => `<svg class="h" viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>`;
 
 const view = new View($('#c')); let sim, por = {}, playing = false, busy = 0, queue = [], shownFire = 0, thumbs = {}, bubs = [], marks = {}, follow = null, known = JSON.parse(store.get('known') || '[]');
-const fill = s => s.replaceAll('{you}', sim.you), nameOf = id => id === 'cold' ? '？？？' : id === 'goat' ? sim.you : sim.get(id)?.name || FOLK[id]?.name || '', colorOf = id => (FOLK[id] || COLD.find(c => c.id === id) || {}).color || '#cfe0ff';
+const fill = s => s.replaceAll('{you}', sim.you), nameOf = id => id === 'cold' ? '？？？' : id === 'goat' ? sim.you : sim.get(id)?.name || FOLK[id]?.name || GUESTS[id]?.name || '', colorOf = id => (FOLK[id] || GUESTS[id] || COLD.find(c => c.id === id) || {}).color || '#cfe0ff';
 
 // ── 對話：點一下就換句 ──
 let next = null;
@@ -21,13 +22,13 @@ $('#talk').onclick = () => { if (next && performance.now() - talkAt > 180) { A.s
 async function say(lines) {
   busy++; $('#sheet').hidden = true;
   for (const [who, text] of lines) {
-    if (who !== '*' && who !== 'cold' && !sim.get(who)) continue; const T = $('#talk'); T.className = who === '*' ? 'nar' : ''; T.hidden = false; $('#tt').textContent = fill(text);
+    if (who !== '*' && who !== 'cold' && !sim.get(who) && who !== guestAt) continue; const T = $('#talk'); T.className = who === '*' ? 'nar' : ''; T.hidden = false; $('#tt').textContent = fill(text);
     if (who !== '*') { $('#tn').textContent = nameOf(who); $('#tn').style.color = colorOf(who); $('#tp').src = who === 'cold' ? por[lastCold] : por[who]; const a = view.actors[who === 'cold' ? 'visitor' : who]; if (a) a.talk = view.time + Math.min(3, text.length * .12); }
     talkAt = performance.now(); if (Q.get('auto')) await wait(.25); else await new Promise(r => next = r);
   }
   $('#talk').hidden = true; busy--;
 }
-let lastCold = 'cold0';
+let lastCold = 'cold0', guestAt = null;
 // ── 選擇 ──
 function sheet(html, close) { const s = $('#sheet'); s.innerHTML = (close ? '<button class="x" data-v="" aria-label="關閉">×</button>' : '') + html; s.hidden = true; void s.offsetWidth; s.hidden = false; s.scrollTop = 0; return new Promise(r => { s.onclick = e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled) { A.sfx('tap'); s.hidden = true; s.onclick = null; r(b.dataset.v); } }; sheetEnd = v => { s.hidden = true; s.onclick = null; r(v); }; }); }
 let sheetEnd = null;
@@ -44,7 +45,7 @@ function kill(b) { b.e.remove(); bubs = bubs.filter(x => x !== b); }
 
 const pos = k => { const c = sim.cells[k]; return [cellX(c), cellY(c)]; };
 // 看整座城：蓋得越寬，鏡頭退得越遠
-const wide = () => tall() && sim.dug > 1 ? .74 : 1, over = (y, slow, x = 0) => cam(x, y - (wide() < 1 ? 1 : 0), wide(), slow);
+const wide = () => tall() && sim.dug > 1 ? .74 : 1, over = (y, slow, x = 0) => cam(x, y - (wide() < 1 ? (sim.deepest() > 3 ? 3.4 : 1) : 0), wide(), slow);
 const tall = () => innerWidth < innerHeight, visH = z => Math.tan(12 * Math.PI / 180) * 2 * view.base / z;
 // 有面板的時候，把主角放在畫面上半部
 function cam(x, y, z, slow = 3.2, up = z > 1.05 ? .17 : 0) { view.slow = slow; view.look(x, y - (tall() ? up * visH(z) : up * .5 * visH(z)), z); follow = null; }
@@ -60,12 +61,14 @@ async function boot() {
   $('#new').onclick = async () => { A.start(); A.sfx('light'); if (sv) { store.del('save'); sim = new Sim(null, undefined, known); await setup(); } start(true); }; if (sv) $('#cont').onclick = () => { A.start(); A.sfx('light'); start(false); };
 }
 let crowd = [];
+let guestPor = null; const guestsReady = () => guestPor ||= view.guests.then(() => Object.assign(por, view.shootGuests()));
 async function setup() {
+  guestAt = null;
   for (const id in view.actors) view.drop(id); crowd = []; for (const k in view.rooms) { if (k !== '0:0') { view.scene.remove(view.rooms[k].m); delete view.rooms[k]; } } if (view.doors) { view.doors = null; }
   if (view.touched) { location.reload(); await new Promise(() => 0); }
-  for (const p of sim.folk) spawn(p); await view.sync(sim); for (const id in sim.cloth) redress(id, sim.cloth[id]); drawBag(); const g = view.actor('goat', 'goat'); g.g.position.set(1.05, 0, 1.08); g.yaw = -.3; g.pose = sim.t < 1 ? 'sleep' : 'idle'; if (sim.over) { view.dawn = 1; openDoors(true); settle(); }
+  if (sim.knock.door || sim.folk.some(p => GUESTS[p.id])) await guestsReady(); for (const p of sim.folk) spawn(p); await view.sync(sim); if (sim.knock.door) atDoor(sim.knock.door); for (const id in sim.cloth) redress(id, sim.cloth[id]); drawBag(); const g = view.actor('goat', 'goat'); g.g.position.set(1.05, 0, 1.08); g.yaw = -.3; g.pose = sim.t < 1 ? 'sleep' : 'idle'; if (sim.over) { view.dawn = 1; openDoors(true); settle(); }
 }
-function spawn(p) { const c = COLD.find(c => c.id === p.id), a = view.actor(p.id, c ? 'cold' : p.id, c ? { color: c.color } : {}); if (p.item) a.hold(p.item); if (p.wx === undefined) { const c = sim.cells[p.cell]; p.wx = toWorld(c, p.x); p.wy = cellY(c); p.wz = p.z; } return a; }
+function spawn(p) { const c = COLD.find(c => c.id === p.id), a = view.actor(p.id, c ? 'cold' : p.id, c ? { color: c.color } : {}); if (p.item) a.hold(p.item); if (p.small) a.g.scale.setScalar(.84); if (p.wx === undefined) { const c = sim.cells[p.cell]; p.wx = toWorld(c, p.x); p.wy = cellY(c); p.wz = p.z; } return a; }
 function redress(id, h) { const c = COLD.find(c => c.id === id); h ||= c?.color; if (h) view.actors[id].dye(h); else view.actors[id].dye('#000', true); por[id] = view.reshoot(id, c ? 'cold' : id, h); }
 async function start(fresh) {
   $('#title').classList.add('off'); setTimeout(() => $('#title').hidden = true, 700); const goat = view.actors.goat;
@@ -99,9 +102,10 @@ let walkers = []; const walk = (a, path, sp = 1.5) => new Promise(r => { a.lock 
 function overlay() {
   if (Math.abs(sim.fire - shownFire) > .01 && !busy) shownFire = Math.min(shownFire, sim.fire); $('#fireN').textContent = Math.floor(shownFire);
   const want = {}; if (!busy || !$('#talk').hidden === false) for (const k of sim.diggable()) if (!sim.busyDig && $('#sheet').hidden && $('#talk').hidden) want['d' + k] = k; if (sim.gate === 'shut' && !busy) want['g6:0'] = '6:0'; for (const [k, c] of Object.entries(sim.cells)) if (c.state === 'built' && !busy) { if (!c.lit) want['l' + k] = k; else if (play.can(c.room)) want['v' + k] = k; } drawBag(); $('#bag').hidden = $('#wish').hidden = !!busy;
-  for (const m in marks) if (!want[m]) { marks[m].remove(); delete marks[m]; }
+  if (sim.knock.door && !busy && view.door && $('#sheet').hidden) want.knock = 'knock'; for (const m in marks) if (!want[m]) { marks[m].remove(); delete marks[m]; }
   for (const [m, k] of Object.entries(want)) {
-    let e = marks[m]; const c = sim.cells[k], [x, y] = pos(k), cost = sim.cost(k);
+    let e = marks[m]; if (m === 'knock') { if (!e) { e = marks[m] = document.createElement('button'); e.className = 'mk knock'; e.innerHTML = '<span>咚咚咚，有人敲門</span>'; e.onclick = () => { if (!busy && !queue.length) queue.push(doorScene); }; $('#over').append(e); } const [a, b] = view.screen(0, FH + 3.3), w = e.w ||= e.offsetWidth / 2 + 6; e.style.transform = `translate(${Math.max(w, Math.min(innerWidth - w, a))}px,${Math.max(142, Math.min(innerHeight - 90, b))}px) translate(-50%,-50%)`; continue; }
+    const c = sim.cells[k], [x, y] = pos(k), cost = sim.cost(k);
     if (!e) { e = marks[m] = document.createElement('button'); e.className = 'mk ' + (m[0] === 'l' ? 'lit' : m[0] === 'v' ? 'verb' : 'dig'); if (m[0] === 'v') { e.innerHTML = `<span>${VERBS[c.room]}</span>`; e.onclick = () => { if (!busy && !queue.length) { A.sfx('tap'); queue.push(() => act(c.room, k)); } }; } else if (m[0] === 'l') { e.textContent = '重新點燈'; e.onclick = () => { if (sim.relight(k)) { shownFire--; A.sfx('light'); } else tip('火不夠了，等一下小滿會來點'); }; } else if (m[0] === 'g') { e.innerHTML = icon('door') + '<span class="p">敲門聲</span>'; e.classList.add('ok'); e.onclick = () => queue.push(gateScene); } else { e.innerHTML = icon(k === '6:0' ? 'door' : HINTS[c.find].icon) + `<span class="p">${FI}<span></span></span>`; e.setAttribute('aria-label', k === '6:0' ? '最底下' : HINTS[c.find].hint); e.onclick = () => queue.push(() => digSheet(k)); } $('#over').append(e); }
     if (m[0] === 'd') { const ok = sim.fire >= cost; e.classList.toggle('ok', ok); e.lastChild.lastChild.textContent = ok ? cost : `${Math.floor(sim.fire)}/${cost}`; }
     let [sx, sy] = view.screen(x, y + (m[0] === 'v' ? 2.7 : 1.4), m[0] === 'v' ? 1.5 : 1.5); if (m[0] === 'd') { const o = sx < 30 ? 24 : sx > innerWidth - 30 ? innerWidth - 24 : 0; e.classList.toggle('edge', !!o); sx = o || Math.max(46, Math.min(innerWidth - 46, sx)); } if (m[0] === 'v') { const w = e.w ||= e.offsetWidth / 2 + 4; if (sx > -44 && sx < innerWidth + 44) sx = Math.max(w, Math.min(innerWidth - w, sx)); } e.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%)`;
@@ -114,6 +118,8 @@ function event(e) {
   const P = e.who && view.actors[e.who]?.g.position;
   if (e.type === 'say') bubble(e.who, e.text);
   if (e.type === 'spark') { view.home(P.x, P.y + 1, P.z + .3, e.n, () => { shownFire = Math.min(sim.fire, shownFire + 1); $('#fire').classList.add('up'); setTimeout(() => $('#fire').classList.remove('up'), 150); }); if (Math.random() < .5) A.sfx('spark'); }
+  if (e.type === 'knock') guestsReady().then(async () => { await view.shaft(-1); view.porch(); atDoor(e.id); A.sfx('knock'); tip('地面上有人敲門。不急，他會等', 7); });
+  if (e.type === 'bond') { tip(`${nameOf(e.b)}和${nameOf(e.a)}：${e.label}`, 7); for (const id of [e.a, e.b]) { const a = view.actors[id]; if (a) view.sparks(a.g.position.x, a.g.position.y + 1.2, 1, 6); } const a = view.actors[e.a]; if (a) gain(a.g.position.x, a.g.position.y + 1, 6); A.sfx('combo'); }
   if (e.type === 'wish') { const t = play.wishText(e); bubble(e.id, t, 5); if (e.type) A.sfx('pop'); if ((sim.wished = (sim.wished || 0) + 1) < 4) tip(`${nameOf(e.id)}想拜託你一件事。點左上角的頭像看看`, 7); }
   if (e.type === 'granted') { const a = view.actors[e.id]; if (a) { bubble(e.id, play.done(e), 3.4); gain(a.g.position.x, a.g.position.y + 1, 8); A.sfx('gift'); } }
   if (e.type === 'chat') { const [a, b] = e.lines; bubble(a[0], a[1], 3.2); setTimeout(() => { if (!busy) bubble(b[0], b[1], 3.4); }, 2300 / speed); }
@@ -168,21 +174,36 @@ async function visit(n) {
   }
   over(-2);
 }
+// ── 雪夜敲門 ──
+const roomName = k => { const c = sim.cells[k]; return (c.guest ? GUESTS[c.guest].room : '') + ROOMS[c.room].name; };
+function atDoor(id) { view.porch(); view.doorTo = 0; guestAt = id; const a = view.actor(id, id); a.lock = true; a.g.position.set(0, FH + .1, 2.2); a.yaw = Math.PI; a.pose = id === 'snowy' ? 'idle' : 'shiver'; }
+async function doorScene() {
+  const id = sim.knock.door, G = GUESTS[id], a = view.actors[id], again = sim.knock.seen[id], line = t => [[id, t]]; cam(0, FH + 1.35, 2.3, 3, .24); A.sfx('knock'); await wait(1.1); view.doorTo = 1.5; A.sfx('out'); a.pose = 'idle'; a.yaw = 0; await wait(.6);
+  await say(again ? line(COMEBACK) : G.knock.map(([w, t]) => [w === 'G' ? id : w, t]));
+  const op = Object.keys(G.op).filter(k => sim.get(k)).sort(() => Math.random() - .5).slice(0, 2), food = sim.spare();
+  const v = await ask(`<h2>${G.name}站在門口</h2><p>${G.who}。帶著${G.bag}，${G.want}。</p>${op.map(k => `<div class="who" style="margin:2px 0 8px"><img style="width:44px;height:44px" src="${por[k]}" alt=""><span>「${G.op[k]}」</span></div>`).join('')}<div class="cards"><button class="btn go" data-v="stay"><span>進來住吧<small>挑一間房間給他</small></span></button><button class="btn" data-v="soup"><span>裝一份熱的，讓他帶著上路<small>${food ? `會用掉一份${BASKET[food].name}` : '麵粉還有，煮一碗熱湯麵'}</small></span></button><button class="btn" data-v="no"><span>今晚不行</span></button></div>`);
+  if (v !== 'stay') { const f0 = sim.fire; sim.answer(v); A.sfx(v === 'soup' ? 'stir' : 'page'); if (v === 'soup') { a.pose = 'cheer'; gain(0, FH + 1, sim.fire - f0); } else a.pose = 'bow'; await say(line(v === 'soup' ? G.soup : G.no)); guestAt = null; const w = walk(a, [[-1.4, FH + .1, 2.3], [-8.6, FH + .1, 2.3]], v === 'soup' ? 2 : 1.2); if (v === 'no') { view.doorTo = 0; await wait(2.2); view.doorTo = 1.5; } else await wait(1.6); w.then(() => view.drop(id)); over(-1); return; }
+  a.pose = 'cheer'; A.sfx('light'); await say(line(G.yes)); const H = sim.homes(), im = await Promise.all(H.map(k => thumb(sim.cells[k].room)));
+  const k = await ask(`<h2>讓${G.name}住哪一間？</h2><p>「${G.want}。」住進去以後，那一間會變成他的樣子。</p><div class="homes">${H.map((k, i) => { const o = sim.cells[k].room, near = sim.folk.filter(p => sim.like(p, o) >= 2.5).slice(0, 3); return `<button data-v="${k}"><img src="${im[i]}" alt=""><b>${ROOMS[o].name}</b><span>${near.length ? near.map(p => `<img src="${por[p.id]}" alt="${esc(p.name)}">`).join('') + '常來' : '平常很安靜'}</span></button>`; }).join('')}</div>`);
+  const f0 = sim.fire, p = sim.answer('stay', k), room = sim.cells[k].room, hot = p.small; a.lock = false; guestAt = null; p.act = 'hold'; p.pose = 'idle'; follow = id; view.slow = 3; const off = await play.bring(k, [[p, [-.1, .95, 0, 'idle']]]); follow = null; const [x, y] = pos(k); cam(x, y + 1.4, 2, 3); await wait(.5);
+  if (hot) { a.g.scale.setScalar(.84); view.sparks(x, y + 1, 1, 4); } await view.prop(k, id); A.sfx('build'); view.sparks(x, y + 2.4, 1.2, 14); p.pose = 'cheer'; banner(roomName(k), `${G.name}住下來了`, 3); gain(x, y + 1, sim.fire - f0); await wait(1.8); await say(line(hot ? G.hotSay : G.fit.includes(room) ? G.fitSay : G.elseSay)); off(); const met = new Set(JSON.parse(store.get('met') || '[]')); met.add(id); store.set('met', JSON.stringify([...met])); over(y + 2, 3, Math.abs(sim.cells[k].s) === 2 ? x * .5 : 0);
+}
+async function parcel() { const m = sim.knock.mail.shift(), G = GUESTS[m.id], got = [0, 1, 2].map(() => ['mush', 'egg', 'jam', 'flower', 'fish'][Math.random() * 5 | 0]); cam(0, FH + 1.2, 1.9, 3); A.sfx('knock'); await wait(1); await say([['*', `門口沒有人，只有一個小包裹。寄件人寫著「${G.name}」。`], ['*', G.letter]]); for (const i of got) sim.basket[i]++; sim.fire += 6; gain(0, FH + 1, 6); A.sfx('gift'); banner('收到了', got.map(i => BASKET[i].name).join('、'), 2.4); await wait(1.6); over(-1); }
 // 想起以前的事：住下來一陣子，走進記得的房間就想起來
 setInterval(() => { if (!playing || busy || queue.length || !sim.recall?.length) return; for (const r of sim.recall) { const p = sim.get(r.id), c = COLD.find(c => c.id === r.id); if (!p || p.act === 'move' || sim.t < r.at) continue; if (p.act === c.recall || (sim.t > r.at + 70 && !sim.built().some(b => b.room === c.recall))) { sim.recall = sim.recall.filter(x => x !== r); queue.push(async () => { follow = p.id; view.slow = 3; await wait(.8); await say(p.act === c.recall ? c.past.map(t => [p.id, t]) : [[p.id, '我想起一點點了。以前這裡很吵。很好的那種吵。']]); follow = null; over(p.wy + 2); }); return; } } }, 700);
-setInterval(() => { if (playing && !busy && !queue.length && !sim.busyDig && sim.mail && sim.t > sim.mail.at) queue.push(() => play.mail()); }, 900);
+setInterval(() => { if (playing && !busy && !queue.length && !sim.busyDig && sim.mail && sim.t > sim.mail.at) queue.push(() => play.mail()); else if (playing && !busy && !queue.length && !sim.busyDig && view.door && sim.knock.mail[0] && sim.t > sim.knock.mail[0].at) queue.push(parcel); }, 900);
 
 // ── 最底下的門 ──
 async function openDoors(now) { while (!view.doors || view.doors.length < 2) await wait(.05); const t0 = view.time; const w = () => { const u = now ? 1 : Math.min(1, (view.time - t0) / 3.2), e = u * u * (3 - 2 * u); view.doors.forEach((d, i) => d.rotation.y = (i ? -1 : 1) * -1.75 * e * -1); view.backglow.material.opacity = e * .75; if (u >= 1) w.done = true; }; walkers.push(w); if (!now) await wait(3.3); }
 async function gateScene() {
   const y = -GATE * FH; cam(0, y + 1.3, 1.12, 2.4, .07); const goat = view.actors.goat; goat.lock = true; goat.g.position.set(.7, y, .95); goat.yaw = Math.PI * .93; for (const p of sim.folk) { if (p.act === 'move' && p.then.act === 'relight') sim.cells[p.cell].lit = view.rooms[p.cell].lit = true; }
-  sim.folk.forEach((p, i) => { const s = ROOMS.gate.spots[i % 8]; Object.assign(p, { path: [], cell: '6:0', act: 'hold', pose: 'gaze', wx: s[0], wy: y, wz: s[1], face: s[2], yo: 0 }); }); A.sfx('knock'); await wait(1); await say(sim.gate === 'shut' ? GATEL.slice(2) : GATEL); A.sfx('knock');
+  sim.folk.forEach((p, i) => { const S0 = ROOMS.gate.spots[i % 8], s = i < 8 ? S0 : [S0[0] * .8 + .25, 1.25, S0[2]]; Object.assign(p, { path: [], cell: '6:0', act: 'hold', pose: 'gaze', wx: s[0], wy: y, wz: s[1], face: s[2], yo: 0 }); }); A.sfx('knock'); await wait(1); const gs = sim.folk.filter(p => GUESTS[p.id]); await say(sim.gate === 'shut' ? GATEL.slice(2) : GATEL); if (sim.gate !== 'shut') await say(gs.length ? GATEKNOCK.a.map(([w, t]) => [w === 'G' ? gs[0].id : w, t]) : sim.knock.no ? GATEKNOCK.b : []); A.sfx('knock');
   const v = await ask(`<h2>要打開嗎？</h2><p>門後面是雪，還有很多人。火只有一堆。</p><div class="row"><button class="btn" data-v="no">先不要</button><button class="btn go" data-v="yes">把門打開</button></div>`);
   if (v === 'no') { sim.gate = 'shut'; sim.memory.refused++; await say(GATE_NO); home(); over(y + 5); return; }
   goat.pose = 'reach'; await say(GATE_OPEN.slice(0, 1)); A.sfx('gate'); await openDoors(); goat.pose = 'gaze'; await say(GATE_OPEN.slice(1, 2)); const cols = ['#e8833a', '#d85a8a', '#5bbf8a', '#5a9fd8', '#e0c04a', '#a87ad8', '#d8604a', '#4ab8b0', '#c8925a', '#8fb84a'];
   for (let i = 0; i < (view.low ? 6 : 10); i++) { const a = view.actor('crowd' + i, 'cold', { dark: true, color: cols[i] }); a.lock = true; a.g.position.set((i % 5 - 2) * .5, y, -2.2 - (i / 5 | 0)); crowd.push(a); const s = i % 2 ? 1 : -1; walk(a, [[(i % 5 - 2) * .3, y, -.5], [s * (.45 + (i / 2 | 0) * .82), y, 1.0 + (i % 3) * .14]], 1.2 + i * .05).then(() => { a.pose = 'shiver'; a.yaw = s * -.7; }); }
   await wait(3.5); await say(GATE_OPEN.slice(2)); sim.fire += 0; view.dim = .32; await wait(.8);
-  for (const [i, a] of crowd.entries()) { A.sfx('spark'); const P = a.g.position; view.sparks(P.x, P.y + .8, P.z + .2, 4); a.darkTo = 0; a.pose = 'warm'; view.dim = .32 + .75 * (i + 1) / crowd.length; await wait(.42); } A.sfx('combo'); crowd.forEach(a => a.pose = 'cheer'); sim.folk.forEach(p => p.pose = 'cheer'); await say(ENDING.slice(0, 3)); view.dim = 1.08; view.fireMul = 1.35; view.dawn = 1; await say(ENDING.slice(3));
+  for (const [i, a] of crowd.entries()) { A.sfx('spark'); const P = a.g.position; view.sparks(P.x, P.y + .8, P.z + .2, 4); a.darkTo = 0; a.pose = 'warm'; view.dim = .32 + .75 * (i + 1) / crowd.length; await wait(.42); } A.sfx('combo'); crowd.forEach(a => a.pose = 'cheer'); sim.folk.forEach(p => p.pose = 'cheer'); await say(ENDING.slice(0, 3)); view.dim = 1.08; view.fireMul = 1.35; view.dawn = 1; await say(ENDING.slice(3)); await say(gs.filter(p => GUESTEND[p.id]).sort((a, b) => 'mcsghs'.indexOf(a.id[0]) - 'mcsghs'.indexOf(b.id[0])).slice(0, 3).map(p => [p.id, GUESTEND[p.id]]));
   // 鏡頭一路往上，每一間都多了人
   busy++; $('#fade').style.opacity = .9; await wait(1.3); settle(); home(); goat.g.position.set(1.02, 0, 1.08); goat.yaw = -.3; goat.pose = 'warm'; sim.over = true; sim.gate = 'opened'; $('#fade').style.opacity = 0; busy--; const lp = setInterval(() => { for (const p of sim.folk) if (p.act === 'idle') sim.choose(p); for (let i = 0; i < 3; i++) for (const p of sim.folk) if (p.act === 'move') { if (sim.move(p, .06 * speed)) { p.act = p.then.act; p.pose = p.then.pose; p.yo = p.then.yo; p.face = p.then.face ?? 0; p.until = sim.t + 20; } } }, 60); view.slow = .42; view.look(0, 2.2, 1); await wait(9); clearInterval(lp); view.slow = 2; { const p = sim.get('xiaoman'); Object.assign(p, { path: [], cell: '0:0', act: 'hold', pose: 'idle', wx: 2.05, wy: 0, wz: 1.05, face: -45, yo: 0 }); } goat.yaw = .5; view.look(1.3, 1 - .15 * visH(2), 2); await say(ENDING_LAST); { const p = sim.get('xiaoman'); p.act = 'idle'; p.until = sim.t + 2; } cam(0, 1.6, 1, 1.2); store.set('save', sim.save()); await wait(1.5); await finale();
 }
@@ -190,18 +211,20 @@ function home() { sim.folk.forEach((p, i) => { const b = sim.built(), k = Object
 function settle() { if (!crowd.length) { const cols = ['#e8833a', '#d85a8a', '#5bbf8a', '#5a9fd8', '#e0c04a', '#a87ad8', '#d8604a', '#4ab8b0', '#c8925a', '#8fb84a']; crowd = cols.map((c, i) => view.actor('crowd' + i, 'cold', { color: c })); } sim.built().forEach((c, i) => { const a = crowd[i]; if (!a) return; const s = ROOMS[c.room].spots[3]; a.lock = true; a.dark = a.darkTo = 0; a.g.position.set(toWorld(c, s[0]), cellY(c) + (s[4] || 0), s[1]); a.yaw = -Math.sign(c.s) * s[2] * Math.PI / 180; a.pose = s[3]; a.sy = (s[4] || 0) > .25; }); }
 async function finale() {
   const m = sim.memory, g = m.gifts.slice(-4).map(([i, p]) => `你送${esc(nameOf(p))}的${ITEMS[i].name}，還在${p === 'aqie' || p === 'lingling' ? '她' : '他'}手上。`.replace('還在', sim.get(p)?.item === i ? '還在' : '後來不在')), cold = sim.folk.filter(p => COLD.some(c => c.id === p.id)).map(p => esc(p.name));
-  const v = await ask(`<h2>${esc(sim.you)}的地火城</h2><p>${cold.length ? `你在開門以前，就先留下了${cold.join('、')}。` : m.stay ? '你讓影子烤過火。他們都記得。' : '影子們第一次被請進來，是今天。'}${m.refused ? '門你想了很久才開。沒有人怪你。' : ''}</p><p>${g.join('<br>')}</p><p>發現的事：${known.length}/${COMBOS.length}。下一座城的黑房間，裡面的東西都會重新排過。</p><div class="row"><button class="btn" data-v="">留在城裡</button><button class="btn go" data-v="new">蓋一座新的城</button></div>`);
+  const gu = sim.folk.filter(p => GUESTS[p.id]).map(p => p.name), v = await ask(`<h2>${esc(sim.you)}的地火城</h2>${gu.length ? `<p>下雪的晚上，你幫${gu.join('、')}開過門。</p>` : ''}<p>${cold.length ? `你在開門以前，就先留下了${cold.join('、')}。` : m.stay ? '你讓影子烤過火。他們都記得。' : '影子們第一次被請進來，是今天。'}${m.refused ? '門你想了很久才開。沒有人怪你。' : ''}</p><p>${g.join('<br>')}</p><p>發現的事：${known.length}/${COMBOS.length}。下一座城的黑房間，裡面的東西都會重新排過。</p><div class="row"><button class="btn" data-v="">留在城裡</button><button class="btn go" data-v="new">蓋一座新的城</button></div>`);
   if (v) { store.del('save'); playing = false; location.reload(); }
 }
 
-async function act(room, k) { await play.run(room, k); if (!/toys|lookout/.test(room)) { const [x, y] = pos(k); over(y + 1.6, 3, Math.abs(sim.cells[k].s) === 2 ? x * .5 : 0); } }
+async function act(room, k) { const g = sim.cells[k].guest, had = sim.cool[room]; if (g && sim.get(g)) bubble(g, GUESTS[g].verb, 4); await play.run(room, k); if (g && sim.cool[room] !== had) { const [x, y] = pos(k); sim.fire += 3; gain(x, y + 1.2, 3); } if (!/toys|lookout/.test(room)) { const [x, y] = pos(k); over(y + 1.6, 3, Math.abs(sim.cells[k].s) === 2 ? x * .5 : 0); } }
 // ── 點人、紀錄 ──
+const bondsOf = id => { const L = sim.folk.filter(q => q.id !== id && (GUESTS[q.id] || GUESTS[id])).map(q => [q, sim.bondOf(id, q.id)]).filter(([, b]) => b.n > 1); return L.length ? `<ul class="bond">${L.map(([q, b]) => `<li class="${b.type}"><img src="${por[q.id]}" alt=""><span><b>${esc(q.name)}</b>${b.label}</span></li>`).join('')}</ul>` : ''; };
 async function person(id) {
   const p = sim.get(id); if (!p) return; follow = id; view.slow = 5; const d = sim.def(p), fav = Object.entries(d.likes).filter(([, v]) => v === 3).map(([k]) => ROOMS[k].name), here = ROOMS[p.act] ? (ROOMS[p.act].verb ? '正在' + ROOMS[p.act].verb : '在火旁邊取暖') : p.act === 'move' ? '在路上' : '在想要去哪裡';
-  const v = await ask(`<div class="who"><img src="${por[id]}" alt=""><span><b style="color:${colorOf(id)};font-size:22px">${esc(p.name)}</b><em style="color:var(--dim);font-size:15px">${d.who || '從底下上來的人。以前就住在這裡'}</em></span></div><p style="color:var(--ink);font-size:18px">「${p.say || '嗯？叫我嗎？'}」</p><p>${p.mood > .75 ? '心情很好' : p.mood > .4 ? '心情不錯' : '有點悶'}，${here}。最愛${fav.join('、')}。${p.item ? `帶著${ITEMS[p.item].name}。` : ''}</p>${play.wishBox(id)}<div class="row" style="flex-wrap:wrap"><button class="btn" style="flex:1 0 30%" data-v="chat">聊天</button>${sim.basket.flower ? '<button class="btn go" style="flex:1 0 30%" data-v="flower">送一朵花</button>' : ''}${sim.bag.map(i => `<button class="btn go" style="flex:1 0 30%" data-v="${i}">送${ITEMS[i].name}</button>`).join('')}</div>`, true);
+  const v = await ask(`<div class="who"><img src="${por[id]}" alt=""><span><b style="color:${colorOf(id)};font-size:22px">${esc(p.name)}</b><em style="color:var(--dim);font-size:15px">${d.who || '從底下上來的人。以前就住在這裡'}</em></span></div>${p.home ? `<p>住在${roomName(p.home)}。</p>` : ''}<p style="color:var(--ink);font-size:18px">「${p.say || '嗯？叫我嗎？'}」</p><p>${p.mood > .75 ? '心情很好' : p.mood > .4 ? '心情不錯' : '有點悶'}，${here}。最愛${fav.join('、')}。${p.item ? `帶著${ITEMS[p.item].name}。` : ''}</p>${bondsOf(id)}${play.wishBox(id)}<div class="row" style="flex-wrap:wrap"><button class="btn" style="flex:1 0 30%" data-v="chat">聊天</button>${sim.basket.flower ? '<button class="btn go" style="flex:1 0 30%" data-v="flower">送一朵花</button>' : ''}${sim.bag.map(i => `<button class="btn go" style="flex:1 0 30%" data-v="${i}">送${ITEMS[i].name}</button>`).join('')}</div>`, true);
   follow = null; if (v === 'chat' || v === 'flower') await play.person(id, v); else if (v) await give(v, id); view.look(view.to.x, view.to.y, wide());
 }
-$('#book').onclick = () => { if (busy || !$('#sheet').hidden) return; queue.push(async () => { const v = await ask(`<h2>${esc(sim.you)}的城</h2><p>住了 ${sim.folk.length} 個人，亮了 ${sim.dug} 間房。</p><div class="pp">${sim.folk.map(p => `<div><img src="${por[p.id]}" alt=""><span>${esc(p.name)}</span></div>`).join('')}</div><h2 style="font-size:19px">連在一起會發生的事 ${known.length}/${COMBOS.length}</h2><ul class="list">${COMBOS.map(c => known.includes(c.id) ? `<li>${c.name}</li>` : '<li class="no">還沒發現</li>').join('')}</ul><button class="btn" style="width:100%" data-v="new">放棄這座，蓋新的城</button>`, true); if (v === 'new' && await ask('<h2>這座城會不見喔</h2><p>發現過的事會留著，人和房間會重新開始。</p><div class="row"><button class="btn" data-v="">算了</button><button class="btn go" data-v="1">蓋新的</button></div>')) { playing = false; store.del('save'); location.reload(); } }); };
+const met = () => JSON.parse(store.get('met') || '[]');
+$('#book').onclick = () => { if (busy || !$('#sheet').hidden) return; queue.push(async () => { const v = await ask(`<h2>${esc(sim.you)}的城</h2><p>住了 ${sim.folk.length} 個人，亮了 ${sim.dug} 間房。</p><div class="pp">${sim.folk.map(p => `<div><img src="${por[p.id]}" alt=""><span>${esc(p.name)}</span></div>`).join('')}</div><h2 style="font-size:19px">敲過門、住下來的人 ${met().length}/${Object.keys(GUESTS).length}</h2><ul class="list">${Object.keys(GUESTS).map(g => met().includes(g) ? `<li>${GUESTS[g].name}</li>` : '<li class="no">還在路上</li>').join('')}</ul><h2 style="font-size:19px">連在一起會發生的事 ${known.length}/${COMBOS.length}</h2><ul class="list">${COMBOS.map(c => known.includes(c.id) ? `<li>${c.name}</li>` : '<li class="no">還沒發現</li>').join('')}</ul><button class="btn" style="width:100%" data-v="new">放棄這座，蓋新的城</button>`, true); if (v === 'new' && await ask('<h2>這座城會不見喔</h2><p>發現過的事會留著，人和房間會重新開始。</p><div class="row"><button class="btn" data-v="">算了</button><button class="btn go" data-v="1">蓋新的</button></div>')) { playing = false; store.del('save'); location.reload(); } }); };
 let muted = store.get('mute') === '1'; const sm = () => { A.mute(muted); $('#snd').classList.toggle('off', muted); }; $('#snd').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); sm(); }; sm();
 
 // ── 手指：拖曳看上下、兩指放大、點人 ──

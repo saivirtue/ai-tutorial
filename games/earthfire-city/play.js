@@ -1,11 +1,12 @@
 // 你動手做的事。每一件都要別人來：叫人過去、演出來、火才會變大
 import { ROOMS, FOLK, COLD } from './data.js';
 import { BASKET, DISHES, TASTE, PLAYS, ADLIB, TEA, TEACOLD, DREAMS, BOOKS, LETTERS, TOOLS, BATHS, COLORS, CHAT, FLOWER, WISHES, VERBS, HOWTO, STARNAMES, STARSAY, MOUSE } from './play-data.js';
+import { GUESTS } from './guests.js';
 import { cellX, cellY, toWorld } from './sim.js';
 
 export function makePlay(G) {
   const { view, A, say, ask, askName, panel, banner, tip, bubble, cam, wait, esc } = G, S = () => G.sim, por = id => G.por[id];
-  const kind = id => FOLK[id] ? id : 'cold', free = () => S().folk.filter(p => !S().tied(p)), rnd = a => a[Math.random() * a.length | 0];
+  const kind = id => FOLK[id] ? id : 'cold', G0 = id => GUESTS[id], taste = id => G0(id) ? { love: G0(id).love, yes: G0(id).eat[0], ok: G0(id).eat[1] } : TASTE[kind(id)], free = () => S().folk.filter(p => !S().tied(p)), rnd = a => a[Math.random() * a.length | 0];
   const near = (k, z = 1.9, dy = 1.3) => { const c = S().cells[k]; cam(cellX(c), cellY(c) + dy, z, 3.4); return [cellX(c), cellY(c)]; };
   const wishText = w => w.text.replace('{x}', BASKET[w.x]?.name).replace('{y}', S().get(w.y)?.name);
   const wishNote = t => S().wishes.filter(w => w.type === t).map(w => `<p class="want"><img src="${por(w.id)}" alt="">${esc(S().get(w.id)?.name)}：「${esc(wishText(w))}」</p>`).join('');
@@ -36,8 +37,8 @@ export function makePlay(G) {
       const v = await many('今天煮什麼？', `<p>挑兩樣丟進鍋子。煮過 ${S().dishes.length} 種，總共 ${Object.keys(DISHES).length} 種。</p>${wishNote('dish')}`, stockOf(true), 2, '下鍋', p => p.length < 2 ? '' : S().dishes.includes(p.slice().sort().join('+')) ? DISHES[p.slice().sort().join('+')][0] : '沒煮過的組合！'); if (!v) return;
       const [x, y] = near(k), ck = S().get('aqie'), off = await bring(k, [[ck && !S().tied(ck) ? ck : free()[0], ROOMS.kitchen.spots[0], 'cook']]); A.sfx('stir'); view.sparks(x, y + 1.2, .6, 6); await wait(1.3);
       const f0 = S().fire, d = S().cook(...v); G.gain(x, y + 1.2, S().fire - f0); A.sfx(d.fresh ? 'combo' : 'gift'); banner(d.name, d.desc, 2.6); await wait(2.4); off();
-      const id = await who(`${d.name}，端給誰？`, d.fresh ? '第一次煮出來的味道。' : '還是熱的。'); if (!id) return; const p = S().get(id), love = d.id.split('+').includes(TASTE[kind(id)].love); G.follow = id; view.slow = 4; p.mood = Math.min(1, p.mood + (love ? .4 : .2)); const pp = p.pose; p.pose = 'eat'; await wait(.9);
-      await say([[id, TASTE[kind(id)][love ? 'yes' : 'ok']]]); p.pose = pp; G.follow = null; if (love) { S().fire += 3; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 3); } S().grant('dish', [id], d.id);
+      const id = await who(`${d.name}，端給誰？`, d.fresh ? '第一次煮出來的味道。' : '還是熱的。'); if (!id) return; const p = S().get(id), love = d.id.split('+').includes(taste(id).love); G.follow = id; view.slow = 4; p.mood = Math.min(1, p.mood + (love ? .4 : .2)); const pp = p.pose; p.pose = 'eat'; await wait(.9);
+      await say([[id, taste(id)[love ? 'yes' : 'ok']]]); p.pose = pp; G.follow = null; if (love) { S().fire += 3; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 3); } S().grant('dish', [id], d.id);
     },
     async stage(k) {
       const n = await ask(`<h2>今天演什麼？</h2>${wishNote('play')}<div class="cards">${PLAYS.map((p, i) => `<button class="btn" data-v="${i}"><span>${p.name}<small>${p.a}，和${p.b}</small></span></button>`).join('')}</div>`, true); if (n === '') return; const P = PLAYS[n];
@@ -49,7 +50,7 @@ export function makePlay(G) {
     },
     async tea(k) {
       const v = await many('請哪兩個人喝茶？', `<p>只有兩個人的時候，才說得出口的話。</p>${wishNote('tea')}`, free().map(p => ({ v: p.id, img: por(p.id), name: p.name })), 2, '倒茶'); if (!v) return; near(k, 2.2); const off = await bring(k, v.map((id, i) => [S().get(id), ROOMS.tea.spots[i], 'tea']));
-      const key = v.slice().sort().join('+'), L = TEA[key], cold = v.find(i => !FOLK[i]), other = v.find(i => i !== cold), pal = !S().friends.some(f => f.slice().sort().join('+') === key); A.sfx('page'); await say(L || TEACOLD.map(([r, t]) => [r === 'A' ? cold : other, t]));
+      const key = v.slice().sort().join('+'), L = TEA[key], cold = v.find(i => !FOLK[i]), other = v.find(i => i !== cold), pal = !S().friends.some(f => f.slice().sort().join('+') === key); A.sfx('page'); await say(v.some(G0) ? S().bondUp(...v) : L || TEACOLD.map(([r, t]) => [r === 'A' ? cold : other, t]));
       if (pal) { S().friends.push(v); A.sfx('combo'); banner('變成好朋友了', '以後他們會自己去找對方', 2.4); } pay(k, pal ? 7 : 3); await wait(pal ? 1.8 : .4); off(); S().used('tea', 45); S().grant('tea', v);
     },
     async star(k) {
@@ -76,7 +77,7 @@ export function makePlay(G) {
       const v = await ask(`<h2>要在水裡加什麼？</h2><p>什麼都可以。後果自負。</p><div class="pp">${stockOf(false).map(i => `<button data-v="${i.v}"><img src="${i.img}" alt=""><span>${i.name}</span><small>${i.small}</small></button>`).join('')}</div>`, true); if (!v) return; S().basket[v]--; const [n, col, l] = BATHS[v], [x, y] = near(k, 2.1), a = S().get(l[0]), o = free().filter(p => p !== a), two = [a && !S().tied(a) ? a : null, ...o].filter(Boolean).slice(0, 2);
       const off = await bring(k, two.map((p, i) => [p, ROOMS.bath.spots[i], 'soak'])); A.sfx('splash'); view.tint(k, col); view.sparks(x, y + 1.1, .4, 8); banner(n, '', 2); await wait(1.5); await say(S().get(l[0]) ? [l] : [[two[0].id, '好香。可是有點怪。可是好香。']]); two.forEach(p => p.mood = 1); pay(k, 6); off(); two.forEach(p => { p.act = 'bath'; p.pose = 'soak'; p.yo = .33; p.until = S().t + 8; }); S().used('bath', 45);
     },
-    async bedroom(k) { const id = await who('看誰的夢？', `他要先睡著。${wishNote('dream')}`); if (!id) return; near(k, 2.1); const p = S().get(id), off = await bring(k, [[p, ROOMS.bedroom.spots[0], 'sleep']]); await wait(1.6); A.sfx('light'); const D = DREAMS[kind(id)], n = S().chats['d' + id] = (S().chats['d' + id] ?? -1) + 1; view.dim = .5; await say([['*', `${p.name}${D[n % D.length]}`]]); view.dim = undefined; pay(k, 5); off(); S().used('bedroom', 45); S().grant('dream', [id]); },
+    async bedroom(k) { const id = await who('看誰的夢？', `他要先睡著。${wishNote('dream')}`); if (!id) return; near(k, 2.1); const p = S().get(id), off = await bring(k, [[p, ROOMS.bedroom.spots[0], 'sleep']]); await wait(1.6); A.sfx('light'); const D = G0(id)?.dream || DREAMS[kind(id)], n = S().chats['d' + id] = (S().chats['d' + id] ?? -1) + 1; view.dim = .5; await say([['*', `${p.name}${D[n % D.length]}`]]); view.dim = undefined; pay(k, 5); off(); S().used('bedroom', 45); S().grant('dream', [id]); },
     async toys(k) { const c = S().cells[k], b = [-2, -1, 1, 2].filter(s => S().cells[`${c.f}:${s}`]?.state === 'built'), side = Math.sign(c.s), xs = b.filter(s => Math.abs(s) === 1 || b.includes(Math.sign(s))).map(s => cellX(S().cells[`${c.f}:${s}`])); mouse = { y: cellY(c), x: cellX(c), a: Math.min(...xs) - 1.8, b: Math.max(...xs) + 1.8, d: -side, end: view.time + 15, k }; near(k, xs.length > 1 ? 1.1 : 1.6); A.sfx('squeak'); tip('發條老鼠跑掉了！點它，把它抓回來', 8); S().used('toys', 45); },
     async post(k) { const v = await ask(`<h2>寫一封信</h2><p>不知道要寄給誰，所以寄給看到的人。</p><div class="cards">${LETTERS.send.map((t, i) => `<button class="btn" data-v="${i}"><span>「${t}」</span></button>`).join('')}</div>`, true); if (v === '') return; near(k, 1.6); A.sfx('page'); S().mail = { at: S().t + 40, n: S().letters }; banner('寄出去了', '信從最底下的門縫滑出去', 2.4); await wait(2); pay(k, 3); S().used('post', 30); },
     async lookout(k) { near(k, 1.5); A.sfx('bell'); await wait(1.6); cam(0, .9, 1.15, 2.4); let n = 0; for (const p of free()) { S().choose(p, '0:0'); n++; } tip('大家聽到鐘聲，都跑回來了', 5); pay(k, n); S().used('lookout', 70); },
@@ -90,8 +91,8 @@ export function makePlay(G) {
     can, why, run: (r, k) => V[r](k), wishText, bring,
     async person(id, v) {
       const p = S().get(id), kd = kind(id); G.follow = id; view.slow = 5;
-      if (v === 'chat') { const L = CHAT[kd], n = S().chats[id] = (S().chats[id] ?? -1) + 1; await say([[id, L[n % L.length]]]); if (S().t > (S().cool['c' + id] || 0)) { S().cool['c' + id] = S().t + 30; S().fire += 1; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 1); } p.mood = Math.min(1, p.mood + .1); }
-      if (v === 'flower') { S().basket.flower--; A.sfx('gift'); p.mood = 1; await say([[id, FLOWER[kd]]]); S().fire += 3; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 3); S().grant('flower', [id]); } G.follow = null;
+      if (v === 'chat') { const L = G0(id)?.chat || CHAT[kd], n = S().chats[id] = (S().chats[id] ?? -1) + 1; await say([[id, L[n % L.length]]]); if (S().t > (S().cool['c' + id] || 0)) { S().cool['c' + id] = S().t + 30; S().fire += 1; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 1); } p.mood = Math.min(1, p.mood + .1); }
+      if (v === 'flower') { S().basket.flower--; A.sfx('gift'); p.mood = 1; await say([[id, G0(id)?.flower || FLOWER[kd]]]); S().fire += 3; const P = view.actors[id].g.position; G.gain(P.x, P.y + 1, 3); S().grant('flower', [id]); } G.follow = null;
     },
     wishBox: id => S().wishes.filter(w => w.id === id).map(w => `<p class="want big">${esc(wishText(w))}<small>${HOWTO[w.type]}</small></p>`).join(''),
     done: w => WISHES[w.type].done,
