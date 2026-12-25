@@ -65,6 +65,9 @@ export function tick(S) {
   else if (S.kids.every(k => k.home)) S.done = 'win';
   else if (!S.kids.some(k => k.moved) && !S.ev.some(e => e[0] === 'gooseMove' || e[0] === 'gooseEat' || e[0] === 'turn' || e[0] === 'eat')) S.done = 'stuck';
   else if (S.t > 80) { S.done = 'stuck'; S.ev.push(['loop']); }
+  if (!S.done) { // 同一個樣子又出現一次＝會一直繞下去，馬上停（衝衝來回跑的時候）
+    const key = S.kids.map(k => `${k.r},${k.c},${k.dir},${k.home ? 1 : 0}`).join('|') + '/' + S.geese.map(q => `${q.r},${q.c},${q.eat}`).join('|') + '/' + S.items.bread.length;
+    S.seen = S.seen || new Map(); if (S.seen.has(key)) { S.done = 'stuck'; S.loopFrom = S.seen.get(key); S.ev.push(['loop']); } else S.seen.set(key, S.t); }
 }
 function step(S, k, n, why) { if (!n) return; k.r = n.r; k.c = n.c; k.moved = true; k.stuck = false; S.ev.push(['move', k, why]); if (S.M.at(n.r, n.c) === 'H') { k.home = true; S.ev.push(['home', k]); } }
 // 衝衝：往前衝；前面不能走就轉向（左右挑離家近的，都不行才回頭）

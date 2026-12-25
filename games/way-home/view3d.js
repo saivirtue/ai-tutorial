@@ -1,6 +1,6 @@
 // 回家的路：稍微俯瞰的 3D 小場景。規則不在這裡；這裡只負責把狀態畫出來
 import * as THREE from './vendor/three.bundle.js';
-import * as ART from './art.js?v=7';
+import * as ART from './art.js?v=8';
 
 const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647);
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }

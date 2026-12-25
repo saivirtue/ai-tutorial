@@ -1,8 +1,8 @@
 // 回家的路：畫面和操作。規則在 sim.js，關卡在 levels.js
-import { load, start, tick, lit, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=7';
-import { LEVELS } from './levels.js?v=7';
-import { createView } from './view3d.js?v=7';
-import * as ART from './art.js?v=7';
+import { load, start, tick, run, lit, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=8';
+import { LEVELS } from './levels.js?v=8';
+import { createView } from './view3d.js?v=8';
+import * as ART from './art.js?v=8';
 const $ = id => document.getElementById(id);
 const cv = $('cv'); const g = cv.getContext('2d'); const view = createView($('gl'));
 let W = 0, H = 0, DPR = 1;
@@ -15,9 +15,9 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catc
 // ---------- 一關的狀態 ----------
 let hintN = 0, villageOn = false, justLit = -1;
 let LV = 0, L = null, M = null, place = null, sel = null, S = null, phase = 'plan', phaseT = 0, tries = 0, tickT = 0, outcome = null;
-const TICK = 0.4;
+const TICK = 0.36; let loopFrom = Infinity; // 輸的時候如果是在繞圈圈，繞圈那段快轉
 let vk = [], vg = []; // 畫面上的小傢伙、大鵝（位置會內插）
-function setLevel(i) { LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
+function setLevel(i) { if (villageOn) closeVillage(); LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
   sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; view.build(M, L); resize(); setPlan(); buildTray(); levelCard(); }
 function placedAll() { const o = {}; for (const k in place) o[k] = place[k].map(p => ({ r: p.r, c: p.c })); return o; }
 function setPlan() { phase = 'plan'; phaseT = 0; outcome = null; S = start(M, placedAll());
@@ -95,7 +95,7 @@ cv.addEventListener('pointerdown', e => { if (!$('card').classList.contains('hid
 function lookAll(t) { for (const v of vk) v.look = { x: t.c - v.x, y: t.r - v.y }; }
 function react(k, t) { const v = k === 'bread' ? vk.find(v => v.k.t === 'bun') : k === 'lamp' ? vk.find(v => v.k.t === 'shy') : null; if (v) bubble(v, k === 'bread' ? '麵、麵包！' : '亮、亮了……', 1.3); }
 go.addEventListener('click', () => {
-  if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
+  if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; const pre = run(M, placedAll()); loopFrom = pre.loopFrom ?? Infinity; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
   if (phase === 'end') { if (outcome === 'win') openVillage(); else setPlan(); } });
 function hintList() { const out = []; for (const k in L.sol) for (const [r, c] of L.sol[k]) out.push({ k, r, c }); return out; }
 function hintUi() { $('hint').classList.toggle('hide', !(tries >= 1 && !SV.done.includes(LV) && hintN < hintList().length)); }
@@ -125,21 +125,22 @@ function doTick() { const before = S.kids.map(k => ({ r: k.r, c: k.c })), gb = S
     if (e === 'splash' && v) { sfx.splash(); v.wet = 1; }
     if (e === 'honk' && v) { sfx.honk(); const q2 = vg.find(x => Math.abs(x.q.r - a.r) + Math.abs(x.q.c - a.c) === 1); if (q2) q2.honk = 1; }
     if (e === 'stuck' && v) bubble(v, a.t === 'shy' ? '好黑……' : '過、過不去……', 1.6); }
+  if (S.t === loopFrom) { const d = vk.find(v => v.k.t === 'dash' && !v.k.home); if (d) bubble(d, '咦？又繞回來了？', 1.6); }
   if (S.done) finish(); }
 function finish() { phase = 'end'; phaseT = 0; outcome = S.done; setTimeout(hintUi, 50);
   if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) { SV.done.push(LV); justLit = LV; } save();
     const last = LV === LEVELS.length - 1; tell(`${last ? '全部都回家了。' : '大家都到家了！'}${tries === 1 ? '一次就成功。' : `試了 ${tries} 次。`}${last ? '<br><small style="opacity:.75">目前就到這裡，更多關卡做好會再加進來</small>' : ''}`); go.textContent = '回村子'; go.classList.remove('calm'); return; }
   setTimeout(sfx.cry, 300); const bad = []; for (const v of vk) { const k = v.k; if (k.home) continue; v.mood = 'cry';
     if (k.fail) { bad.push(`${KIDS[k.t].n}${WHY[k.fail]}`); bubble(v, k.fail === 'water' ? '咕嚕……' : '嗚哇！', 2.2); }
-    else if (S.ev.some(e => e[0] === 'loop')) bad.push(`${KIDS[k.t].n}一直繞圈圈`);
+    else if (k.t === 'dash' && S.ev.some(e => e[0] === 'loop')) bad.push('衝衝一直繞圈圈，停不下來，也回不了家');
     else bad.push(k.t === 'shy' ? '小怯走到最後一塊亮的地方，就不敢再往前了' : k.t === 'bun' ? '饅頭走不過去了' : '衝衝停住了'); }
   tell(`${bad.slice(0, 2).join('<br>')}<br><small style="opacity:.75">換個地方放，再試一次</small>`); go.textContent = '再試一次'; go.classList.remove('calm'); }
 
 // ---------- 更新 ----------
 let last = performance.now(), T = 0;
 function update(dt) { T += dt; phaseT += dt;
-  if (phase === 'run' && (tickT -= dt) <= 0) { tickT += TICK; doTick(); }
-  const p = phase === 'run' ? Math.min(1, 1 - tickT / TICK) : 1, e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+  const TK = S && S.t >= loopFrom ? 0.22 : TICK; if (phase === 'run' && (tickT -= dt) <= 0) { tickT += TK; doTick(); }
+  const p = phase === 'run' ? Math.max(0, Math.min(1, 1 - tickT / TK)) : 1, e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
   for (const v of vk) { const k = v.k; v.x = v.fx + (k.c - v.fx) * e; v.y = v.fy + (k.r - v.fy) * e; if (phase !== 'plan') { v.fx = v.x === k.c ? k.c : v.fx; } v.walking = phase === 'run' && p < 1 && (Math.abs(k.c - v.fx) + Math.abs(k.r - v.fy) > 0) && !k.home; v.step += dt * (v.walking ? 5 : 0); v.seed = k.i;
     if (v.sayT > 0 && (v.sayT -= dt) <= 0) v.say = null; if ((v.blink -= dt) < -0.12) v.blink = 2 + Math.random() * 2.5; v.chew = Math.max(0, v.chew - dt * 1.2); v.wet = Math.max(0, v.wet - dt * 0.15);
     if (k.home) v.inH = Math.min(1, v.inH + dt * (p >= 1 ? 2.5 : 0));
