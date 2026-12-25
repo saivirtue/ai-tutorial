@@ -28,5 +28,6 @@ node tools/simulate.mjs            # 調數字以後跑一次
 pip install bpy opencv-python-headless
 python tools/chars.py assets/chars.glb
 python tools/rooms.py assets 1024 72 kitchen   # 不寫房間名稱＝全部重烤（約 30 分鐘）
+python tools/pack.py assets        # 最後一定要跑：把模型包成公開連結也拿得到的格式
 ```
 網址加 `?speed=3` 會加快。存檔在瀏覽器裡。three.js 授權見 `vendor/THREE-LICENSE`。

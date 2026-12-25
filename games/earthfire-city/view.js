@@ -117,12 +117,17 @@ export class View {
     this.shadowGeo = new T.PlaneGeometry(.95, .7).rotateX(-PI / 2); this.shadowMat = new T.MeshBasicMaterial({ map: glowTex('rgba(10,5,20,1)', 'rgba(10,5,20,0)'), transparent: true, opacity: .75, depthWrite: false }); this.glow = glowTex(); this.blue = glowTex('rgba(200,225,255,1)', 'rgba(110,150,255,0)');
   }
   async load(progress) {
-    const L = this.L = new T.GLTFLoader(), X = this.X = new T.TextureLoader(); this.src = {}; let n = 0; const first = ['hearth', 'shaft', 'ruin'], tick = () => progress(++n / 4);
-    const chars = L.loadAsync('assets/chars.glb').then(g => { this.parts = {}; this.items = {}; g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'item') this.items[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } tick(); });
+    this.L = new T.GLTFLoader(); const X = this.X = new T.TextureLoader(); this.src = {}; let n = 0; const first = ['hearth', 'shaft', 'ruin'], tick = () => progress(++n / 4);
+    const chars = this.model('chars').then(g => { this.parts = {}; this.items = {}; g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'item') this.items[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } tick(); });
     await Promise.all([chars, ...first.map(f => this.room(f).then(tick))]);
     this.world(); ['gate', 'door', 'kitchen', 'tea', 'garden', 'bedroom', 'library', 'star', 'bath', 'forge', 'stage', 'tailor', 'cellar', 'coop', 'toys', 'post', 'tree', 'lake', 'greenhouse', 'lookout', 'windmill'].reduce((p, k) => p.then(() => this.room(k)).catch(() => 0), Promise.resolve());
   }
-  room(k) { return this.src[k] ||= Promise.all([this.L.loadAsync(`assets/${k}.glb`), this.X.loadAsync(`assets/${k}.jpg`)]).then(([g, t]) => { t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; let geo; g.scene.traverse(o => { if (o.isMesh) geo = o.geometry; }); return { geo, t }; }).catch(e => { delete this.src[k]; throw e; }); }
+  // 模型包在 .json 裡（見 tools/pack.py）；網路斷一下會自己再試兩次
+  async model(k, tries = 3) {
+    try { const r = await fetch(`assets/${k}.json`); if (!r.ok) throw Error(`${k} ${r.status}`); const s = atob((await r.json()).glb), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return await this.L.parseAsync(b.buffer, ''); }
+    catch (e) { if (tries < 2) throw e; await new Promise(r => setTimeout(r, 700)); return this.model(k, tries - 1); }
+  }
+  room(k) { return this.src[k] ||= Promise.all([this.model(k), this.X.loadAsync(`assets/${k}.jpg`)]).then(([g, t]) => { t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; let geo; g.scene.traverse(o => { if (o.isMesh) geo = o.geometry; }); return { geo, t }; }).catch(e => { delete this.src[k]; throw e; }); }
   async place(key, k, x, y, flip, lit = true) {
     const s = await this.room(k), m = new T.Mesh(s.geo, new T.MeshBasicMaterial({ map: s.t })); m.position.set(x, y, 0); if (flip) m.scale.x = -1; const old = this.rooms[key]; if (old) this.scene.remove(old.m);
     const o = this.rooms[key] = { m, k, lit, v: old ? old.v : 0, x, y, hw: k === 'hearth' || k === 'gate' ? 5.2 : k === 'lake' ? 4.6 : k === 'shaft' ? .65 : k === 'door' ? 0 : 2.3, h: k === 'tree' ? 2 * FH : FH }; m.material.color.setScalar(o.v); this.scene.add(m);
