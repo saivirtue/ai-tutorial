@@ -1,0 +1,5 @@
+<!doctype html><meta charset=utf-8><base href="../"><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id=cv></canvas><script type=module>
+import * as W from '../js/world.js'; import { Actor, stepActors } from '../js/actors.js'; import { enter } from '../js/rooms.js';
+await W.loadAll(); W.view.lock = 1; const q = new URLSearchParams(location.search), id = q.get('r'), R = enter(id, { lights: +q.get('l') || 0 }, ['托馬', '艾拉', '布洛', '妮雅', '老山', '凱', '瑪瑟', '提姆', '洛珊', '戈德', '小麥', '伊凡', '茱恩', '巴特', '希拉', '歐文']);
+if (q.get('c')) W.ash.uAll.value = 1; const [x, z] = R.at; ['mona', 'fia', 'al', 'rock'].forEach((k, i) => { const a = new Actor(k, { x: x + (i % 2 ? 1 : -0.6) * (i > 1 ? 1.2 : 0.6), z: z + i * 0.7, dir: Math.PI }); if (k === 'al') { a.hold('l', 'lantern'); W.lantern.position.set(a.x, 1.5, a.z + 0.4); W.lantern.intensity = 14; } });
+const wide = q.get('w'); Object.assign(W.cam, wide ? { tx: 0, tz: -1, td: 38, tp: 0.8 } : { tx: +(q.get('x') || 0), tz: +(q.get('z') || 0), td: 27, tp: 0.8 }); W.camSnap(); stepActors(0.3); for (let i = 0; i < 3; i++) { stepActors(0.03); R.tick && R.tick(); W.frame(0.4); } document.title = 'ok'; </script>

@@ -1,0 +1,6 @@
+<!doctype html><meta charset=utf-8><base href="../"><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id=cv></canvas><script type=module>
+import * as W from '../js/world.js'; import { Actor, LOOK, stepActors } from '../js/actors.js';
+await W.loadAll(); W.scene.background.set(0x606a78); W.scene.fog = null; W.hemi.intensity = 2; W.sun.intensity = 2; W.view.lock = 1;
+const K = Object.keys(LOOK), n = 11; K.forEach((k, i) => { const a = new Actor(k, { x: (i % n - 5) * 1.75, z: Math.floor(i / n) * 3.4 - 3 }); a.dir = 0.2; });
+['a', 'b', 'c', 'd', 'a2'].forEach((k, i) => new Actor('s' + i, { skel: k, x: (i - 2) * 1.75 + 5, z: 3.8 + 3.4 }));
+Object.assign(W.cam, { tx: 0, tz: 1, td: 34, tp: 0.6 }); W.camSnap(); stepActors(0.3); for (let i = 0; i < 3; i++) { stepActors(0.03); W.frame(0.03); } document.title = 'ok'; </script>
