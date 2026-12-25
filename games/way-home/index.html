@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1d1a33">
+<title>回家的路</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #1d1a33; color: #fff6e8; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #top { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 14px); text-align: center; pointer-events: none; }
+  #top h1 { font-size: 22px; letter-spacing: 4px; font-weight: 700; text-shadow: 0 2px 8px #0008; }
+  #top p { margin-top: 4px; font-size: 14px; opacity: .8; min-height: 20px; transition: opacity .3s; }
+  #bar { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 16px); display: flex; gap: 12px; justify-content: center; align-items: center; padding: 0 18px; }
+  .tray { display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 14px; border-radius: 18px; background: #2d2850; border: 2px solid #4a4380; font-size: 15px; transition: transform .1s, border-color .2s, opacity .2s; }
+  .tray.on { border-color: #ffd27a; box-shadow: 0 0 16px #ffd27a66; }
+  .tray.used { opacity: .45; }
+  .tray canvas { position: static; width: 34px; height: 34px; }
+  #go { height: 58px; min-width: 128px; border: 0; border-radius: 18px; background: linear-gradient(#ffcf6e, #f0a040); color: #3a2410; font-size: 20px; font-weight: 800; letter-spacing: 3px; box-shadow: 0 4px 0 #b86f1e, 0 6px 16px #0006; font-family: inherit; }
+  #go:active, .tray:active { transform: translateY(2px) scale(.97); }
+  #go.calm { background: #3a3466; color: #fff6e8; box-shadow: 0 4px 0 #24204a; }
+  #say { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 86px); width: min(360px, 92vw); text-align: center; font-size: 15px; line-height: 1.5; color: #fff6e8; opacity: 0; transition: opacity .4s; pointer-events: none; text-shadow: 0 1px 4px #000a; }
+  #say.on { opacity: 1; }
+  #cover { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: radial-gradient(circle at 50% 40%, #3a3168, #1d1a33 70%); transition: opacity .6s; z-index: 5; }
+  #cover.hide { opacity: 0; pointer-events: none; }
+  #cover h2 { font-size: 34px; letter-spacing: 8px; }
+  #cover p { font-size: 15px; opacity: .8; line-height: 1.7; text-align: center; }
+  #cover button { margin-top: 18px; height: 56px; padding: 0 40px; border: 0; border-radius: 18px; background: linear-gradient(#ffcf6e, #f0a040); color: #3a2410; font-size: 20px; font-weight: 800; letter-spacing: 4px; box-shadow: 0 4px 0 #b86f1e; font-family: inherit; }
+  #cover small { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 18px); font-size: 12px; opacity: .45; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="top"><h1>回家的路</h1><p id="sub"></p></div>
+<div id="say"></div>
+<div id="bar">
+  <div class="tray on" id="tray"><canvas id="lampIcon" width="68" height="68"></canvas><span id="trayT">燈 ×1</span></div>
+  <button id="go">出發</button>
+</div>
+<div id="cover">
+  <h2>回家的路</h2>
+  <p>天黑了。小傢伙們要回家。<br>你不能牽他們走，<br>只能幫他們放一點東西。</p>
+  <button id="start">開始</button>
+  <small>樣子測試・一個角色、一個房間</small>
+</div>
+<script type="module" src="game.js?v=1"></script>
+</body>
+</html>
