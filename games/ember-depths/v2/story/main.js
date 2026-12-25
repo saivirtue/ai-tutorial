@@ -286,7 +286,7 @@ async function chapterEnd() { const C = SV.ch;
   await new Promise(res => fight.more({ q: M3(typeof F.q === 'function' ? F.q(mira()) : F.q) }, res));
   SV.endings[K] = 1; SV.done = 1; SV.lastEnd = K; save();
   await story(typeof F.card === 'function' ? F.card(mira()) : F.card, { slow: 2600 });
-  await story(['餘燼地城', `<small>你看過的結局：${Object.keys(SV.endings).length}／3</small>`, Object.keys(SV.endings).length < 3 ? '<small>新的冬天，可以再走一次</small>' : '<small>謝謝你走到這裡</small>'], { big: 1, slow: 2400 });
+  await story(['第四十七個', `<small>你看過的結局：${Object.keys(SV.endings).length}／3</small>`, Object.keys(SV.endings).length < 3 ? '<small>新的冬天，可以再走一次</small>' : '<small>謝謝你走到這裡</small>'], { big: 1, slow: 2400 });
   location.reload(); return 'end'; }
 // 輸了：被拖回井口
 async function fell() { const C = SV.ch; SV.returns++; SV.falls++;
