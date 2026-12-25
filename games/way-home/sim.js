@@ -10,7 +10,7 @@ export const ITEMS = {
 export const KIDS = {
   shy: { n: '小怯', d: '怕黑，只走有光的地方。', g: '也不敢走到大鵝旁邊。' },
   bun: { n: '饅頭', d: '看到麵包就先去吃。太重了，不敢走木板。', g: '也不敢走到大鵝旁邊。' },
-  dash: { n: '衝衝', d: '只會往前衝，撞到東西才轉彎（挑離家近的那邊）。不看路，會掉進水裡。', g: '也會衝到大鵝旁邊被嚇到。' },
+  dash: { n: '衝衝', d: '只會往前衝，撞到東西（也包括別的小傢伙）才轉彎，挑離家近的那邊。不看路，會掉進水裡。', g: '也會衝到大鵝旁邊被嚇到。' },
 };
 export const GOOSE_D = '大鵝：誰走到牠旁邊，就把誰嚇回原地。看到三步內有麵包，會游過去吃。';
 
@@ -69,7 +69,7 @@ export function tick(S) {
 function step(S, k, n, why) { if (!n) return; k.r = n.r; k.c = n.c; k.moved = true; k.stuck = false; S.ev.push(['move', k, why]); if (S.M.at(n.r, n.c) === 'H') { k.home = true; S.ev.push(['home', k]); } }
 // 衝衝：往前衝；前面不能走就轉向（左右挑離家近的，都不行才回頭）
 function dash(S, k) { const M = S.M, fwd = (d) => ({ r: k.r + D4[d][0], c: k.c + D4[d][1] });
-  const enter = (r, c) => { const t = M.at(r, c); return !has(S.items.fence, r, c) && !gooseAt(S, r, c) && (t === '.' || t === 'H' || t === '~'); };
+  const enter = (r, c) => { const t = M.at(r, c); return !has(S.items.fence, r, c) && !gooseAt(S, r, c) && !S.kids.some(o => o !== k && !o.home && !o.fail && o.r === r && o.c === c) && (t === '.' || t === 'H' || t === '~'); };
   let n = fwd(k.dir);
   if (!enter(n.r, n.c)) { const man = p => Math.abs(p.r - M.home.r) + Math.abs(p.c - M.home.c), opts = [(k.dir + 3) % 4, (k.dir + 1) % 4].filter(d => { const p = fwd(d); return enter(p.r, p.c); }).sort((a, b) => man(fwd(a)) - man(fwd(b)));
     const nd = opts.length ? opts[0] : (k.dir + 2) % 4; k.dir = nd; S.ev.push(['turn', k]); n = fwd(nd); if (!enter(n.r, n.c)) return; }
