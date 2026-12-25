@@ -8,28 +8,31 @@ export const ITEMS = {
   fence: { n: '柵欄', on: '.' },
 };
 export const KIDS = {
-  shy: { n: '小怯', d: '怕黑，只走有光的地方。', g: '也不敢走到大鵝旁邊。' },
-  bun: { n: '饅頭', d: '看到麵包就先去吃。太重了，不敢走木板。', g: '也不敢走到大鵝旁邊。' },
-  dash: { n: '衝衝', d: '只會往前衝，撞到東西（也包括別的小傢伙）才轉彎，挑離家近的那邊。不看路，會掉進水裡。', g: '也會衝到大鵝旁邊被嚇到。' },
+  shy: { n: '小怯', d: '怕黑，只走有光的地方。', d2: '長大了一點：敢走到亮光旁邊的一格。', g: '也不敢走到大鵝旁邊。' },
+  bun: { n: '饅頭', d: '看到麵包就先去吃。太重了，不敢走木板。', d2: '看到麵包就先去吃。長大了一點：敢走木板了。', g: '也不敢走到大鵝旁邊。' },
+  dash: { n: '衝衝', d: '只會往前衝，撞到東西（也包括別的小傢伙）才轉彎，挑離家近的那邊。不看路，會掉進水裡。', d2: '只會往前衝，撞到東西才轉彎。長大了一點：看到水會轉彎，不會再掉下去。', g: '也會衝到大鵝旁邊被嚇到。' },
 };
 export const GOOSE_D = '大鵝：誰走到牠旁邊，就把誰嚇回原地。看到三步內有麵包，會游過去吃。';
 
 export function load(L) {
   const R = L.map.length, C = L.map[0].length, at = (r, c) => (r < 0 || c < 0 || r >= R || c >= C) ? '#' : L.map[r][c];
-  let home = null, posts = []; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { if (at(r, c) === 'H') home = { r, c }; if (at(r, c) === 'f') posts.push({ r, c }); }
-  return { L, R, C, at, home, posts, lights: L.lights || [] };
+  let home = null, posts = [], old = []; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { if (at(r, c) === 'H') home = { r, c }; if (at(r, c) === 'f') posts.push({ r, c }); if (at(r, c) === 'h') old.push({ r, c }); }
+  return { L, R, C, at, home, posts, old, lights: L.lights || [], grow: L.grow || {}, fixed: L.fixed || {} };
 }
 
-// 開一局：place＝{ lamp:[{r,c}], bread:[...], plank:[...], fence:[...] }
+// 開一局：place＝{ lamp:[{r,c}], bread:[...], plank:[...], fence:[...] }；L.fixed＝前一段留下來的東西（拿不走）
 export function start(M, place) {
   const S = { M, t: 0, items: { lamp: [], bread: [], plank: [], fence: [] }, kids: [], geese: [], done: null, ev: [] };
   for (const k in place) S.items[k] = place[k].map(p => ({ r: p.r, c: p.c }));
+  for (const k in M.fixed) S.items[k] = [...S.items[k], ...M.fixed[k].map(p => ({ r: p.r, c: p.c, fixed: true }))];
   S.kids = M.L.kids.map((k, i) => ({ i, t: k.t, r: k.r, c: k.c, r0: k.r, c0: k.c, dir: k.dir ?? 0, home: false, fail: null, stuck: false, ate: 0, moved: false }));
   S.geese = (M.L.geese || []).map(g => ({ r: g.r, c: g.c, eat: 0 }));
   return S;
 }
 const has = (list, r, c) => list.some(p => p.r === r && p.c === c);
-export const lit = (S, r, c) => { const M = S.M; return [M.home, ...M.posts, ...M.lights, ...S.items.lamp].some(s => Math.abs(s.r - r) <= 1 && Math.abs(s.c - c) <= 1); };
+export const lit = (S, r, c) => { const M = S.M; return [M.home, ...M.posts, ...M.old, ...M.lights, ...S.items.lamp].some(s => Math.abs(s.r - r) <= 1 && Math.abs(s.c - c) <= 1); };
+// 小怯敢不敢走：亮的地方；長大以後，亮光旁邊一格也敢
+export const shyOk = (S, r, c) => lit(S, r, c) || (!!S.M.grow.shy && D4.some(([a, b]) => lit(S, r + a, c + b)));
 const gooseAt = (S, r, c) => S.geese.some(g => g.r === r && g.c === c);
 export const nearGoose = (S, r, c) => S.geese.some(g => Math.abs(g.r - r) + Math.abs(g.c - c) === 1);
 // 小傢伙能不能站上去（不管怕不怕）
@@ -52,7 +55,7 @@ export function tick(S) {
     else if (tgt) { const n = firstStep(B, tgt); if (n) { g.r = n.r; g.c = n.c; S.ev.push(['gooseMove', g]); } } }
   for (const k of S.kids) { k.moved = false; if (k.home || k.fail) continue;
     if (k.t === 'dash') { dash(S, k); continue; }
-    const okBase = (r, c) => ground(S, r, c) && !nearGoose(S, r, c) && (k.t !== 'shy' || lit(S, r, c)) && (k.t !== 'bun' || !has(S.items.plank, r, c));
+    const okBase = (r, c) => ground(S, r, c) && !nearGoose(S, r, c) && (k.t !== 'shy' || shyOk(S, r, c)) && (k.t !== 'bun' || M.grow.bun || !has(S.items.plank, r, c));
     const B = bfs(S, k, okBase);
     if (k.t === 'bun') { // 先吃麵包
       const here = S.items.bread.find(b => b.r === k.r && b.c === k.c); if (here) { S.items.bread = S.items.bread.filter(b => b !== here); k.ate++; k.stuck = false; S.ev.push(['eat', k]); continue; }
@@ -72,7 +75,7 @@ export function tick(S) {
 function step(S, k, n, why) { if (!n) return; k.r = n.r; k.c = n.c; k.moved = true; k.stuck = false; S.ev.push(['move', k, why]); if (S.M.at(n.r, n.c) === 'H') { k.home = true; S.ev.push(['home', k]); } }
 // 衝衝：往前衝；前面不能走就轉向（左右挑離家近的，都不行才回頭）
 function dash(S, k) { const M = S.M, fwd = (d) => ({ r: k.r + D4[d][0], c: k.c + D4[d][1] });
-  const enter = (r, c) => { const t = M.at(r, c); return !has(S.items.fence, r, c) && !gooseAt(S, r, c) && !S.kids.some(o => o !== k && !o.home && !o.fail && o.r === r && o.c === c) && (t === '.' || t === 'H' || t === '~'); };
+  const enter = (r, c) => { const t = M.at(r, c); return !has(S.items.fence, r, c) && !gooseAt(S, r, c) && !S.kids.some(o => o !== k && !o.home && !o.fail && o.r === r && o.c === c) && (t === '.' || t === 'H' || (t === '~' && (!M.grow.dash || has(S.items.plank, r, c)))); };
   let n = fwd(k.dir);
   if (!enter(n.r, n.c)) { const man = p => Math.abs(p.r - M.home.r) + Math.abs(p.c - M.home.c), opts = [(k.dir + 3) % 4, (k.dir + 1) % 4].filter(d => { const p = fwd(d); return enter(p.r, p.c); }).sort((a, b) => man(fwd(a)) - man(fwd(b)));
     const nd = opts.length ? opts[0] : (k.dir + 2) % 4; k.dir = nd; S.ev.push(['turn', k]); n = fwd(nd); if (!enter(n.r, n.c)) return; }

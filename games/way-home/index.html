@@ -44,6 +44,8 @@
   #card .who { display: flex; gap: 10px; align-items: center; margin: 8px 0; }
   #card .who canvas { position: static; width: 60px; height: 60px; flex: none; }
   #card .who b { font-size: 16px; } #card .who em { font-style: normal; font-size: 11px; background: #ffd27a; color: #3a2410; border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+  #card .story { font-size: 14px; line-height: 1.6; color: #ffe6b8; margin: 4px 0 10px; }
+  #card .who.grow { background: #ffd27a22; border-radius: 12px; padding: 4px; box-shadow: 0 0 0 1px #ffd27a66; }
   #card .who p { font-size: 13.5px; line-height: 1.5; opacity: .85; margin-top: 2px; }
   #card .its { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 4px; }
   #card .its span { display: flex; flex-direction: column; align-items: center; font-size: 14px; background: #1f1b3d; border-radius: 12px; padding: 6px 10px; min-width: 96px; }
@@ -67,7 +69,7 @@
 <div id="say"></div>
 <div id="tools2"><button class="ic" id="vil">⌂</button><button class="ic" id="snd">🔈</button></div>
 <div id="tools"><button class="ic hide" id="hint">💡</button><button class="ic" id="again">↺</button><button class="ic" id="info">?</button></div>
-<div id="village" class="hide"><canvas id="vcv"></canvas><div class="vt"><h2>小村子</h2><p id="vsub"></p></div></div>
+<div id="village" class="hide"><canvas id="vcv"></canvas><div class="vt"><h2>回家的路</h2><p id="vsub"></p></div></div>
 <div id="card" class="hide"><div class="in"></div></div>
 <div id="bar">
   <div id="trays"></div>
@@ -75,10 +77,10 @@
 </div>
 <div id="cover">
   <h2>回家的路</h2>
-  <p>天黑了。小傢伙們要回家。<br>你不能牽他們走，<br>只能幫他們放一點東西。</p>
+  <p>小怯在森林裡迷路了，家在很遠的村子。<br>一晚走一段路。你不能牽他走，<br>只能幫他放一點東西——<br>放下的東西會一直留在路上。</p>
   <button id="start">開始</button>
-  <small>目前十二關</small>
+  <small>第一章・森林（十二晚）</small>
 </div>
-<script type="module" src="game.js?v=8"></script>
+<script type="module" src="game.js?v=9"></script>
 </body>
 </html>

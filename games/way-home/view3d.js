@@ -1,6 +1,6 @@
 // 回家的路：稍微俯瞰的 3D 小場景。規則不在這裡；這裡只負責把狀態畫出來
 import * as THREE from './vendor/three.bundle.js';
-import * as ART from './art.js?v=8';
+import * as ART from './art.js?v=9';
 
 const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647);
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -20,7 +20,8 @@ export function createView(glCanvas) {
   const hemi = new THREE.HemisphereLight(0x8a9cff, 0x2a2244, 1), moon = new THREE.DirectionalLight(0xb8c4ff, 0.6); moon.position.set(-3, 6, 2); scene.add(hemi, moon);
   const pool = Array.from({ length: 8 }, () => { const l = new THREE.PointLight(0xffc070, 0, 3.4, 1.6); scene.add(l); return l; });
   let level = null, R = 8, C = 6, W = 1, H = 1, top = 86, bot = 172;
-  const X = c => c - (C - 1) / 2, Z = r => r - (R - 1) / 2;
+  const PR = 8, X = c => c - (C - 1) / 2, Z = r => r - (PR - 1) / 2; // 只有上面 8 排是這一段；下面幾排是前一晚走過的路
+  let focus = 0, focusV = 0, camBase = new THREE.Vector3(), tgtBase = new THREE.Vector3(), houses = [];
   let root = new THREE.Group(); scene.add(root);
   let shade = [], marks = [], gooseMarks = [], hintMarks = [], pokeable = {}, kidS = [], gooseS = [], shadows = [], itemsG = new THREE.Group(), itemsKey = '', house = null, smoke = [], flies = null, flyData = [], ripples = [];
   scene.add(itemsG);
@@ -43,9 +44,9 @@ export function createView(glCanvas) {
     else if (k < 0.36) { for (let i = 0; i < 3; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.1, 3), mat('tuft', () => lam(0x5aa84a))); const a = rnd() * 7; t.position.set(Math.cos(a) * 0.32, 0.05, Math.sin(a) * 0.32); g.add(t); } }
     else { const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.05, 0), mat('peb', () => lam(0x8a8f9a, { flatShading: true }))); const a = rnd() * 7; s.position.set(Math.cos(a) * 0.34, 0.025, Math.sin(a) * 0.34); g.add(s); }
     g.position.set(x, 0, z); return g; }
-  function mkHouse(x, z) { const g = new THREE.Group();
+  function mkHouse(x, z, roofCol) { const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.5), lam(0x9a6a48)); body.position.y = 0.21; g.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.36, 4), lam(0xc0503e, { flatShading: true })); roof.position.y = 0.6; roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.85); g.add(roof);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.36, 4), lam(roofCol ?? 0xc0503e, { flatShading: true })); roof.position.y = 0.6; roof.rotation.y = Math.PI / 4; roof.scale.set(1, 1, 0.85); g.add(roof);
     const chim = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.09), lam(0x7a5a4a)); chim.position.set(0.17, 0.68, -0.06); g.add(chim);
     const doorM = new THREE.MeshLambertMaterial({ color: 0x4a2e20, emissive: 0xffc060, emissiveIntensity: 0 }), door = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.02), doorM); door.position.set(0.1, 0.13, 0.255); g.add(door);
     const winM = new THREE.MeshLambertMaterial({ color: 0x302010, emissive: 0xffd27a, emissiveIntensity: 0.7 }), win = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.02), winM); win.position.set(-0.14, 0.24, 0.255); g.add(win);
@@ -67,9 +68,10 @@ export function createView(glCanvas) {
   function mkMush(x, z) { const g = new THREE.Group(); for (const [dx, dz, s] of [[0, 0, 1], [0.08, 0.05, 0.6]]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02 * s, 0.025 * s, 0.07 * s, 6), lam(0xe8e0c8)); st.position.set(dx, 0.035 * s, dz); g.add(st); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8ce6ff })); cap.position.set(dx, 0.07 * s, dz); g.add(cap); }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x60d0ff, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(0.45, 0.45, 1); halo.position.y = 0.08; g.add(halo); g.position.set(x - 0.32, 0, z + 0.3); return g; }
 
-  function build(M, L) { level = { M, L }; R = M.R; C = M.C; scene.remove(root); root = new THREE.Group(); scene.add(root); shade = []; marks = []; gooseMarks = []; hintMarks = []; pokeable = {}; ripples = []; smoke = [];
+  function build(M, L, opts = {}) { level = { M, L }; R = M.R; C = M.C; houses = []; house = null; scene.remove(root); root = new THREE.Group(); scene.add(root); shade = []; marks = []; gooseMarks = []; hintMarks = []; pokeable = {}; ripples = []; smoke = [];
     for (const s of [...kidS, ...gooseS]) scene.remove(s.sp); for (const s of shadows) scene.remove(s); kidS = []; gooseS = []; shadows = []; itemsKey = '';
-    const base = new THREE.Mesh(new THREE.BoxGeometry(C + 0.5, 0.5, R + 0.5), lam(0x1b3324)); base.position.y = -0.55; root.add(base);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(C + 0.5, 0.5, R + 0.5), lam(0x1b3324)); base.position.set(0, -0.55, Z((R - 1) / 2)); root.add(base);
+    if (opts.extra) for (const k in opts.extra) for (const p of opts.extra[k]) root.add(itemMesh(k, p));
     const soil = lam(0x5a4030), soilD = lam(0x3e2c22);
     const grassM = [0x4f9a48, 0x58a650, 0x4a9244, 0x55a04c].map(c => lam(c)), bushTop = lam(0x2e5a32), waterBed = lam(0x1e3a5a);
     const tileGeo = new THREE.BoxGeometry(0.96, 0.32, 0.96), waterGeo = new THREE.BoxGeometry(1, 0.2, 1), planeGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
@@ -77,7 +79,7 @@ export function createView(glCanvas) {
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const t = M.at(r, c), x = X(c), z = Z(r), seed = r * 31 + c * 7 + (L.name || '').length * 101;
       if (t === '~') { const bed = new THREE.Mesh(waterGeo, waterBed); bed.position.set(x, -0.42, z); root.add(bed); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat('water', () => new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.92, emissive: 0x102848 }))); w.position.set(x, -0.12, z); root.add(w); }
       else { const top = t === '#' ? bushTop : grassM[(r * 7 + c * 13) % 4]; const m = new THREE.Mesh(tileGeo, [soil, soil, top, soilD, soil, soil]); m.position.set(x, -0.16, z); root.add(m);
-        if (t === '#') { const o = tree(seed, x, z, true); root.add(o); pokeable[r * C + c] = o; } else if (t === 'f') { const o = mkPost(x, z); root.add(o); pokeable[r * C + c] = o; } else if (t === 'H') { house = mkHouse(x, z); root.add(house); pokeable[r * C + c] = house; }
+        if (t === '#') { const o = tree(seed, x, z, true); root.add(o); pokeable[r * C + c] = o; } else if (t === 'f') { const o = mkPost(x, z); root.add(o); pokeable[r * C + c] = o; } else if (t === 'H' || t === 'h') { const hs = mkHouse(x, z, (opts.roofs || {})[r]); root.add(hs); pokeable[r * C + c] = hs; houses.push(hs); hs.userData.old = t === 'h'; if (t === 'H') house = hs; }
         else if (!L.kids.some(k => k.r === r && k.c === c)) { const d = decor(seed, x, z); if (d) root.add(d); } }
       const sh = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ color: 0x0a0a20, transparent: true, opacity: 0, depthWrite: false })); sh.position.set(x, t === '~' ? -0.1 : 0.004, z); sh.renderOrder = 1; root.add(sh); shade.push(sh);
       const mk = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dashGold, transparent: true, opacity: 0, depthWrite: false })); mk.position.set(x, t === '~' ? -0.09 : 0.012, z); mk.renderOrder = 2; root.add(mk); marks.push(mk);
@@ -100,14 +102,16 @@ export function createView(glCanvas) {
     fit(); }
 
   function fit() { const asp = W / H; camera.aspect = asp; camera.clearViewOffset(); const a = THREE.MathUtils.degToRad(56), tgt = new THREE.Vector3(0, 0, 0.15);
-    const pts = []; for (const x of [-C / 2 - 0.1, C / 2 + 0.1]) for (const z of [-R / 2, R / 2 + 0.1]) for (const y of [-0.45, z < 0 ? 0.85 : 0]) pts.push(new THREE.Vector3(x, y, z));
+    const pts = []; for (const x of [-C / 2 - 0.1, C / 2 + 0.1]) for (const z of [-PR / 2, PR / 2 + 0.1]) for (const y of [-0.45, z < 0 ? 0.85 : 0]) pts.push(new THREE.Vector3(x, y, z));
     const availW = W - 16, availH = H - top - bot; let lo = 3, hi = 60, box = null;
     const measure = d => { camera.position.set(0, Math.sin(a) * d, Math.cos(a) * d).add(tgt); camera.lookAt(tgt); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { const q = p.clone().project(camera); const sx = (q.x + 1) / 2 * W, sy = (1 - q.y) / 2 * H; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); } return { x0, x1, y0, y1 }; };
     for (let i = 0; i < 30; i++) { const d = (lo + hi) / 2, b = measure(d); if (b.x1 - b.x0 > availW || b.y1 - b.y0 > availH) lo = d; else hi = d; }
-    box = measure(hi); const want = top + availH / 2, have = (box.y0 + box.y1) / 2; camera.setViewOffset(W, H, 0, have - want, W, H); camera.updateProjectionMatrix(); }
+    box = measure(hi); const want = top + availH / 2, have = (box.y0 + box.y1) / 2; camera.setViewOffset(W, H, 0, have - want, W, H); camera.updateProjectionMatrix(); camBase.copy(camera.position); tgtBase.copy(tgt); }
+  function scrollFrom(rows) { focus = rows; }
+  function placeCam(dt) { if (focus > 0) { focus = Math.max(0, focus - dt * Math.max(1.2, focus * 1.4)); } camera.position.copy(camBase); camera.position.z += focus; camera.updateMatrixWorld(); }
   function resize(w, h, t, b) { W = w; H = h; top = t; bot = b; renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false); if (level) fit(); }
   const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
-  function tileAt(px, py) { ray.setFromCamera(new THREE.Vector2(px / W * 2 - 1, -(py / H) * 2 + 1), camera); if (!ray.ray.intersectPlane(ground, hit)) return null; const c = Math.round(hit.x + (C - 1) / 2), r = Math.round(hit.z + (R - 1) / 2); return r >= 0 && c >= 0 && r < R && c < C ? { r, c } : null; }
+  function tileAt(px, py) { ray.setFromCamera(new THREE.Vector2(px / W * 2 - 1, -(py / H) * 2 + 1), camera); if (!ray.ray.intersectPlane(ground, hit)) return null; const c = Math.round(hit.x + (C - 1) / 2), r = Math.round(hit.z + (PR - 1) / 2); return r >= 0 && c >= 0 && r < PR && c < C ? { r, c } : null; }
   const tmp = new THREE.Vector3();
   function toScreen(c, r, h = 0) { tmp.set(X(c), h, Z(r)).project(camera); return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H }; }
 
@@ -131,13 +135,14 @@ export function createView(glCanvas) {
     const now = performance.now(); for (const m of itemsG.children) { const b = m.userData.born; const a = b ? Math.min(1, (now - b) / 260) : 1; m.scale.setScalar(a < 1 ? 0.4 + 0.6 * a + Math.sin(a * Math.PI) * 0.25 : 1); }
     // 光：家、路燈、燈、香菇
     hemi.intensity = st.dark ? 0.6 : 1.9; moon.intensity = st.dark ? 0.35 : 1.3;
-    const srcs = [[M.home, 0xffc070, 3], ...M.posts.map(p => [p, 0xffc070, 3.2]), ...st.items.lamp.map(p => [p, 0xffc070, 3.4]), ...M.lights.map(p => [p, 0x60d0ff, 1.4])];
+    const near = p => p.r < PR + 1; const srcs = [[M.home, 0xffc070, 3], ...st.items.lamp.map(p => [p, 0xffc070, 3.4]), ...M.posts.filter(near).map(p => [p, 0xffc070, 3.2]), ...(M.old || []).filter(near).map(p => [p, 0xffc070, 2.6]), ...M.lights.map(p => [p, 0x60d0ff, 1.4])];
     pool.forEach((l, i) => { const s = srcs[i]; if (!s) { l.intensity = 0; return; } l.color.setHex(s[1]); l.position.set(X(s[0].c), 0.7, Z(s[0].r)); l.intensity = s[2] * (1 + Math.sin(T * 3 + i) * 0.04) * (st.dark ? 1 : 0.6); });
     // 規則上的明暗：亮的格子就是亮的
-    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const k = r * C + c, t = M.at(r, c), sh = shade[k]; const want = !st.dark ? 0 : st.lit(r, c) ? 0 : t === '#' ? 0.4 : t === '~' ? 0.5 : 0.7; sh.material.opacity += (want - sh.material.opacity) * Math.min(1, dt * 6);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const k = r * C + c, t = M.at(r, c), sh = shade[k]; const want = r >= PR ? (t === '#' ? 0.45 : 0.62) : !st.dark ? 0 : st.lit(r, c) ? 0 : st.near && st.near(r, c) ? 0.38 : t === '#' ? 0.4 : t === '~' ? 0.5 : 0.7; sh.material.opacity += (want - sh.material.opacity) * Math.min(1, dt * 6);
       const hv = st.hover.has(k); marks[k].material.opacity = hv ? 0.16 + 0.1 * Math.sin(T * 3) : 0; gooseMarks[k].material.opacity = st.gooseZone.has(k) ? 0.55 : 0; hintMarks[k].material.opacity = st.hint && st.hint.has(k) ? 0.7 + 0.3 * Math.sin(T * 5) : 0; }
     for (const k in pokeable) { const o = pokeable[k], u = o.userData; if (!u.poke) continue; u.poke = Math.max(0, u.poke - dt * 1.6); o.rotation.z = Math.sin(T * 28) * u.poke * 0.12; o.rotation.x = Math.cos(T * 23) * u.poke * 0.06; }
     // 房子
+    for (const hs of houses) if (hs.userData.old) { hs.userData.winM.emissiveIntensity = 1.3 + (hs.userData.poke || 0) * 2; hs.userData.doorM.emissiveIntensity = 0.5; }
     if (house) { const u = house.userData; u.winM.emissiveIntensity = (st.win ? 1.4 : 0.7 + Math.sin(T * 2) * 0.05) + (u.poke || 0) * 2; u.doorM.emissiveIntensity = st.homeCount ? 0.9 : 0; }
     smoke.forEach((s, i) => { const ph = (T * 0.25 + s.userData.ph) % 1; s.position.set(X(M.home.c) + 0.17 + Math.sin(ph * 6 + i) * 0.05, 0.82 + ph * 0.6, Z(M.home.r) - 0.06); s.scale.setScalar(0.12 + ph * 0.22); s.material.opacity = 0.35 * Math.sin(ph * Math.PI); });
     // 螢火蟲
@@ -152,7 +157,7 @@ export function createView(glCanvas) {
       s.sp.position.set(X(v.x), onW ? -0.1 + Math.sin(T * 2) * 0.01 : 0, Z(v.y) + 0.05); const sh = shadows[st.vk.length + i]; sh.visible = !onW; sh.position.set(X(v.x), 0.02, Z(v.y) + 0.08);
       const rp = ripples[i]; rp.position.set(X(v.x), -0.105, Z(v.y) + 0.05); const ph = (T * 0.8) % 1; rp.scale.setScalar(0.7 + ph * 0.6); rp.material.opacity = onW ? 0.5 * (1 - ph) : 0; });
     waterTex.offset.x = (T * 0.04) % 1; waterTex.offset.y = Math.sin(T * 0.5) * 0.02;
-    renderer.render(scene, camera); }
+    placeCam(dt); renderer.render(scene, camera); }
   function poke(r, c) { const o = pokeable[r * C + c]; if (o) o.userData.poke = 1; }
-  return { build, resize, tileAt, toScreen, render, poke };
+  return { build, resize, tileAt, toScreen, render, poke, scrollFrom, get scrolling() { return focus > 0; } };
 }

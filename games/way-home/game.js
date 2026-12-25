@@ -1,15 +1,15 @@
 // 回家的路：畫面和操作。規則在 sim.js，關卡在 levels.js
-import { load, start, tick, run, lit, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=8';
-import { LEVELS } from './levels.js?v=8';
-import { createView } from './view3d.js?v=8';
-import * as ART from './art.js?v=8';
+import { load, start, tick, run, lit, shyOk, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=9';
+import { LEVELS, END } from './levels.js?v=9';
+import { createView } from './view3d.js?v=9';
+import * as ART from './art.js?v=9';
 const $ = id => document.getElementById(id);
 const cv = $('cv'); const g = cv.getContext('2d'); const view = createView($('gl'));
 let W = 0, H = 0, DPR = 1;
 
 // ---------- 存檔 ----------
-const KEY = 'way-home-save';
-const SV = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || { done: [], at: 0, met: {} }; } catch (e) { return { done: [], at: 0, met: {} }; } })();
+const KEY = 'way-home-road1'; // 一條連著的路（舊的十二關存檔不再用）
+const SV = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || { done: [], at: 0, met: {}, place: {} }; } catch (e) { return { done: [], at: 0, met: {}, place: {} }; } })(); SV.place = SV.place || {};
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) { /* 沒差 */ } };
 
 // ---------- 一關的狀態 ----------
@@ -17,14 +17,23 @@ let hintN = 0, villageOn = false, justLit = -1;
 let LV = 0, L = null, M = null, place = null, sel = null, S = null, phase = 'plan', phaseT = 0, tries = 0, tickT = 0, outcome = null;
 const TICK = 0.36; let loopFrom = Infinity; // 輸的時候如果是在繞圈圈，繞圈那段快轉
 let vk = [], vg = []; // 畫面上的小傢伙、大鵝（位置會內插）
-function setLevel(i) { if (villageOn) closeVillage(); LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
-  sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; view.build(M, L); resize(); setPlan(); buildTray(); levelCard(); }
+// 畫面上的地圖：這一段 8 排，下面接著前一晚走過的路（前一段的第 2～7 排）
+const ROOF = [0xc0503e, 0x4e7ec0, 0x6aa050, 0xc08a3a, 0x9a5ab0, 0x3aa0a0];
+function shown() { if (!LV) return { M, opts: { roofs: { 0: ROOF[0] } } }; const P = load(LEVELS[LV - 1]), sh = (l, r0 = 2) => (l || []).filter(p => p.r >= r0).map(p => ({ r: p.r + 6, c: p.c }));
+  const prevPlace = SV.place[LV - 1] || LEVELS[LV - 1].sol, extra = {}; for (const k of ['lamp', 'fence', 'plank']) extra[k] = [...sh(prevPlace[k]), ...sh(LEVELS[LV - 1].fixed?.[k], 2)];
+  return { M: { ...M, R: 14, at: (r, c) => r < 8 ? M.at(r, c) : r < 14 ? P.at(r - 6, c) : '#', posts: [...M.posts, ...sh(P.posts)], lights: [...M.lights, ...sh(P.lights)] }, opts: { extra, roofs: { 0: ROOF[LV % 6], 6: ROOF[(LV - 1) % 6] } } }; }
+function setLevel(i, scroll) { if (villageOn) closeVillage(); LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
+  sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; const d = shown(); view.build(d.M, L, d.opts); resize(); if (scroll) view.scrollFrom(6); setPlan(); buildTray(); levelCard(); if (!$('card').classList.contains('hide')) return; tell(L.story, 0); }
+const fixedAt = (r, c) => Object.values(M.fixed).flat().some(p => p.r === r && p.c === c);
+function withFixed(o) { const out = {}; for (const k in o) out[k] = [...o[k], ...(M.fixed[k] || [])]; return out; }
 function placedAll() { const o = {}; for (const k in place) o[k] = place[k].map(p => ({ r: p.r, c: p.c })); return o; }
 function setPlan() { phase = 'plan'; phaseT = 0; outcome = null; S = start(M, placedAll());
   vk = S.kids.map(k => ({ k, x: k.c, y: k.r, fx: k.c, fy: k.r, mood: 'calm', say: null, sayT: 0, blink: 1 + Math.random() * 2, look: { x: 0, y: -1 }, step: 0, hop: 0, inH: 0, wet: 0, chew: 0 }));
   vg = S.geese.map(q => ({ q, x: q.c, y: q.r, fx: q.c, fy: q.r, peck: 0, honk: 0 }));
-  go.textContent = '出發'; go.classList.remove('calm'); trayUi(); $('sub').textContent = `第 ${LV + 1} 關・${L.name}`;
-  tell(hintFor()); }
+  go.textContent = '出發'; go.classList.remove('calm'); trayUi(); $('sub').textContent = `第 ${LV + 1} 晚・走到${L.name}`;
+  tell(tries || phaseT ? hintFor() : (L.story + leftNote() + '<br><small style="opacity:.7">' + hintFor().replace(/<br>.*/, '') + '</small>')); }
+// 前一晚留下來的東西：開場講一聲
+function leftNote() { const ks = Object.keys(M.fixed).filter(k => M.fixed[k].length); return ks.length ? `<br><small style="color:#ffd27a">昨晚放的${ks.map(k => ITEMS[k].n).join('、')}還留在下面</small>` : ''; }
 function hintFor() { const k = sel && ITEMS[sel]; if (!sel) return '按「出發」'; const left = L.items[sel] - place[sel].length;
   if (Object.keys(L.items).every(x => place[x].length >= L.items[x])) return '東西都放好了，按「出發」看他們怎麼走';
   return left > 0 ? `點一格${k.on === '~' ? '水' : '草地'}，放下${k.n}<br><small style="opacity:.7">再點一次可以拿起來</small>` : `${k.n}放完了；點已經放的${k.n}可以拿起來`; }
@@ -71,12 +80,13 @@ function trayUi() { for (const b of bar.children) { const k = b.dataset.k, left 
 
 // ---------- 介紹卡：這一關有誰 ----------
 function levelCard(force) { const who = [...new Set(L.kids.map(k => k.t))], fresh = who.filter(t => !SV.met[t]), goose = (L.geese || []).length && !SV.met.goose, itemsNew = Object.keys(L.items).filter(k => L.items[k] && !SV.met['i_' + k]);
-  if (!force && !fresh.length && !goose && !itemsNew.length) return; const el = $('card');
-  el.querySelector('.in').innerHTML = `<h3>第 ${LV + 1} 關・${L.name}</h3>` + who.map(t => `<div class="who"><canvas data-t="${t}" width="120" height="120"></canvas><div><b>${KIDS[t].n}${fresh.includes(t) ? '<em>新</em>' : ''}</b><p>${KIDS[t].d}${(L.geese || []).length ? KIDS[t].g : ''}</p></div></div>`).join('') +
+  const grown = who.filter(t => M.grow[t]), growNew = grown.filter(t => !SV.met['grow_' + t]);
+  if (!force && !fresh.length && !goose && !itemsNew.length && !growNew.length) return; const el = $('card');
+  el.querySelector('.in').innerHTML = `<h3>第 ${LV + 1} 晚・走到${L.name}</h3>` + (L.story ? `<p class="story">${L.story}${M.grow.shy && !SV.met.grow_shy ? '<br>（半暗的格子：長大的小怯敢走過去）' : ''}</p>` : '') + who.map(t => `<div class="who${growNew.includes(t) ? ' grow' : ''}"><canvas data-t="${t}" width="120" height="120"></canvas><div><b>${KIDS[t].n}${fresh.includes(t) ? '<em>新</em>' : growNew.includes(t) ? '<em>長大了</em>' : ''}</b><p>${grown.includes(t) ? KIDS[t].d2 : KIDS[t].d}${(L.geese || []).length ? KIDS[t].g : ''}</p></div></div>`).join('') +
     ((L.geese || []).length ? `<div class="who"><canvas data-t="goose" width="120" height="120"></canvas><div><b>大鵝${goose ? '<em>新</em>' : ''}</b><p>${GOOSE_D.replace('大鵝：', '')}</p></div></div>` : '') +
     `<div class="its">${Object.keys(L.items).filter(k => L.items[k]).map(k => `<span><canvas data-i="${k}" width="68" height="68"></canvas>${ITEMS[k].n} ×${L.items[k]}<small>${{ lamp: '照亮周圍一圈', bread: '饅頭和大鵝都想吃', plank: '放在水上，可以走過去', fence: '擋住路' }[k]}</small></span>`).join('')}</div><button>好</button>`;
   for (const c of el.querySelectorAll('canvas[data-t]')) portrait(c, c.dataset.t); for (const c of el.querySelectorAll('canvas[data-i]')) ART.icon(c.getContext('2d'), c.dataset.i, 68);
-  el.classList.remove('hide'); el.querySelector('button').onclick = () => { el.classList.add('hide'); for (const t of who) SV.met[t] = 1; if ((L.geese || []).length) SV.met.goose = 1; for (const k of itemsNew) SV.met['i_' + k] = 1; save(); }; }
+  el.classList.remove('hide'); el.querySelector('button').onclick = () => { el.classList.add('hide'); for (const t of who) SV.met[t] = 1; if ((L.geese || []).length) SV.met.goose = 1; for (const k of itemsNew) SV.met['i_' + k] = 1; for (const t of growNew) SV.met['grow_' + t] = 1; save(); tell(hintFor()); }; }
 
 // ---------- 輸入 ----------
 const tileAt = (px, py) => view.tileAt(px, py);
@@ -84,19 +94,20 @@ const POKE = { shy: ['嗚哇！', '不、不要嚇我……', '嘿嘿……', '�
 function poke(t) { // 點到小傢伙、大鵝、房子、樹：有反應就回傳 true
   const v = vk.find(v => !v.k.home && Math.round(v.x) === t.c && Math.round(v.y) === t.r); if (v) { v.jump = 1; sfx.boop(v.k.t); if (phase !== 'run') bubble(v, POKE[v.k.t][Math.floor(Math.random() * 4)], 1.3); return true; }
   const q = vg.find(q => Math.round(q.x) === t.c && Math.round(q.y) === t.r); if (q) { q.honk = 1; sfx.honk(); return true; }
-  const tt = M.at(t.r, t.c); if (tt === 'H') { view.poke(t.r, t.c); sfx.chime(); return true; } if (tt === '#' || tt === 'f') { view.poke(t.r, t.c); tt === '#' ? sfx.rustle() : sfx.chime(); return true; } return false; }
+  const tt = M.at(t.r, t.c); if (tt === 'H' || tt === 'h') { view.poke(t.r, t.c); sfx.chime(); return true; } if (tt === '#' || tt === 'f') { view.poke(t.r, t.c); tt === '#' ? sfx.rustle() : sfx.chime(); return true; } return false; }
 cv.addEventListener('pointerdown', e => { if (!$('card').classList.contains('hide') || villageOn) return; const t = tileAt(e.clientX, e.clientY); if (!t) return;
   if (poke(t) || phase !== 'plan') return;
   for (const k in place) { const i = place[k].findIndex(p => p.r === t.r && p.c === t.c); if (i >= 0) { place[k].splice(i, 1); sel = k; sfx.take(); lookAll(t); setPlan(); return; } }
   if (!sel) return; const it = ITEMS[sel], occ = L.kids.some(k => k.r === t.r && k.c === t.c) || (L.geese || []).some(q => q.r === t.r && q.c === t.c) || (L.lights || []).some(q => q.r === t.r && q.c === t.c);
+  if (fixedAt(t.r, t.c)) { sfx.no(); tell('這是前一晚留下來的，拿不走了', 1800); return; }
   if (M.at(t.r, t.c) !== it.on || occ) { sfx.no(); tell(it.on === '~' ? '木板只能放在水上' : `${it.n}要放在空的草地上`, 1800); return; }
   if (place[sel].length >= L.items[sel]) place[sel].shift(); place[sel].push({ r: t.r, c: t.c, born: performance.now() }); sfx.place(); lookAll(t); react(sel, t);
   const nx = Object.keys(L.items).find(k => place[k].length < L.items[k]); if (place[sel].length >= L.items[sel] && nx) sel = nx; setPlan(); });
 function lookAll(t) { for (const v of vk) v.look = { x: t.c - v.x, y: t.r - v.y }; }
 function react(k, t) { const v = k === 'bread' ? vk.find(v => v.k.t === 'bun') : k === 'lamp' ? vk.find(v => v.k.t === 'shy') : null; if (v) bubble(v, k === 'bread' ? '麵、麵包！' : '亮、亮了……', 1.3); }
 go.addEventListener('click', () => {
-  if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; const pre = run(M, placedAll()); loopFrom = pre.loopFrom ?? Infinity; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
-  if (phase === 'end') { if (outcome === 'win') openVillage(); else setPlan(); } });
+  if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; const pre = run(M, withFixed(placedAll())); loopFrom = pre.loopFrom ?? Infinity; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
+  if (phase === 'end') { if (outcome === 'win') { if (LV < LEVELS.length - 1) setLevel(LV + 1, true); else openVillage(); } else setPlan(); } });
 function hintList() { const out = []; for (const k in L.sol) for (const [r, c] of L.sol[k]) out.push({ k, r, c }); return out; }
 function hintUi() { $('hint').classList.toggle('hide', !(tries >= 1 && !SV.done.includes(LV) && hintN < hintList().length)); }
 $('hint').addEventListener('click', () => { if (phase === 'run') return; const list = hintList(); const right = h => place[h.k].some(p => p.r === h.r && p.c === h.c);
@@ -108,8 +119,8 @@ $('vil').addEventListener('click', () => { if (phase !== 'run') openVillage(); }
 $('snd').addEventListener('click', () => { SV.mute = !SV.mute; save(); sndUi(); });
 function sndUi() { $('snd').textContent = SV.mute ? '🔇' : '🔈'; }
 sndUi();
-$('start').addEventListener('click', () => { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } $('cover').classList.add('hide'); if (SV.done.length) { setLevel(SV.at || 0); openVillage(); } else setLevel(0); });
-if (SV.done.length) $('start').textContent = '回到村子';
+$('start').addEventListener('click', () => { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } $('cover').classList.add('hide'); setLevel(SV.done.length ? Math.min(LEVELS.length - 1, Math.max(...SV.done) + 1) : 0); });
+if (SV.done.length) $('start').textContent = '繼續走';
 
 // ---------- 走一步 ----------
 const WHY = { water: '掉進水裡了', goose: '衝到大鵝旁邊，被嚇回去了' };
@@ -128,12 +139,12 @@ function doTick() { const before = S.kids.map(k => ({ r: k.r, c: k.c })), gb = S
   if (S.t === loopFrom) { const d = vk.find(v => v.k.t === 'dash' && !v.k.home); if (d) bubble(d, '咦？又繞回來了？', 1.6); }
   if (S.done) finish(); }
 function finish() { phase = 'end'; phaseT = 0; outcome = S.done; setTimeout(hintUi, 50);
-  if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) { SV.done.push(LV); justLit = LV; } save();
-    const last = LV === LEVELS.length - 1; tell(`${last ? '全部都回家了。' : '大家都到家了！'}${tries === 1 ? '一次就成功。' : `試了 ${tries} 次。`}${last ? '<br><small style="opacity:.75">目前就到這裡，更多關卡做好會再加進來</small>' : ''}`); go.textContent = '回村子'; go.classList.remove('calm'); return; }
+  if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) { SV.done.push(LV); justLit = LV; } SV.place[LV] = placedAll(); save();
+    const last = LV === LEVELS.length - 1; tell(last ? END : `大家在${L.name}過夜。${tries === 1 ? '一次就走到了。' : `試了 ${tries} 次。`}<br><small style="opacity:.75">你放的東西會留在路上</small>`); go.textContent = last ? '看看走過的路' : '隔天出發'; go.classList.remove('calm'); return; }
   setTimeout(sfx.cry, 300); const bad = []; for (const v of vk) { const k = v.k; if (k.home) continue; v.mood = 'cry';
     if (k.fail) { bad.push(`${KIDS[k.t].n}${WHY[k.fail]}`); bubble(v, k.fail === 'water' ? '咕嚕……' : '嗚哇！', 2.2); }
     else if (k.t === 'dash' && S.ev.some(e => e[0] === 'loop')) bad.push('衝衝一直繞圈圈，停不下來，也回不了家');
-    else bad.push(k.t === 'shy' ? '小怯走到最後一塊亮的地方，就不敢再往前了' : k.t === 'bun' ? '饅頭走不過去了' : '衝衝停住了'); }
+    else bad.push(k.t === 'shy' ? (M.grow.shy ? '小怯走到亮光旁邊，就不敢再往前了' : '小怯走到最後一塊亮的地方，就不敢再往前了') : k.t === 'bun' ? '饅頭走不過去了' : '衝衝停住了'); }
   tell(`${bad.slice(0, 2).join('<br>')}<br><small style="opacity:.75">換個地方放，再試一次</small>`); go.textContent = '再試一次'; go.classList.remove('calm'); }
 
 // ---------- 更新 ----------
@@ -144,7 +155,7 @@ function update(dt) { T += dt; phaseT += dt;
   for (const v of vk) { const k = v.k; v.x = v.fx + (k.c - v.fx) * e; v.y = v.fy + (k.r - v.fy) * e; if (phase !== 'plan') { v.fx = v.x === k.c ? k.c : v.fx; } v.walking = phase === 'run' && p < 1 && (Math.abs(k.c - v.fx) + Math.abs(k.r - v.fy) > 0) && !k.home; v.step += dt * (v.walking ? 5 : 0); v.seed = k.i;
     if (v.sayT > 0 && (v.sayT -= dt) <= 0) v.say = null; if ((v.blink -= dt) < -0.12) v.blink = 2 + Math.random() * 2.5; v.chew = Math.max(0, v.chew - dt * 1.2); v.wet = Math.max(0, v.wet - dt * 0.15);
     if (k.home) v.inH = Math.min(1, v.inH + dt * (p >= 1 ? 2.5 : 0));
-    if (phase !== 'end') { const dark = k.t === 'shy' && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([a, b]) => M.at(k.r + a, k.c + b) === '.' && !lit(S, k.r + a, k.c + b)), goose = nearGoose(S, k.r - 1, k.c) || nearGoose(S, k.r + 1, k.c) || nearGoose(S, k.r, k.c - 1) || nearGoose(S, k.r, k.c + 1);
+    if (phase !== 'end') { const dark = k.t === 'shy' && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([a, b]) => M.at(k.r + a, k.c + b) === '.' && !shyOk(S, k.r + a, k.c + b)), goose = nearGoose(S, k.r - 1, k.c) || nearGoose(S, k.r + 1, k.c) || nearGoose(S, k.r, k.c - 1) || nearGoose(S, k.r, k.c + 1);
       v.mood = k.stuck ? 'afraid' : (dark || (goose && k.t !== 'dash')) ? 'worried' : k.t === 'bun' && S.items.bread.length ? 'hungry' : 'calm'; }
     if (phase === 'end' && outcome === 'win') v.hop = Math.abs(Math.sin(phaseT * 6)) * (phaseT < 1.6 ? 1 : 0); else v.hop = 0; if (v.jump > 0) { v.jump = Math.max(0, v.jump - dt * 2.6); v.hop = Math.max(v.hop, Math.sin((1 - v.jump) * Math.PI) * 0.9); } }
   for (const v of vg) { v.x = v.fx + (v.q.c - v.fx) * e; v.y = v.fy + (v.q.r - v.fy) * e; v.peck = Math.max(0, v.peck - dt * 1.5); v.honk = Math.max(0, v.honk - dt * 0.8); }
@@ -165,46 +176,71 @@ function overlay() { g.clearRect(0, 0, W, H);
     g.fillStyle = 'rgba(255,248,236,.96)'; rr(bx - tw / 2, by - fs, tw, fs * 1.6, 10); g.fill(); g.beginPath(); g.moveTo(x - 5, by + fs * 0.6 - 1); g.lineTo(x + 5, by + fs * 0.6 - 1); g.lineTo(x, by + fs * 0.6 + 6); g.fill(); g.fillStyle = '#3a2a40'; g.textAlign = 'center'; g.fillText(v.say, bx, by + fs * 0.28); } }
 const ICON = {}; function iconCache(k) { if (!ICON[k]) { const c = document.createElement('canvas'); c.width = c.height = 80; ART.icon(c.getContext('2d'), k, 80); ICON[k] = c; } return ICON[k]; }
 function hoverSet() { const h = new Set(); if (phase !== 'plan' || !sel || place[sel].length >= L.items[sel]) return h; const on = ITEMS[sel].on, used = Object.values(place).flat();
-  for (let r = 0; r < M.R; r++) for (let c = 0; c < M.C; c++) if (M.at(r, c) === on && !used.some(p => p.r === r && p.c === c) && !L.kids.some(k => k.r === r && k.c === c) && !(L.geese || []).some(q => q.r === r && q.c === c) && !M.lights.some(q => q.r === r && q.c === c)) h.add(r * M.C + c); return h; }
+  for (let r = 0; r < M.R; r++) for (let c = 0; c < M.C; c++) if (M.at(r, c) === on && !used.some(p => p.r === r && p.c === c) && !L.kids.some(k => k.r === r && k.c === c) && !(L.geese || []).some(q => q.r === r && q.c === c) && !M.lights.some(q => q.r === r && q.c === c) && !fixedAt(r, c)) h.add(r * M.C + c); return h; }
 function hintSet() { const h = new Set(); if (phase !== 'plan') return h; hintList().slice(0, hintN).forEach(x => { if (!place[x.k].some(p => p.r === x.r && p.c === x.c)) h.add(x.r * M.C + x.c); }); return h; }
 function gooseZone() { const z = new Set(); if (phase !== 'plan') return z; for (const v of vg) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const r = v.q.r + a, c = v.q.c + b; if (r < 0 || c < 0 || r >= M.R || c >= M.C) continue; const t = M.at(r, c); if (t === '.' || t === '~') z.add(r * M.C + c); } return z; }
 function portrait(c, t) { const o = c.getContext('2d'); o.clearRect(0, 0, 120, 120); if (t === 'goose') ART.goose(o, 60, 62, 90, { peck: 0, honk: 0 }, 0); else ART.kid(o, 60, 64, 88, t, { mood: 'calm', look: { x: 0.3, y: 0.2 }, blink: 1, step: 0, chew: 0, wet: 0 }, 0); }
 
 function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; requestAnimationFrame(frame); ambience(dt); if (villageOn) { T += dt; drawVillage(dt); return; } if (!M) return; update(dt);
-  const items = phase === 'plan' ? place : S.items;
-  view.render({ T, dt, items, vk, vg, dark: L.kids.some(k => k.t === 'shy'), lit: (r, c) => lit(S, r, c), hover: hoverSet(), gooseZone: gooseZone(), hint: hintSet(), win: phase === 'end' && outcome === 'win', homeCount: vk.filter(v => v.k.home).length });
+  const items = phase === 'plan' ? withFixed(place) : S.items;
+  view.render({ T, dt, items, vk, vg, dark: L.kids.some(k => k.t === 'shy'), lit: (r, c) => lit(S, r, c), near: M.grow.shy ? (r, c) => shyOk(S, r, c) : null, hover: hoverSet(), gooseZone: gooseZone(), hint: hintSet(), win: phase === 'end' && outcome === 'win', homeCount: vk.filter(v => v.k.home).length });
   overlay(); }
 requestAnimationFrame(frame);
 
 // ---------- 小村子：選關，過一關亮一間 ----------
-const vcv = $('vcv'), vx = vcv.getContext('2d'); let houses = [], vilT = 0, vilChimed = false;
-const unlocked = i => i === 0 || SV.done.includes(i) || SV.done.includes(i - 1);
-function layoutVillage() { vcv.width = W * DPR; vcv.height = H * DPR; vx.setTransform(DPR, 0, 0, DPR, 0, 0); const top = 150, bot = 120, rowH = (H - top - bot) / 3;
-  houses = LEVELS.map((lv, i) => { const j = Math.floor(i / 3), col = j % 2 === 0 ? i % 3 : 2 - (i % 3); return { i, x: W * (0.2 + col * 0.3), y: H - bot - j * rowH, kids: [...new Set(lv.kids.map(k => k.t))] }; }); }
+const vcv = $('vcv'), vx = vcv.getContext('2d'); let houses = [], vilT = 0, vilChimed = false, mapY = 0, mapMax = 0, drag = null;
+const unlocked = i => i === 0 || SV.done.includes(i) || SV.done.includes(i - 1); // 路是連著的：一晚一晚往前走
+// 整條路：第 i 段第 r 排 → 全部的第 (N-1-i)*6+r 排（最下面是第一晚）
+const MT = () => Math.min(26, (W - 150) / 6), MAPTOP = 190, gRow = (i, r) => (LEVELS.length - 1 - i) * 6 + r;
+function layoutVillage() { vcv.width = W * DPR; vcv.height = H * DPR; vx.setTransform(DPR, 0, 0, DPR, 0, 0); const ts = MT(), x0 = (W - ts * 6) / 2;
+  houses = LEVELS.map((lv, i) => { const M2 = load(lv); return { i, x: x0 + (M2.home.c + 0.5) * ts, gy: MAPTOP + (gRow(i, M2.home.r) + 0.5) * ts, kids: [...new Set(lv.kids.map(k => k.t))] }; });
+  mapMax = Math.max(0, MAPTOP + (gRow(0, 7) + 1) * ts + 150 - H); }
 function openVillage() { villageOn = true; vilT = 0; vilChimed = false; $('village').classList.remove('hide'); tell(''); layoutVillage(); const n = SV.done.length;
-  $('vsub').textContent = n >= LEVELS.length ? `十二間都亮了，大家都到家了` : `已經亮了 ${n} 間・點一間房子開始`; }
+  const focus = houses[Math.min(LEVELS.length - 1, justLit >= 0 ? justLit : n)]; mapY = Math.max(0, Math.min(mapMax, focus.gy - H * 0.45));
+  $('vsub').textContent = n >= LEVELS.length ? `走出森林了・往上看，整條路都是你點亮的` : `第一章・森林　走了 ${n} 晚・上下滑動看整條路`; }
 function closeVillage() { villageOn = false; justLit = -1; $('village').classList.add('hide'); }
-vcv.addEventListener('pointerdown', e => { const h = houses.find(h => Math.hypot(h.x - e.clientX, h.y - 10 - e.clientY) < 46); if (!h) return; if (!unlocked(h.i)) { sfx.no(); return; } sfx.place(); closeVillage(); setLevel(h.i); });
-function drawVillage(dt) { const g = vx; vilT += dt; g.clearRect(0, 0, W, H);
-  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1c1a3c'); sky.addColorStop(0.6, '#2c2758'); sky.addColorStop(1, '#1b2e2a'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 60; i++) { const x = (i * 97.3 % 1) * W, y = (i * 53.7 % 1) * H * 0.45; g.fillStyle = `rgba(255,240,210,${0.25 + 0.3 * Math.sin(T * 1.3 + i * 1.7)})`; g.fillRect(x, y, 1.7, 1.7); }
-  g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(44, 62, 16, 0, 7); g.fill(); g.fillStyle = '#1e1c40'; g.beginPath(); g.arc(51, 57, 14, 0, 7); g.fill();
-  const hill = (y0, amp, col, ph) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 10) g.lineTo(x, y0 + Math.sin(x / W * 4 + ph) * amp); g.lineTo(W, H); g.fill(); };
-  hill(H * 0.3, 14, '#232a4a', 1); hill(H * 0.42, 18, '#1f3a34', 3); hill(H * 0.62, 16, '#234838', 5);
-  // 小路
-  g.lineCap = 'round'; for (let i = 0; i < houses.length - 1; i++) { const a = houses[i], b = houses[i + 1], lit = SV.done.includes(i) && SV.done.includes(i + 1); g.strokeStyle = lit ? 'rgba(255,214,140,.55)' : 'rgba(200,190,170,.18)'; g.lineWidth = lit ? 6 : 5; g.setLineDash(lit ? [] : [2, 10]); g.beginPath(); g.moveTo(a.x, a.y + 6); g.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 24, b.x, b.y + 6); g.stroke(); } g.setLineDash([]);
-  for (const h of houses) { const done = SV.done.includes(h.i), open = unlocked(h.i), x = h.x, y = h.y, w = 52, hh = 36, burst = h.i === justLit ? Math.min(1, vilT / 1.2) : 1;
+vcv.addEventListener('pointerdown', e => { drag = { y: e.clientY, m: mapY, moved: false }; });
+vcv.addEventListener('pointermove', e => { if (!drag) return; const d = e.clientY - drag.y; if (Math.abs(d) > 6) drag.moved = true; if (drag.moved) mapY = Math.max(0, Math.min(mapMax, drag.m - d)); });
+vcv.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const h = houses.find(h => Math.hypot(h.x - e.clientX, h.gy - mapY - e.clientY) < 30); if (!h) return; if (!unlocked(h.i)) { sfx.no(); return; } sfx.place(); closeVillage(); setLevel(h.i); });
+function drawVillage(dt) { const g = vx, ts = MT(), x0 = (W - ts * 6) / 2, N = LEVELS.length; vilT += dt; g.clearRect(0, 0, W, H);
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1c1a3c'); sky.addColorStop(1, '#14241f'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  g.save(); g.translate(0, -mapY);
+  // 最上面：遠遠的村子（第二章）
+  for (let k = 0; k < 7; k++) { const x = W * (0.12 + k * 0.13), y = MAPTOP - 40 - (k % 2) * 10; g.fillStyle = '#2a2650'; g.fillRect(x - 12, y - 12, 24, 14); g.beginPath(); g.moveTo(x - 15, y - 11); g.lineTo(x, y - 24); g.lineTo(x + 15, y - 11); g.fill(); g.fillStyle = `rgba(255,214,120,${0.5 + 0.2 * Math.sin(T * 2 + k)})`; g.fillRect(x - 4, y - 8, 7, 6); }
+  g.font = '12px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,246,232,.55)'; g.fillText('村子（第二章）', W / 2, MAPTOP - 70);
+  // 兩邊的樹林
+  for (let r = -3; r < gRow(0, 7) + 6; r++) for (const side of [-1, 1]) for (let k = 0; k < 3; k++) { const x = side < 0 ? x0 - 14 - k * 20 - (r * 7 % 5) : x0 + ts * 6 + 14 + k * 20 + (r * 5 % 7), y = MAPTOP + r * ts + (k * 9 % ts); g.fillStyle = ['#1d3a2e', '#24463a', '#1a3328'][(r + k) % 3]; g.beginPath(); g.arc(x, y, 11 + (r * k % 4), 0, 7); g.fill(); }
+  const segOf = gr => { const out = []; for (let i = 0; i < N; i++) { const r = gr - gRow(i, 0); if (r >= 0 && r < 8) out.push([i, r]); } return out; };
+  for (let gr = 0; gr <= gRow(0, 7); gr++) { const [i, r] = segOf(gr).sort((a, b) => a[0] - b[0])[0], lv = LEVELS[i], M2 = load(lv), seen = unlocked(i), y = MAPTOP + gr * ts;
+    for (let c = 0; c < 6; c++) { const t = M2.at(r, c), x = x0 + c * ts; g.globalAlpha = seen ? 1 : 0.25;
+      g.fillStyle = t === '~' ? '#2f5d8a' : t === '#' ? '#1c3a2c' : '#4c6a3c'; g.fillRect(x, y, ts + 0.5, ts + 0.5);
+      if (t === '#') { g.fillStyle = (r + c) % 2 ? '#2c5a3c' : '#275034'; g.beginPath(); g.arc(x + ts / 2, y + ts / 2, ts * 0.42, 0, 7); g.fill(); }
+      if (t === 'f') { g.fillStyle = '#6a4a30'; g.fillRect(x + ts / 2 - 1.5, y + 4, 3, ts - 8); g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(x + ts / 2, y + 5, 3, 0, 7); g.fill(); }
+      g.globalAlpha = 1; } }
+  // 光：走過的那幾晚，燈、路燈、住過的房子會亮
+  g.globalCompositeOperation = 'lighter';
+  const glow = (x, y, rad, a) => { const gl = g.createRadialGradient(x, y, 1, x, y, rad); gl.addColorStop(0, `rgba(255,200,110,${a})`); gl.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = gl; g.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+  for (let i = 0; i < N; i++) { if (!SV.done.includes(i)) continue; const lv = LEVELS[i], M2 = load(lv), pl = SV.place[i] || {}, Y = r => MAPTOP + (gRow(i, r) + 0.5) * ts, Xc = c => x0 + (c + 0.5) * ts;
+    for (const p of M2.posts) if (p.r < 6 || i === 0) glow(Xc(p.c), Y(p.r), ts * 1.6, 0.35);
+    for (const p of pl.lamp || []) glow(Xc(p.c), Y(p.r), ts * 2, 0.5 + 0.08 * Math.sin(T * 3 + p.c)); }
+  g.globalCompositeOperation = 'source-over';
+  for (let i = 0; i < N; i++) { if (!SV.done.includes(i)) continue; const pl = SV.place[i] || {}; for (const k of ['lamp', 'fence', 'plank']) for (const p of pl[k] || []) { const x = x0 + (p.c + 0.5) * ts, y = MAPTOP + (gRow(i, p.r) + 0.5) * ts; g.drawImage(iconCache(k), x - ts * 0.4, y - ts * 0.4, ts * 0.8, ts * 0.8); } }
+  // 每晚住的地方
+  const next = Math.min(N - 1, SV.done.length);
+  for (const h of houses) { const done = SV.done.includes(h.i), open = unlocked(h.i), x = h.x, y = h.gy + ts * 0.3, w = ts * 0.9, hh = ts * 0.6, burst = h.i === justLit ? Math.min(1, vilT / 1.2) : 1;
     if (h.i === justLit && vilT > 0.5 && !vilChimed) { vilChimed = true; sfx.win(); }
-    if (done) { const gl = g.createRadialGradient(x, y - 14, 4, x, y - 14, 70 * (h.i === justLit ? 0.6 + burst * 0.6 + Math.sin(vilT * 3) * 0.1 : 1)); gl.addColorStop(0, `rgba(255,200,110,${0.35 * burst})`); gl.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = gl; g.fillRect(x - 90, y - 100, 180, 180); }
-    else if (open) { g.strokeStyle = `rgba(255,214,120,${0.35 + 0.25 * Math.sin(T * 3)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y + 4, 40 + Math.sin(T * 3) * 3, 12, 0, 0, 7); g.stroke(); }
-    g.globalAlpha = open ? 1 : 0.55;
-    g.fillStyle = done || open ? '#8a5e40' : '#2e2a4c'; g.beginPath(); g.roundRect(x - w / 2, y - hh, w, hh, 5); g.fill();
-    g.fillStyle = done ? '#c0503e' : open ? '#8a3e32' : '#3a3058'; g.beginPath(); g.moveTo(x - w * 0.62, y - hh + 2); g.lineTo(x, y - hh - 26); g.lineTo(x + w * 0.62, y - hh + 2); g.closePath(); g.fill();
-    g.fillStyle = done || open ? '#6a4a38' : '#2a2444'; g.fillRect(x + 10, y - hh - 22, 8, 14);
-    const lit = done ? 0.55 + 0.45 * burst : 0; g.fillStyle = lit ? `rgba(255,214,120,${lit})` : '#1a1730'; g.fillRect(x - 18, y - hh + 9, 12, 10); g.fillStyle = lit ? `rgba(255,200,100,${lit})` : open ? `rgba(255,214,120,${0.25 + 0.2 * Math.sin(T * 3)})` : '#1a1730'; g.beginPath(); g.roundRect(x + 4, y - 20, 12, 20, [4, 4, 0, 0]); g.fill();
-    g.globalAlpha = 1;
-    if (done) { for (let k = 0; k < 3; k++) { const ph = (T * 0.3 + k / 3 + h.i * 0.17) % 1; g.fillStyle = `rgba(200,200,220,${0.3 * Math.sin(ph * Math.PI)})`; g.beginPath(); g.arc(x + 14 + Math.sin(ph * 6 + h.i) * 4, y - hh - 24 - ph * 26, 3 + ph * 6, 0, 7); g.fill(); }
-      h.kids.forEach((t, k) => { const kx = x + (k - (h.kids.length - 1) / 2) * 22, hop = Math.abs(Math.sin(T * 2 + k + h.i)) * 2; ART.kid(g, kx, y + 22 - hop, 24, t, { mood: 'happy', look: { x: 0, y: 1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: k }, T); }); }
-    g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = open ? 'rgba(255,246,232,.9)' : 'rgba(255,246,232,.35)'; g.fillText(`${h.i + 1}・${LEVELS[h.i].name}`, x, y + (done ? 48 : 22)); } }
+    if (done) { g.globalCompositeOperation = 'lighter'; glow(x, y - hh / 2, ts * 2.4 * (h.i === justLit ? 0.5 + burst * 0.5 : 1), 0.45 * burst); g.globalCompositeOperation = 'source-over'; }
+    else if (open) { g.strokeStyle = `rgba(255,214,120,${0.4 + 0.3 * Math.sin(T * 3)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y, ts * 0.9 + Math.sin(T * 3) * 2, ts * 0.35, 0, 0, 7); g.stroke(); }
+    g.globalAlpha = open ? 1 : 0.4; g.fillStyle = '#8a5e40'; g.fillRect(x - w / 2, y - hh, w, hh); g.fillStyle = '#' + ROOF[h.i % 6].toString(16).padStart(6, '0'); g.beginPath(); g.moveTo(x - w * 0.65, y - hh + 1); g.lineTo(x, y - hh - ts * 0.45); g.lineTo(x + w * 0.65, y - hh + 1); g.fill();
+    g.fillStyle = done ? `rgba(255,214,120,${0.6 + 0.4 * burst})` : '#1a1730'; g.fillRect(x - 3, y - hh * 0.6, 6, hh * 0.6); g.globalAlpha = 1;
+    const right = h.x < W / 2; g.font = `bold 12px sans-serif`; g.textAlign = right ? 'left' : 'right'; g.fillStyle = open ? 'rgba(255,246,232,.92)' : 'rgba(255,246,232,.35)';
+    const lx = right ? x0 + ts * 6 + 8 : x0 - 8; g.fillText(`第${h.i + 1}晚`, lx, h.gy - 2); g.font = '12px sans-serif'; g.fillText(LEVELS[h.i].name, lx, h.gy + 13); }
+  // 小傢伙站在下一晚要出發的地方
+  { const lv = LEVELS[next]; const kids = SV.done.length >= N ? [] : lv.kids; kids.forEach((k, j) => { const x = x0 + (k.c + 0.5) * ts, y = MAPTOP + (gRow(next, k.r) + 0.5) * ts, hop = Math.abs(Math.sin(T * 2.4 + j)) * 3; ART.kid(g, x, y - hop, ts * 1.1, k.t, { mood: 'calm', look: { x: 0, y: -1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: j }, T); }); }
+  if (SV.done.length >= N) { const h = houses[N - 1]; ['shy', 'bun', 'dash'].forEach((t, j) => ART.kid(g, h.x + (j - 1) * ts * 0.9, h.gy - ts * 1.2 - Math.abs(Math.sin(T * 3 + j)) * 4, ts * 1.1, t, { mood: 'happy', look: { x: 0, y: -1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: j }, T)); }
+  g.restore();
+  // 上下的淡出
+  const fade = (y0, y1, a0, a1) => { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, `rgba(20,20,44,${a0})`); gr.addColorStop(1, `rgba(20,20,44,${a1})`); g.fillStyle = gr; g.fillRect(0, y0, W, y1 - y0); };
+  fade(0, 110, 0.95, 0); }
 addEventListener('resize', () => { if (villageOn) layoutVillage(); });
-window.__wh = { get S() { return S; }, get village() { return villageOn; }, openVillage, houses: () => houses, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };
+window.__wh = { get S() { return S; }, get village() { return villageOn; }, openVillage, houses: () => houses, get LV() { return LV; }, L: () => L, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };
