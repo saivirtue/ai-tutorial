@@ -73,11 +73,13 @@ export const CLIP = {};
 const KIT = ['wall', 'wall_cracked', 'floor_tile_large', 'floor_tile_large_rocks', 'floor_dirt_large', 'floor_dirt_large_rocky', 'torch_mounted', 'pillar', 'rubble_half', 'barrel_large', 'barrel_small_stack', 'box_large', 'crates_stacked', 'keg', 'table_medium', 'stool', 'candle_triple', 'shelf_small_candles', 'h_shield_round', 'h_crossbow', 'bottle_A_labeled_green'];
 const MEN = ['knight', 'h_barb', 'h_mage', 'h_rogue', 'npc', 'skel_minion', 'skel_mage', 'skel_rogue', 'skel_warrior'];
 export async function loadAll(onStep) {
+  const bmp = window.createImageBitmap; try { window.createImageBitmap = undefined; } catch (e) { /* 沒差 */ } // 有些網頁環境不准用 fetch 讀 blob，改用一般的圖片讀法
   const L = new GLTFLoader(), all = [...KIT, ...MEN, 'clips']; let n = 0;
   await Promise.all(all.map(async k => {
     let err; for (let t = 0; t < 3; t++) { try { A[k] = await L.loadAsync('assets/' + k + '.glb'); err = null; break; } catch (e) { err = e; await new Promise(r => setTimeout(r, 500)); } }
     if (err) throw err; onStep && onStep(++n / all.length);
   }));
+  if (bmp) window.createImageBitmap = bmp;
   for (const c of A.clips.animations) CLIP[c.name] = c;
   const done = new Map(); // 房間的模型改成便宜的材質，而且會變灰
   for (const k of KIT) A[k].scene.traverse(o => { if (!o.isMesh) return; if (!done.has(o.material.map)) { const m = tintable(new THREE.MeshLambertMaterial({ map: o.material.map, color: o.material.color })); done.set(o.material.map, m); } o.material = done.get(o.material.map); o.castShadow = o.receiveShadow = true; });
