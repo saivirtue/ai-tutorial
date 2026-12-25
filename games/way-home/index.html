@@ -54,6 +54,19 @@
   .ic.hide { display: none; }
   #hint { background: #3a6a7a; box-shadow: 0 0 12px #8cf0ff88; animation: pulse 1.6s infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 20px #8cf0ffcc; } }
+  #crayon { position: fixed; inset: 0; z-index: 5; }
+  #crayon canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  #crayon .ch { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 12px); text-align: center; pointer-events: none; padding: 0 70px; }
+  #crayon .ch h2 { font-size: 20px; letter-spacing: 4px; color: #ffe6b8; } #crayon .ch p { font-size: 12.5px; opacity: .85; margin-top: 3px; line-height: 1.45; }
+  #crayon .cx { position: absolute; left: 12px; top: calc(env(safe-area-inset-top) + 12px); font-size: 13px; padding: 7px 12px; border-radius: 12px; border: 0; background: #ffffff1f; color: #fff6e8; }
+  #crayon .cgo { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 18px); font-size: 19px; font-weight: bold; padding: 13px 38px; border-radius: 18px; border: 0; background: linear-gradient(#ffd27a, #f0a040); color: #3a2410; box-shadow: 0 4px 0 #b86a20; }
+  #crayon .ccard { position: absolute; inset: 0; background: #0008; display: flex; align-items: center; justify-content: center; }
+  #crayon .ccard.hide { display: none; }
+  #crayon .ccard .in { width: min(360px, 92vw); max-height: 88vh; overflow: auto; background: #3a2c26; border-radius: 22px; padding: 18px; }
+  #crayon .ccard h3 { text-align: center; margin-bottom: 6px; } #crayon .ccard .story { font-size: 14px; line-height: 1.6; color: #ffe6b8; margin: 4px 0 10px; }
+  #crayon .ccard .who { display: flex; gap: 10px; align-items: center; margin: 8px 0; } #crayon .ccard .who canvas { position: static; width: 56px; height: 56px; flex: none; }
+  #crayon .ccard .who p { font-size: 13.5px; line-height: 1.5; opacity: .88; }
+  #crayon .ccard button { display: block; margin: 12px auto 0; font-size: 17px; font-weight: bold; padding: 10px 40px; border-radius: 14px; border: 0; background: #ffd27a; color: #3a2410; }
   #village { position: fixed; inset: 0; z-index: 3; transition: opacity .4s; }
   #village.hide { opacity: 0; pointer-events: none; }
   #village canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -81,6 +94,6 @@
   <button id="start">開始</button>
   <small>第一章・森林（十二晚）</small>
 </div>
-<script type="module" src="game.js?v=9"></script>
+<script type="module" src="game.js?v=12"></script>
 </body>
 </html>

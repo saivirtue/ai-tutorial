@@ -1,15 +1,17 @@
 // 回家的路：畫面和操作。規則在 sim.js，關卡在 levels.js
 import { load, start, tick, run, lit, shyOk, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=9';
-import { LEVELS, END } from './levels.js?v=9';
+import { LEVELS, END, MORNINGS } from './levels.js?v=12';
 import { createView } from './view3d.js?v=9';
 import * as ART from './art.js?v=9';
+import { openCrayon } from './crayon.js?v=12';
+const HOUSE_IN = 7; // 第八晚的獵人小屋：可以進屋玩「大家畫的地圖」
 const $ = id => document.getElementById(id);
 const cv = $('cv'); const g = cv.getContext('2d'); const view = createView($('gl'));
 let W = 0, H = 0, DPR = 1;
 
 // ---------- 存檔 ----------
 const KEY = 'way-home-road1'; // 一條連著的路（舊的十二關存檔不再用）
-const SV = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || { done: [], at: 0, met: {}, place: {} }; } catch (e) { return { done: [], at: 0, met: {}, place: {} }; } })(); SV.place = SV.place || {};
+const SV = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || { done: [], at: 0, met: {}, place: {} }; } catch (e) { return { done: [], at: 0, met: {}, place: {} }; } })(); SV.place = SV.place || {}; SV.mdone = SV.mdone || [];
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) { /* 沒差 */ } };
 
 // ---------- 一關的狀態 ----------
@@ -22,20 +24,27 @@ const ROOF = [0xc0503e, 0x4e7ec0, 0x6aa050, 0xc08a3a, 0x9a5ab0, 0x3aa0a0];
 function shown() { if (!LV) return { M, opts: { roofs: { 0: ROOF[0] } } }; const P = load(LEVELS[LV - 1]), sh = (l, r0 = 2) => (l || []).filter(p => p.r >= r0).map(p => ({ r: p.r + 6, c: p.c }));
   const prevPlace = SV.place[LV - 1] || LEVELS[LV - 1].sol, extra = {}; for (const k of ['lamp', 'fence', 'plank']) extra[k] = [...sh(prevPlace[k]), ...sh(LEVELS[LV - 1].fixed?.[k], 2)];
   return { M: { ...M, R: 14, at: (r, c) => r < 8 ? M.at(r, c) : r < 14 ? P.at(r - 6, c) : '#', posts: [...M.posts, ...sh(P.posts)], lights: [...M.lights, ...sh(P.lights)] }, opts: { extra, roofs: { 0: ROOF[LV % 6], 6: ROOF[(LV - 1) % 6] } } }; }
-function setLevel(i, scroll) { if (villageOn) closeVillage(); LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
+let MO = -1, TR = null, missAt = null; // MO：現在是第幾個「早上的腳印」（-1＝晚上走路）
+function setLevel(i, scroll) { if (villageOn) closeVillage(); MO = -1; missAt = null; LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
   sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; const d = shown(); view.build(d.M, L, d.opts); resize(); if (scroll) view.scrollFrom(6); setPlan(); buildTray(); levelCard(); if (!$('card').classList.contains('hide')) return; tell(L.story, 0); }
+// 早上的腳印：只給腳印，猜昨晚東西放在哪
+function setMorning(j) { if (villageOn) closeVillage(); MO = j; missAt = null; L = MORNINGS[j]; LV = L.after; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; hintUi();
+  sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; view.build(M, L, { roofs: { 0: ROOF[LV % 6] } }); resize(); const sol = {}; for (const k in L.sol) sol[k] = L.sol[k].map(([r, c]) => ({ r, c })); TR = trail(sol); setPlan(); buildTray(); }
+function trail(pl) { const S2 = start(M, pl), st = []; const snap = () => st.push({ k: S2.kids.map(k => [k.r, k.c]), g: S2.geese.map(q => [q.r, q.c]) }); snap(); while (!S2.done) { tick(S2); snap(); } return { st, done: S2.done }; }
+const pendingMorning = () => MORNINGS.findIndex((m, j) => m.after === LV && !SV.mdone.includes(j));
+function nextLabel() { if (LV === LEVELS.length - 1) return '看看走過的路'; if (LV === HOUSE_IN && !SV.crayon) return '進屋看看'; if (pendingMorning() >= 0) return '天亮了'; return '隔天出發'; }
 const fixedAt = (r, c) => Object.values(M.fixed).flat().some(p => p.r === r && p.c === c);
 function withFixed(o) { const out = {}; for (const k in o) out[k] = [...o[k], ...(M.fixed[k] || [])]; return out; }
 function placedAll() { const o = {}; for (const k in place) o[k] = place[k].map(p => ({ r: p.r, c: p.c })); return o; }
 function setPlan() { phase = 'plan'; phaseT = 0; outcome = null; S = start(M, placedAll());
   vk = S.kids.map(k => ({ k, x: k.c, y: k.r, fx: k.c, fy: k.r, mood: 'calm', say: null, sayT: 0, blink: 1 + Math.random() * 2, look: { x: 0, y: -1 }, step: 0, hop: 0, inH: 0, wet: 0, chew: 0 }));
   vg = S.geese.map(q => ({ q, x: q.c, y: q.r, fx: q.c, fy: q.r, peck: 0, honk: 0 }));
-  go.textContent = '出發'; go.classList.remove('calm'); trayUi(); $('sub').textContent = `第 ${LV + 1} 晚・走到${L.name}`;
+  go.textContent = MO >= 0 ? '對對看' : '出發'; go.classList.remove('calm'); trayUi(); $('sub').textContent = MO >= 0 ? `第 ${LV + 1} 晚之後的早上・${L.name}` : `第 ${LV + 1} 晚・走到${L.name}`;
   tell(tries || phaseT ? hintFor() : (L.story + leftNote() + '<br><small style="opacity:.7">' + hintFor().replace(/<br>.*/, '') + '</small>')); }
 // 前一晚留下來的東西：開場講一聲
 function leftNote() { const ks = Object.keys(M.fixed).filter(k => M.fixed[k].length); return ks.length ? `<br><small style="color:#ffd27a">昨晚放的${ks.map(k => ITEMS[k].n).join('、')}還留在下面</small>` : ''; }
 function hintFor() { const k = sel && ITEMS[sel]; if (!sel) return '按「出發」'; const left = L.items[sel] - place[sel].length;
-  if (Object.keys(L.items).every(x => place[x].length >= L.items[x])) return '東西都放好了，按「出發」看他們怎麼走';
+  if (Object.keys(L.items).every(x => place[x].length >= L.items[x])) return MO >= 0 ? '東西都放好了，按「對對看」，看腳印對不對得上' : '東西都放好了，按「出發」看他們怎麼走';
   return left > 0 ? `點一格${k.on === '~' ? '水' : '草地'}，放下${k.n}<br><small style="opacity:.7">再點一次可以拿起來</small>` : `${k.n}放完了；點已經放的${k.n}可以拿起來`; }
 
 // ---------- 畫面大小 ----------
@@ -82,7 +91,7 @@ function trayUi() { for (const b of bar.children) { const k = b.dataset.k, left 
 function levelCard(force) { const who = [...new Set(L.kids.map(k => k.t))], fresh = who.filter(t => !SV.met[t]), goose = (L.geese || []).length && !SV.met.goose, itemsNew = Object.keys(L.items).filter(k => L.items[k] && !SV.met['i_' + k]);
   const grown = who.filter(t => M.grow[t]), growNew = grown.filter(t => !SV.met['grow_' + t]);
   if (!force && !fresh.length && !goose && !itemsNew.length && !growNew.length) return; const el = $('card');
-  el.querySelector('.in').innerHTML = `<h3>第 ${LV + 1} 晚・走到${L.name}</h3>` + (L.story ? `<p class="story">${L.story}${M.grow.shy && !SV.met.grow_shy ? '<br>（半暗的格子：長大的小怯敢走過去）' : ''}</p>` : '') + who.map(t => `<div class="who${growNew.includes(t) ? ' grow' : ''}"><canvas data-t="${t}" width="120" height="120"></canvas><div><b>${KIDS[t].n}${fresh.includes(t) ? '<em>新</em>' : growNew.includes(t) ? '<em>長大了</em>' : ''}</b><p>${grown.includes(t) ? KIDS[t].d2 : KIDS[t].d}${(L.geese || []).length ? KIDS[t].g : ''}</p></div></div>`).join('') +
+  el.querySelector('.in').innerHTML = `<h3>${MO >= 0 ? `早上・${L.name}` : `第 ${LV + 1} 晚・走到${L.name}`}</h3>` + (L.story ? `<p class="story">${L.story}${M.grow.shy && !SV.met.grow_shy ? '<br>（半暗的格子：長大的小怯敢走過去）' : ''}</p>` : '') + who.map(t => `<div class="who${growNew.includes(t) ? ' grow' : ''}"><canvas data-t="${t}" width="120" height="120"></canvas><div><b>${KIDS[t].n}${fresh.includes(t) ? '<em>新</em>' : growNew.includes(t) ? '<em>長大了</em>' : ''}</b><p>${grown.includes(t) ? KIDS[t].d2 : KIDS[t].d}${(L.geese || []).length ? KIDS[t].g : ''}</p></div></div>`).join('') +
     ((L.geese || []).length ? `<div class="who"><canvas data-t="goose" width="120" height="120"></canvas><div><b>大鵝${goose ? '<em>新</em>' : ''}</b><p>${GOOSE_D.replace('大鵝：', '')}</p></div></div>` : '') +
     `<div class="its">${Object.keys(L.items).filter(k => L.items[k]).map(k => `<span><canvas data-i="${k}" width="68" height="68"></canvas>${ITEMS[k].n} ×${L.items[k]}<small>${{ lamp: '照亮周圍一圈', bread: '饅頭和大鵝都想吃', plank: '放在水上，可以走過去', fence: '擋住路' }[k]}</small></span>`).join('')}</div><button>好</button>`;
   for (const c of el.querySelectorAll('canvas[data-t]')) portrait(c, c.dataset.t); for (const c of el.querySelectorAll('canvas[data-i]')) ART.icon(c.getContext('2d'), c.dataset.i, 68);
@@ -107,7 +116,8 @@ function lookAll(t) { for (const v of vk) v.look = { x: t.c - v.x, y: t.r - v.y 
 function react(k, t) { const v = k === 'bread' ? vk.find(v => v.k.t === 'bun') : k === 'lamp' ? vk.find(v => v.k.t === 'shy') : null; if (v) bubble(v, k === 'bread' ? '麵、麵包！' : '亮、亮了……', 1.3); }
 go.addEventListener('click', () => {
   if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; const pre = run(M, withFixed(placedAll())); loopFrom = pre.loopFrom ?? Infinity; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
-  if (phase === 'end') { if (outcome === 'win') { if (LV < LEVELS.length - 1) setLevel(LV + 1, true); else openVillage(); } else setPlan(); } });
+  if (phase === 'end') { if (outcome === 'win' || outcome === 'match') { const t = go.textContent; if (t === '進屋看看') enterHouse(); else if (t === '天亮了') setMorning(pendingMorning()); else if (LV < LEVELS.length - 1) setLevel(LV + 1, true); else openVillage(); } else setPlan(); } });
+function enterHouse(fromMap) { sfx.chime(); return window.__cr = openCrayon({ ART, sfx, onDone: done => { if (done) { SV.crayon = 1; save(); } if (!fromMap && phase === 'end') { go.textContent = nextLabel(); tell(done ? '爺爺把真正的地圖收好了。明天繼續走！' : '想玩的時候，路的地圖上點爺爺家的紙就能再進來'); } } }); }
 function hintList() { const out = []; for (const k in L.sol) for (const [r, c] of L.sol[k]) out.push({ k, r, c }); return out; }
 function hintUi() { $('hint').classList.toggle('hide', !(tries >= 1 && !SV.done.includes(LV) && hintN < hintList().length)); }
 $('hint').addEventListener('click', () => { if (phase === 'run') return; const list = hintList(); const right = h => place[h.k].some(p => p.r === h.r && p.c === h.c);
@@ -139,8 +149,14 @@ function doTick() { const before = S.kids.map(k => ({ r: k.r, c: k.c })), gb = S
   if (S.t === loopFrom) { const d = vk.find(v => v.k.t === 'dash' && !v.k.home); if (d) bubble(d, '咦？又繞回來了？', 1.6); }
   if (S.done) finish(); }
 function finish() { phase = 'end'; phaseT = 0; outcome = S.done; setTimeout(hintUi, 50);
+  if (MO >= 0) { // 早上：比對腳印
+    const mine = trail(withFixed(placedAll())), n = Math.max(mine.st.length, TR.st.length); let at = -1, who = null;
+    for (let i = 0; i < n && at < 0; i++) { const a = mine.st[i], b = TR.st[i]; if (!a || !b) { at = Math.min(i, TR.st.length - 1); who = vk.find(v => !v.k.home)?.k.t || 'shy'; break; }
+      a.k.forEach((p, j) => { if (at < 0 && (p[0] !== b.k[j][0] || p[1] !== b.k[j][1])) { at = i; who = S.kids[j].t; missAt = { r: b.k[j][0], c: b.k[j][1] }; } }); a.g.forEach((p, j) => { if (at < 0 && (p[0] !== b.g[j][0] || p[1] !== b.g[j][1])) { at = i; who = 'goose'; missAt = { r: b.g[j][0], c: b.g[j][1] }; } }); }
+    if (at < 0) { outcome = 'match'; missAt = null; for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 300); if (!SV.mdone.includes(MO)) SV.mdone.push(MO); save(); tell(`腳印全部對上了！昨晚就是這樣。${tries === 1 ? '一次就猜中。' : `猜了 ${tries} 次。`}`); go.textContent = '出發'; go.classList.remove('calm'); return; }
+    outcome = 'miss'; setTimeout(sfx.no, 200); tell(`${who === 'goose' ? '大鵝' : KIDS[who].n}的腳印從紅圈那裡開始對不上<br><small style="opacity:.75">換個地方放，再對一次</small>`); go.textContent = '再試一次'; go.classList.remove('calm'); return; }
   if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) { SV.done.push(LV); justLit = LV; } SV.place[LV] = placedAll(); save();
-    const last = LV === LEVELS.length - 1; tell(last ? END : `大家在${L.name}過夜。${tries === 1 ? '一次就走到了。' : `試了 ${tries} 次。`}<br><small style="opacity:.75">你放的東西會留在路上</small>`); go.textContent = last ? '看看走過的路' : '隔天出發'; go.classList.remove('calm'); return; }
+    const last = LV === LEVELS.length - 1; tell(last ? END : `大家在${L.name}過夜。${tries === 1 ? '一次就走到了。' : `試了 ${tries} 次。`}<br><small style="opacity:.75">你放的東西會留在路上</small>`); go.textContent = nextLabel(); go.classList.remove('calm'); if (go.textContent === '進屋看看') tell('獵人爺爺的桌上攤著幾張紙……<br><small style="opacity:.75">進屋看看</small>'); if (go.textContent === '天亮了') tell(`大家在${L.name}過夜。<br><small style="opacity:.75">早上起來，門口有一串腳印……</small>`); return; }
   setTimeout(sfx.cry, 300); const bad = []; for (const v of vk) { const k = v.k; if (k.home) continue; v.mood = 'cry';
     if (k.fail) { bad.push(`${KIDS[k.t].n}${WHY[k.fail]}`); bubble(v, k.fail === 'water' ? '咕嚕……' : '嗚哇！', 2.2); }
     else if (k.t === 'dash' && S.ev.some(e => e[0] === 'loop')) bad.push('衝衝一直繞圈圈，停不下來，也回不了家');
@@ -171,9 +187,19 @@ function overlay() { g.clearRect(0, 0, W, H);
     if (phase === 'plan') { g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.45)'; const tw = g.measureText(KIDS[v.k.t].n).width + 10; rr(f.x - tw / 2, f.y - 1, tw, 17, 8); g.fill(); g.fillStyle = '#fff6e8'; g.fillText(KIDS[v.k.t].n, f.x, f.y + 12);
       if (v.k.t === 'dash') { const d = v.k.dir, a = view.toScreen(v.x + [0, 0.7, 0, -0.7][d], v.y + [-1, 0, 0.7, 0][d], 0.02), b0 = view.toScreen(v.x, v.y, 0.1), ang = Math.atan2(a.y - b0.y, a.x - b0.x), bob = Math.sin(T * 5) * 2; g.save(); g.translate(a.x + Math.cos(ang) * bob, a.y + Math.sin(ang) * bob); g.rotate(ang); g.fillStyle = '#ff9a86'; g.strokeStyle = '#7a2a20'; g.lineWidth = 2; g.beginPath(); g.moveTo(9, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.stroke(); g.fill(); g.restore(); } }
     if (phase === 'end' && outcome === 'win' && phaseT < 2) for (let i = 0; i < 2; i++) { const tt = (phaseT * 0.8 + i * 0.5) % 1; g.fillStyle = `rgba(255,120,150,${1 - tt})`; ART.heart(g, s.x + (i - 0.5) * 18, s.y - tt * 30, 4); } }
+  if (MO >= 0 && TR) footprints();
   if (phase === 'plan') hintList().slice(0, hintN).forEach(x => { if (place[x.k].some(p => p.r === x.r && p.c === x.c)) return; const q = view.toScreen(x.c, x.r, 0.55), b = Math.sin(T * 3) * 4; g.globalAlpha = 0.85; g.fillStyle = 'rgba(140,240,255,.25)'; g.beginPath(); g.arc(q.x, q.y + b, 22, 0, 7); g.fill(); g.drawImage(iconCache(x.k), q.x - 20, q.y - 20 + b, 40, 40); g.globalAlpha = 1; });
   for (const v of vk) if (v.say && v.inH < 1 && v.scr) { const x = v.scr.x, y = v.scr.y - 8, fs = 15; g.font = `bold ${fs}px sans-serif`; const tw = g.measureText(v.say).width + 18, bx = Math.min(W - tw / 2 - 6, Math.max(tw / 2 + 6, x)), by = y - fs * 0.6;
     g.fillStyle = 'rgba(255,248,236,.96)'; rr(bx - tw / 2, by - fs, tw, fs * 1.6, 10); g.fill(); g.beginPath(); g.moveTo(x - 5, by + fs * 0.6 - 1); g.lineTo(x + 5, by + fs * 0.6 - 1); g.lineTo(x, by + fs * 0.6 + 6); g.fill(); g.fillStyle = '#3a2a40'; g.textAlign = 'center'; g.fillText(v.say, bx, by + fs * 0.28); } }
+const PRINT = { shy: '#9fd0ff', bun: '#ffd27a', dash: '#ff9a86', goose: '#f4f4f4' };
+function footprints() { const draw = (list, t, j) => { for (let i = 1; i < list.length; i++) { const [r0, c0] = list[i - 1][j], [r1, c1] = list[i][j]; if (r0 === r1 && c0 === c1) continue; if (M.at(r1, c1) === 'H') continue;
+      const a = view.toScreen(c0, r0, 0.02), b = view.toScreen(c1, r1, 0.02), ang = Math.atan2(b.y - a.y, b.x - a.x), x = b.x - Math.cos(ang) * 4, y = b.y - Math.sin(ang) * 4;
+      g.save(); g.translate(x, y); g.rotate(ang + Math.PI / 2); g.globalAlpha = 0.85; g.fillStyle = PRINT[t]; g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1;
+      if (t === 'goose') { for (const sx of [-5, 5]) { g.beginPath(); g.moveTo(sx, -6); g.lineTo(sx - 4, 3); g.lineTo(sx + 4, 3); g.closePath(); g.fill(); g.stroke(); } }
+      else for (const [sx, sy] of [[-4, -3], [4, 3]]) { g.beginPath(); g.ellipse(sx, sy, 2.6, 4, 0, 0, 7); g.fill(); g.stroke(); }
+      g.restore(); } };
+  const ks = TR.st.map(s => s.k), gs = TR.st.map(s => s.g); S.kids.forEach((k, j) => draw(ks, k.t, j)); S.geese.forEach((q, j) => draw(gs, 'goose', j)); g.globalAlpha = 1;
+  if (missAt && phase === 'end') { const q = view.toScreen(missAt.c, missAt.r, 0.02); g.strokeStyle = `rgba(255,80,70,${0.6 + 0.4 * Math.sin(T * 7)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(q.x, q.y, 22, 13, 0, 0, 7); g.stroke(); } }
 const ICON = {}; function iconCache(k) { if (!ICON[k]) { const c = document.createElement('canvas'); c.width = c.height = 80; ART.icon(c.getContext('2d'), k, 80); ICON[k] = c; } return ICON[k]; }
 function hoverSet() { const h = new Set(); if (phase !== 'plan' || !sel || place[sel].length >= L.items[sel]) return h; const on = ITEMS[sel].on, used = Object.values(place).flat();
   for (let r = 0; r < M.R; r++) for (let c = 0; c < M.C; c++) if (M.at(r, c) === on && !used.some(p => p.r === r && p.c === c) && !L.kids.some(k => k.r === r && k.c === c) && !(L.geese || []).some(q => q.r === r && q.c === c) && !M.lights.some(q => q.r === r && q.c === c) && !fixedAt(r, c)) h.add(r * M.C + c); return h; }
@@ -189,6 +215,8 @@ requestAnimationFrame(frame);
 
 // ---------- 小村子：選關，過一關亮一間 ----------
 const vcv = $('vcv'), vx = vcv.getContext('2d'); let houses = [], vilT = 0, vilChimed = false, mapY = 0, mapMax = 0, drag = null;
+// 地圖上房子旁邊的小入口（紙、太陽）：放在路的外面、跟名字相反的那一邊
+const iconX = h => { const ts = MT(), x0 = (W - ts * 6) / 2; return h.x < W / 2 ? x0 - 20 : x0 + ts * 6 + 20; };
 const unlocked = i => i === 0 || SV.done.includes(i) || SV.done.includes(i - 1); // 路是連著的：一晚一晚往前走
 // 整條路：第 i 段第 r 排 → 全部的第 (N-1-i)*6+r 排（最下面是第一晚）
 const MT = () => Math.min(26, (W - 150) / 6), MAPTOP = 190, gRow = (i, r) => (LEVELS.length - 1 - i) * 6 + r;
@@ -201,7 +229,8 @@ function openVillage() { villageOn = true; vilT = 0; vilChimed = false; $('villa
 function closeVillage() { villageOn = false; justLit = -1; $('village').classList.add('hide'); }
 vcv.addEventListener('pointerdown', e => { drag = { y: e.clientY, m: mapY, moved: false }; });
 vcv.addEventListener('pointermove', e => { if (!drag) return; const d = e.clientY - drag.y; if (Math.abs(d) > 6) drag.moved = true; if (drag.moved) mapY = Math.max(0, Math.min(mapMax, drag.m - d)); });
-vcv.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const h = houses.find(h => Math.hypot(h.x - e.clientX, h.gy - mapY - e.clientY) < 30); if (!h) return; if (!unlocked(h.i)) { sfx.no(); return; } sfx.place(); closeVillage(); setLevel(h.i); });
+vcv.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const hp = houses[HOUSE_IN]; if (hp && SV.done.includes(HOUSE_IN) && Math.hypot(iconX(hp) - e.clientX, hp.gy - mapY - e.clientY) < 24) { closeVillage(); enterHouse(true); return; }
+    const mj = MORNINGS.findIndex(m => { const hp2 = houses[m.after]; return hp2 && SV.done.includes(m.after) && Math.hypot(iconX(hp2) - e.clientX, hp2.gy - mapY - e.clientY) < 24; }); if (mj >= 0) { sfx.place(); setMorning(mj); return; } const h = houses.find(h => Math.hypot(h.x - e.clientX, h.gy - mapY - e.clientY) < 30); if (!h) return; if (!unlocked(h.i)) { sfx.no(); return; } sfx.place(); closeVillage(); setLevel(h.i); });
 function drawVillage(dt) { const g = vx, ts = MT(), x0 = (W - ts * 6) / 2, N = LEVELS.length; vilT += dt; g.clearRect(0, 0, W, H);
   const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1c1a3c'); sky.addColorStop(1, '#14241f'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
   g.save(); g.translate(0, -mapY);
@@ -235,6 +264,9 @@ function drawVillage(dt) { const g = vx, ts = MT(), x0 = (W - ts * 6) / 2, N = L
     g.fillStyle = done ? `rgba(255,214,120,${0.6 + 0.4 * burst})` : '#1a1730'; g.fillRect(x - 3, y - hh * 0.6, 6, hh * 0.6); g.globalAlpha = 1;
     const right = h.x < W / 2; g.font = `bold 12px sans-serif`; g.textAlign = right ? 'left' : 'right'; g.fillStyle = open ? 'rgba(255,246,232,.92)' : 'rgba(255,246,232,.35)';
     const lx = right ? x0 + ts * 6 + 8 : x0 - 8; g.fillText(`第${h.i + 1}晚`, lx, h.gy - 2); g.font = '12px sans-serif'; g.fillText(LEVELS[h.i].name, lx, h.gy + 13); }
+  { const hp = houses[HOUSE_IN]; if (hp && SV.done.includes(HOUSE_IN)) { const px = iconX(hp), py = hp.gy, b = Math.sin(T * 3) * 2; g.save(); g.translate(px, py + b); g.rotate(-0.12); g.fillStyle = '#f6efdf'; g.fillRect(-13, -10, 26, 20); g.strokeStyle = '#c0503e'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-8, 4); g.lineTo(-2, -4); g.lineTo(4, 2); g.lineTo(9, -5); g.stroke(); g.restore(); if (!SV.crayon) { g.fillStyle = `rgba(255,214,120,${0.5 + 0.4 * Math.sin(T * 4)})`; g.beginPath(); g.arc(px + 12, py - 10, 4, 0, 7); g.fill(); } } }
+  MORNINGS.forEach((m, j) => { const hp = houses[m.after]; if (!hp || !SV.done.includes(m.after)) return; const px = iconX(hp), py = hp.gy; g.fillStyle = '#ffd24a'; g.beginPath(); g.arc(px, py, 7, 0, 7); g.fill(); g.strokeStyle = '#ffd24a'; g.lineWidth = 2; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + T * 0.4; g.beginPath(); g.moveTo(px + Math.cos(a) * 10, py + Math.sin(a) * 10); g.lineTo(px + Math.cos(a) * 13, py + Math.sin(a) * 13); g.stroke(); }
+    if (!SV.mdone.includes(j)) { g.fillStyle = `rgba(255,255,255,${0.5 + 0.4 * Math.sin(T * 4)})`; g.beginPath(); g.arc(px + 12, py - 10, 3.5, 0, 7); g.fill(); } });
   // 小傢伙站在下一晚要出發的地方
   { const lv = LEVELS[next]; const kids = SV.done.length >= N ? [] : lv.kids; kids.forEach((k, j) => { const x = x0 + (k.c + 0.5) * ts, y = MAPTOP + (gRow(next, k.r) + 0.5) * ts, hop = Math.abs(Math.sin(T * 2.4 + j)) * 3; ART.kid(g, x, y - hop, ts * 1.1, k.t, { mood: 'calm', look: { x: 0, y: -1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: j }, T); }); }
   if (SV.done.length >= N) { const h = houses[N - 1]; ['shy', 'bun', 'dash'].forEach((t, j) => ART.kid(g, h.x + (j - 1) * ts * 0.9, h.gy - ts * 1.2 - Math.abs(Math.sin(T * 3 + j)) * 4, ts * 1.1, t, { mood: 'happy', look: { x: 0, y: -1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: j }, T)); }
@@ -243,4 +275,4 @@ function drawVillage(dt) { const g = vx, ts = MT(), x0 = (W - ts * 6) / 2, N = L
   const fade = (y0, y1, a0, a1) => { const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, `rgba(20,20,44,${a0})`); gr.addColorStop(1, `rgba(20,20,44,${a1})`); g.fillStyle = gr; g.fillRect(0, y0, W, y1 - y0); };
   fade(0, 110, 0.95, 0); }
 addEventListener('resize', () => { if (villageOn) layoutVillage(); });
-window.__wh = { get S() { return S; }, get village() { return villageOn; }, openVillage, houses: () => houses, get LV() { return LV; }, L: () => L, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };
+window.__wh = { get S() { return S; }, get village() { return villageOn; }, openVillage, houses: () => houses, enterHouse, setMorning, get MO() { return MO; }, get outcome() { return outcome; }, get LV() { return LV; }, L: () => L, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };
