@@ -15,7 +15,7 @@ export const S = { time: 0, shake: 0, parts: [], fxs: [], texts: [], W: 0, H: 0,
 let actx = null, master = null, muted = false, BUS = {}, BANK = null;
 try { muted = localStorage.getItem('ember-v2-mute') === '1'; } catch (e) { /* 沒差 */ }
 const SMP = {}, SMPN = { hit: 3, crit: 2, bones: 3, swing: 2, coin: 2, step: 3, boom: 3, hurt: 2, card: 3, chest: 3, gate: 3, block: 2 };
-const SND = '../cards/snd/', LOOPBUF = {}, VOL = { sfx: 0.9, mus: 0.42, amb: 0.5 };
+const SND = '../snd/', LOOPBUF = {}, VOL = { sfx: 0.9, mus: 0.42, amb: 0.5 };
 const getBuf = url => fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(b => b && new Promise((ok, no) => actx.decodeAudioData(b, ok, no)));
 export function audioInit() {
   if (actx) { if (actx.state !== 'running') actx.resume().catch(() => {}); return; }
