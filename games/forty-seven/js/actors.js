@@ -130,7 +130,7 @@ export class Actor {
     const b = this.root.getObjectByName(slot === 'b' ? 'chest' : 'handslot' + slot); if (!b) return; const m = prop(k); m.name = 'H_' + slot; const w = new THREE.Group(); w.name = 'H_' + slot; m.name = ''; w.add(m); if (slot === 'b') w.position.set(0, 0.25, -0.45); if (o.s) w.scale.setScalar(o.s); if (o.p) w.position.set(...o.p); if (o.r) w.rotation.set(...o.r); b.add(w); return w;
   }
   // 沒有臉：頭變成一塊燒黑的炭
-  faceless() { const b = new Build(); b.ball(1.06, '#241816', 0, 0.44, 0.02, 1.02); this.root.traverse(o => { if (o.isMesh && /Eye|Head|Skull|Jaw|Helmet/i.test(o.name)) o.visible = false; }); const g = new Build(); for (let i = 0; i < 9; i++) g.ball(rand(0.05, 0.1), '#ff7020', rand(-0.4, 0.4), 0.95 - Math.abs(i - 4) * 0.02, rand(-0.35, 0.3)); const w = new THREE.Group(); w.add(b.mesh(SOLID), g.mesh(GLOW)); this.head.add(w); }
+  faceless() { const b = new Build(); b.ball(0.58, '#2c1c18', 0, 0.42, 0.02, 1.04); this.root.traverse(o => { if (o.isMesh && /Eye|Head|Skull|Jaw|Helmet/i.test(o.name)) o.visible = false; }); const g = new Build(); for (let i = 0; i < 9; i++) g.ball(rand(0.03, 0.06), '#ff7020', rand(-0.32, 0.32), 0.92, rand(-0.3, 0.3)); const w = new THREE.Group(); w.add(b.mesh(SOLID), g.mesh(GLOW)); this.head.add(w); }
   play(name, { loop = true, ts = 1, fade = 0.18 } = {}) {
     const c = CLIP[name]; if (!c) return 0; if (loop && this.cur === name) { this.curA.timeScale = ts; return c.duration / ts; }
     const a = this.acts[name] || (this.acts[name] = this.mix.clipAction(c)); a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ts; if (fade) a.fadeIn(fade); a.play();
@@ -146,6 +146,7 @@ export class Actor {
   look(t) { this.lookT = t; }
   talk(sec) { this.talkT = sec; }
   light(k) { this.glow = k; }
+  top() { if (!this.head) return this.g.position.y + 2.4; const e = this.head.matrixWorld.elements; return e[13] + 1.12 * this.sc; } // 頭頂多高
   update(dt) {
     if (this.gen) { if (typeof this.wait === 'function' ? this.wait() : (this.wait -= dt) <= 0) { const r = this.gen.next(); if (r.done) this.gen = null; else this.wait = r.value ?? 0; } }
     if (this.lock > 0) this.lock -= dt;

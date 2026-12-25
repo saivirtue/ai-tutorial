@@ -65,17 +65,18 @@ async function go(to) {
 
 // ---------- 鏡頭 ----------
 const wide = () => W.view.w / W.view.h > 0.8;
-function freeCam(snap) { const l = lead(); if (!l || !room) return; const [a, b, c, d] = room.area, m = wide() ? 1.4 : 2.6, c0 = W.cam; c0.k = 3.2; c0.tx = W.clamp(l.x * 0.75, a + 6 - m - 0.6, b - 6 + m + 0.6); if (b - a < 9) c0.tx = l.x * 0.35; c0.tz = W.clamp(l.z - 1.9, c + 2.4, d - 4.6); c0.ty = 0.8 + l.g.position.y * 0.5; c0.td = wide() ? 25 : 27; c0.tp = 0.8; c0.tyaw = 0; if (snap) W.camSnap(); }
+function freeCam(snap) { const l = lead(); if (!l || !room) return; const [a, b, c, d] = room.area, m = wide() ? 1.4 : 2.6, c0 = W.cam; c0.k = 3.2; c0.tx = W.clamp(l.x * 0.75, a + 6 - m - 0.6, b - 6 + m + 0.6); if (b - a < 9) c0.tx = l.x * 0.35; c0.tz = W.clamp(l.z - 1.9, c + 2.4, d - 5.6); c0.ty = 0.8 + l.g.position.y * 0.5; c0.td = wide() ? 25 : 27; c0.tp = 0.8; c0.tyaw = 0; if (snap) W.camSnap(); }
 function shot(list, o = {}) { // 拍幾個人
   const A = list.filter(Boolean); if (!A.length) return; let x = 0, z = 0, y = 0, w = 0; A.forEach((a, i) => { const k = i ? 0.7 : 1; x += a.x * k; z += a.z * k; y += (a.g ? a.g.position.y : 0) * k; w += k; }); x /= w; z /= w; y /= w; let sp = 0; for (const a of A) sp = Math.max(sp, Math.hypot(a.x - x, (a.z - z) * 0.7));
   const c = W.cam; c.k = o.k || 3.6; c.tx = x; c.tz = z + (o.dz || 0); c.ty = y + (o.y ?? 1.35); c.td = (o.d || (wide() ? 12.5 : 14.5)) + sp * (wide() ? 1.4 : 3.0); c.tp = o.p ?? 0.46; c.tyaw = o.yaw || 0;
 }
 
+const noted = () => C.al && C.al.party ? '📜 阿爾記下來了' : '📜 記下來了';
 // ---------- 對話 ----------
 async function say(lines, o = {}) {
   const was = mode; mode = 'talk'; $('marks').classList.add('off'); $('hud').hidden = true; $('goal').style.opacity = 0; U.clearMurmur(); let prev = null;
   for (const L of lines) {
-    let [who, text, x = {}] = L; if (typeof text !== 'string') continue;
+    let [who, text, x = {}] = L; if (typeof text !== 'string') continue; if (x.turn) turnX();
     const id = who === 'x' ? 'x47' : who; let a = who ? C[id] : null; if (who && !a) { if (x.alt && C[x.alt]) { a = C[x.alt]; who = x.alt; text = x.t2 || text; } else continue; }
     if (x.s) sfx(x.s, 0.6); if (x.q) duck(4);
     if (x.cam && C[x.cam]) { shot([C[x.cam]], { d: 13 }); await wait(0.7); } if (x.camAt) { shot([{ x: x.camAt[0], z: x.camAt[1] }], { y: 0.8, d: 15, p: 0.6 }); await wait(0.5); }
@@ -84,7 +85,7 @@ async function say(lines, o = {}) {
       if (!x.cam && !x.camAt) shot(partner && W.dist(a, partner) < 5 ? [a, partner] : [a], { d: x.q ? 11.5 : undefined, p: x.q ? 0.36 : undefined }); a.talk(Math.min(2.2, text.length * 0.09)); if (x.a) { if (/Sit/.test(x.a)) { a.rest(x.a); a.sitting = true; } else a.once(x.a); }
     } else if (x.q && o.with) shot([o.with], { d: 11, p: 0.36 });
     if (x.sit && C.al) sitAl();
-    if (x.turn) turnX(); if (x.face && C.toma) { C.toma.human(); C.toma.play('Idle'); W.burst(C.toma.x, 0.6, C.toma.z, 50); }
+    if (x.face && C.toma) { C.toma.human(); C.toma.play('Idle'); W.burst(C.toma.x, 0.6, C.toma.z, 50); }
     effects(x, o.pid);
     if (a) { a.key = id; prev = a; if (a.id === 'x') await U.bubble(a, S.stay === 'gren' ? '他' : '她', '#f0c890', text, x.q); else await U.bubble(a, o.anon && a.pid && !isAwake(a.pid) ? '？？？' : nameOf(who), colorOf(who), text, x.q); } else await U.caption(text);
     if (x.soft) { S.soft[o.pid] = 1; const u = C[o.pid]; if (u) { u.gen = null; u.rest('Unarmed_Idle'); u.hold('l', null); } save(); }
@@ -93,7 +94,7 @@ async function say(lines, o = {}) {
 }
 function effects(x, pid) {
   if (x.k && G.learn(S, x.k)) { const n = NAMES[[x.k].flat()[0].split('.')[0]].n; U.toast(`📜 記下來了：${n}`); sfx('note', 0.4); $('bNote').classList.add('new'); rec('聽到', n); save(); }
-  if (x.see && G.see(S, pid, x.see)) { U.toast('📜 阿爾記下來了'); sfx('note', 0.35); save(); } if (x.to && G.see(S, x.to[0], x.to[1])) { U.toast('📜 記下來了'); sfx('note', 0.35); save(); }
+  if (x.see && G.see(S, pid, x.see)) { U.toast(noted()); sfx('note', 0.35); save(); } if (x.to && G.see(S, x.to[0], x.to[1])) { U.toast('📜 記下來了'); sfx('note', 0.35); save(); }
   if (x.item && !S.items.includes(x.item)) { S.items.push(x.item); U.toast(`${ITEMS[x.item].ic} 拿到：${ITEMS[x.item].n}`); sfx('good', 0.4); rec('拿到', ITEMS[x.item].n); save(); }
   if (x.tk && !S.tk.includes(x.tk)) { S.tk.push(x.tk); U.toast('📜 記下來了'); sfx('note', 0.35); save(); }
   if (x.light) sfx('lamp');
@@ -107,8 +108,8 @@ const arrived = () => party.every(id => !C[id].path.length && !C[id].dest);
 const until = (f, max = 6) => new Promise(r => { const t0 = performance.now(), h = () => f() || performance.now() - t0 > max * 1000 / FF ? r() : setTimeout(h, 40); h(); });
 // 大家圍過去
 async function gather(t, r = 1.75) {
-  standUp(); const R = room, by = t.pid && !isAwake(t.pid) && SPOT[t.pid].by, base = by ? { x: by[0], z: by[1] } : t; if (by) r = 0.9; const ang = [-1.3, 1.3, 0.72, -0.72, 1.95];
-  party.forEach((id, i) => { const a = C[id]; if (a.keepSit) return; let best = null; for (const k of [0, 0.35, -0.35, 0.8, -0.8, 1.6]) { const g = ang[i % 5] + k, q = r * (Math.abs(g) < 1 ? 1.3 : 1), x = base.x + Math.sin(g) * q, z = base.z + Math.cos(g) * q; if (!blocked(R, x, z, 0.3)) { best = { x, z }; break; } } best = best || nearFree(R, base.x + Math.sin(ang[i % 5]) * r, base.z + Math.cos(ang[i % 5]) * r); a.dest = null; a.go(findPath(R, a, best), 5.2); });
+  standUp(); const R = room, by = t.pid && !isAwake(t.pid) && SPOT[t.pid].by, base = by ? { x: by[0], z: by[1] } : t; if (by) r = 0.9; const ang = [-1.35, 1.35, 0.85, -0.85, 1.95];
+  party.forEach((id, i) => { const a = C[id]; if (a.keepSit) return; let best = null; for (const k of [0, 0.35, -0.35, 0.8, -0.8, 1.6]) { const g = ang[i % 5] + k, q = r * (Math.abs(g) < 1.1 ? 1.45 : 1), x = base.x + Math.sin(g) * q, z = base.z + Math.cos(g) * q; if (!blocked(R, x, z, 0.3)) { best = { x, z }; break; } } best = best || nearFree(R, base.x + Math.sin(ang[i % 5]) * r, base.z + Math.cos(ang[i % 5]) * r); a.dest = null; a.go(findPath(R, a, best), 5.2); });
   await until(() => party.every(id => !C[id].path.length), 3.2); for (const id of party) { C[id].stop(); C[id].face(t); C[id].look(t); }
 }
 // 走來走去的人：鏡頭看整條路，不要追著跑
@@ -125,7 +126,7 @@ function brain(dt) {
 function restPose(a, id) { a.rest('Sit_Floor_Idle'); a.sitting = true; if (id === 'al') a.hold('r', 'map'); if (id === 'rock' || id === 'oa') a.hold('r', 'loaf'); }
 function wander(a, id) {
   if (a.idle > 11 && !a.sitting) return restPose(a, id); if (a.sitting) return; const L = LIKE[id] || { who: 1, poi: 1 }, opts = [];
-  for (const k in C) { const u = C[k]; if (!u.pid || isAwake(k) || u.g.position.y > 0.5) continue; const i = nextObs(k, id); opts.push({ w: L.who * (i >= 0 ? 2 : 0.5), t: u, r: 1.9, done: () => { a.look(u); if (i >= 0 && speakT <= 0 && mode === 'free') { const ob = P[k].obs[i]; S.obs[k] = S.obs[k] || {}; S.obs[k][i] = 1; meet(k); U.murmur(a, ob[1], 3.4); speakT = 5; if (ob[2]) setTimeout(() => { if (G.see(S, k, ob[2])) { U.toast('📜 阿爾記下來了'); sfx('note', 0.3); save(); } }, 900); if (ob[3] && ob[3].sit) sitAl(); } } }); }
+  for (const k in C) { const u = C[k]; if (!u.pid || isAwake(k) || u.g.position.y > 0.5) continue; const i = nextObs(k, id); opts.push({ w: L.who * (i >= 0 ? 2 : 0.5), t: u, r: 1.9, done: () => { a.look(u); if (i >= 0 && speakT <= 0 && mode === 'free') { const ob = P[k].obs[i]; S.obs[k] = S.obs[k] || {}; S.obs[k][i] = 1; meet(k); U.murmur(a, ob[1], 3.4); speakT = 5; if (ob[2]) setTimeout(() => { if (G.see(S, k, ob[2])) { U.toast(noted()); sfx('note', 0.3); save(); } }, 900); if (ob[3] && ob[3].sit) sitAl(); } } }); }
   for (const k in room.poi) { const p = room.poi[k], sn = (S.poi[room.id] || {})[k]; opts.push({ w: L.poi * (sn ? 0.3 : 1), t: { x: p[0], z: p[1] }, r: 0.5, done: () => { a.look({ x: p[3] ?? p[0], z: (p[4] ?? p[1]) - 1 }); if (Math.random() < 0.5) a.once('Interact'); } }); }
   if (id === 'al') opts.push({ w: 2.5, t: lead(), r: 1.0, done: () => a.look(lead()) }); if (id === 'fia' && S.ch === 1) opts.push({ w: 1, t: a, r: 0, done: () => { a.face(Math.PI * 0.05); a.look(null); } });
   let s = opts.reduce((n, o) => n + o.w, 0) * Math.random(); const o = opts.find(o => (s -= o.w) <= 0); if (!o) return; const g = Math.random() * 6.28, q = nearFree(room, o.t.x + Math.sin(g) * o.r, o.t.z + Math.cos(g) * o.r); if (W.dist(q, lead()) > 7.5) return; a.go(findPath(room, a, q), 2.6); a.busy = () => { a.face(o.t); o.done(); a.busy = null; a.idle = 1.5; };
@@ -148,15 +149,16 @@ let down = null;
 $('cv').addEventListener('pointerdown', e => { audioInit(); down = [e.clientX, e.clientY, performance.now()]; });
 $('cv').addEventListener('pointerup', e => { if (!down) return; const d = down; down = null; if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 24) return; if (panelFor) { closePanel(); return; } if (mode !== 'free') return; const h = pick(e.clientX, e.clientY); if (h) return act(h); const g = W.ground(e.clientX, e.clientY); if (g) { moveTo(g.x, g.z); sfx('step', 0.25); ping(g.x, g.z); } });
 function targets() { const T = []; for (const k in C) { const a = C[k]; if (a.deco || (k === 'dune' && S.ch === 1 && G.lights(S) < G.NEED1)) continue; if (a.pid || a.vid || a.id === 'x') T.push({ k: 'who', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: (a.sitting ? 1.5 : 2.2) * a.sc, r: 40 }); else if (a.party) T.push({ k: 'kid', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: 2.1 * a.sc, r: 26 }); } if (S.ch <= 2 || S.ch === 4) for (const k in room.poi) { if (!((D.POI[room.id] || {})[k])) continue; const p = room.poi[k]; T.push({ k: 'poi', id: k, x: p[3] ?? p[0], z: p[4] ?? p[1], y: (p[2] || 1) - 0.4, h: 0.6, r: 34, p }); } for (const e of room.exits) if (e.t) T.push({ k: 'exit', id: e.to, x: e.x, z: e.z, y: e.y || 1.4, h: 0.3, r: 44, e }); return T; }
-function pick(px, py) { let b = null, bd = 1; for (const t of targets()) { const a = W.project(t.x, t.y, t.z), c = W.project(t.x, t.y + t.h, t.z); if (!a.front) continue; const y = W.clamp(py, c.y, a.y), d = Math.hypot(px - (a.x + c.x) / 2, py - y) / t.r; if (d < bd) { bd = d; b = t; } } return b; }
+const edge = (x, y) => [W.clamp(x, 52, W.view.w - 52), W.clamp(y, 82, W.view.h - 96)]; // 出口的牌子不會跑出畫面
+function pick(px, py) { let b = null, bd = 1; for (const t of targets()) { const a = W.project(t.x, t.y, t.z), c = W.project(t.x, t.y + t.h, t.z); if (!a.front) continue; if (t.k === 'exit') { const [x, y] = edge(c.x, W.project(t.x, t.y + t.h * 0.6, t.z).y); a.x = c.x = x; a.y = c.y = y; } const y = W.clamp(py, c.y, a.y), d = Math.hypot(px - (a.x + c.x) / 2, py - y) / t.r; if (d < bd) { bd = d; b = t; } } return b; }
 let pinger = null; function ping(x, z) { if (!pinger) { pinger = new W.THREE.Mesh(new W.THREE.RingGeometry(0.22, 0.32, 20), new W.THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, depthWrite: false })); pinger.rotation.x = -Math.PI / 2; W.scene.add(pinger); } pinger.position.set(x, 0.09, z); pinger.userData.t = 0.5; }
-async function act(h) { if (mode !== 'free') return; sfx('tap', 0.3); if (h.k === 'exit') return tryExit(h.e); if (h.k === 'poi') return lookPoi(h.id, h.p); if (h.k === 'kid') return kidTalk(h.id); if (h.a.vid) return villager(h.id); if (h.a.id === 'x') return X.approach(); if (isAwake(h.id)) return chat(h.id); return approach(h.id); }
+async function act(h) { if (mode !== 'free') return; G47.lastHit = h.id; sfx('tap', 0.3); if (h.k === 'exit') return tryExit(h.e); if (h.k === 'poi') return lookPoi(h.id, h.p); if (h.k === 'kid') return kidTalk(h.id); if (h.a.vid) return villager(h.id); if (h.a.id === 'x') return X.approach(); if (isAwake(h.id)) return chat(h.id); return approach(h.id); }
 
 // ---------- 地上的記號 ----------
 const markPool = [];
 function marks() {
   const T = mode === 'free' && !panelFor ? targets().filter(t => t.k !== 'kid' || (S.ch === 3 && !S.flag.homeDone && t.id === 'gren')) : []; $('marks').classList.toggle('off', !T.length);
-  if (!T.length) return; T.forEach((t, i) => { let m = markPool[i]; if (!m) { m = { el: document.createElement('div'), key: '' }; m.el.innerHTML = '<span></span>'; $('marks').appendChild(m.el); markPool[i] = m; } const aw = t.k === 'kid' || t.k === 'who' && (t.a.vid || (t.a.id !== 'x' && isAwake(t.id))), isNew = aw && hasNew(t.id, t.a), cls = t.k === 'who' || t.k === 'kid' ? (aw ? 'mk name' + (isNew ? ' new' : '') : 'mk who') : t.k === 'poi' ? 'mk poi' + ((S.poi[room.id] || {})[t.id] ? ' seen' : '') : 'mk exit', txt = t.k === 'who' || t.k === 'kid' ? (aw ? nameOf(t.id) : '？') : t.k === 'exit' ? (t.e.side === 'l' ? '‹ ' : '') + t.e.t + (t.e.side === 'r' ? ' ›' : '') : ''; if (m.key !== cls + txt) { m.key = cls + txt; m.el.className = cls; m.el.firstChild.textContent = txt; } const p = W.project(t.x, t.y + (t.k === 'who' || t.k === 'kid' ? t.h + 0.45 : t.h * 0.6), t.z); let x = p.x, y = p.y; if (t.k === 'exit') { x = W.clamp(x, 52, W.view.w - 52); y = W.clamp(y, 74, W.view.h - 96); } m.el.style.display = p.front ? '' : 'none'; m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; });
+  if (!T.length) return; T.forEach((t, i) => { let m = markPool[i]; if (!m) { m = { el: document.createElement('div'), key: '' }; m.el.innerHTML = '<span></span>'; $('marks').appendChild(m.el); markPool[i] = m; } const aw = t.k === 'kid' || t.k === 'who' && (t.a.vid || (t.a.id !== 'x' && isAwake(t.id))), isNew = aw && hasNew(t.id, t.a), cls = t.k === 'who' || t.k === 'kid' ? (aw ? 'mk name' + (isNew ? ' new' : '') : 'mk who') : t.k === 'poi' ? 'mk poi' + ((S.poi[room.id] || {})[t.id] ? ' seen' : '') : 'mk exit', txt = t.k === 'who' || t.k === 'kid' ? (aw ? nameOf(t.id) : '？') : t.k === 'exit' ? (t.e.side === 'l' ? '‹ ' : '') + t.e.t + (t.e.side === 'r' ? ' ›' : '') : ''; if (m.key !== cls + txt) { m.key = cls + txt; m.el.className = cls; m.el.firstChild.textContent = txt; } const p = W.project(t.x, t.y + (t.k === 'who' || t.k === 'kid' ? t.h + 0.45 : t.h * 0.6), t.z); let x = p.x, y = p.y; if (t.k === 'exit') [x, y] = edge(x, y); m.el.style.display = p.front ? '' : 'none'; m.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; });
   for (let i = T.length; i < markPool.length; i++) { markPool[i].el.style.display = 'none'; }
 }
 const tells = v => S.ch > 2 ? [] : (S.ch === 1 ? G.ACT1 : G.ACT2).filter(p => D.TELL[p] && D.TELL[p][0] === v && S.awake[p] === 1 && !S.told[p]);
@@ -167,8 +169,8 @@ function hasNew(id, a) { if (a.vid || a.party) return S.ch === 3 && !S.flag.home
 function goal() {
   let t = ''; const n = G.lights(S);
   if (S.ch === 1) t = !S.flag.hall ? '下井，跟著敲鐵聲找葛倫' : n === 0 ? (Object.keys(S.facts).includes('vik') ? '回去，叫他的名字' : '他是誰？上去井口問問看') : n < G.NEED1 ? `認出更多的人，借他們的燈（${n}／${G.NEED1}）` : '燈夠了。往最下面走';
-  if (S.ch === 2) t = S.awake.ann ? '帶米拉回去' : !S.items.includes('hammer') ? '找米拉。冷的門後面好像有人' : G.lights2(S) < G.NEED2 ? `再借幾盞燈，把冷的門融開（${G.lights2(S)}／${G.NEED2}）` : '門可以開了';
-  if (S.ch === 3) t = !S.flag.homeDone ? '讓米拉跟大家說說話' : !S.items.includes('song') ? '學會冬至的歌' : '去火心';
+  if (S.ch === 2) t = S.awake.ann ? '帶米拉回去' : room && room.id === 'frost' ? '她不認得葛倫了' : !S.items.includes('hammer') ? '找米拉。冷的門後面好像有人' : G.lights2(S) < G.NEED2 ? `再借幾盞燈，把冷的門融開（${G.lights2(S)}／${G.NEED2}）` : '門可以開了';
+  if (S.ch === 3) t = !S.flag.homeDone ? '讓米拉跟大家說說話' : !S.items.includes('song') ? '學會冬至的歌' : room && room.id === 'core' ? '他一直在加柴。讓他停下來' : '去火心';
   if (S.ch === 4) { const X = S.stay === 'gren' ? '葛倫' : '米拉'; t = !S.x.met ? `去下面，找${X}` : !S.x.awake ? (S.own.length >= 3 ? '去打鐵舖找他' : S.x.calls ? `讓他想起自己是誰（${S.own.length}／3）` : '叫他的名字').replace(/他/g, S.stay === 'gren' ? '他' : '她') : !S.awake.ella ? '大門前那個小孩，是誰？' : '去火心，叫他的名字'; }
   const h = `<b>${room ? room.n : ''}</b>${t}`; if ($('goal').innerHTML !== h) $('goal').innerHTML = h;
 }
@@ -176,7 +178,7 @@ function goal() {
 // ---------- 看東西 ----------
 async function lookPoi(k, p) {
   const T = D.POI[room.id][k], first = !(S.poi[room.id] || {})[k]; mode = 'talk'; await gather({ x: p[0], z: p[1] }, 0.95); shot([{ x: p[3] ?? p[0], z: p[4] ?? p[1] }, lead()], { y: 1.4, d: 13 }); await wait(0.25);
-  const q = S.ch === 1 ? T.q : T.g || T.q; await say(first ? q : q.slice(0, 2), { hold: 1 }); (S.poi[room.id] = S.poi[room.id] || {})[k] = 1; if (T.to && !S.awake[T.to[0]] && G.see(S, T.to[0], T.to[1])) { U.toast('📜 阿爾記下來了'); sfx('note', 0.4); } if (first) rec('看', T.n); save(); mode = 'free'; $('hud').hidden = false; freeCam();
+  const q = S.ch === 1 ? T.q : T.g || T.q; await say(first ? q : q.slice(0, 2), { hold: 1 }); (S.poi[room.id] = S.poi[room.id] || {})[k] = 1; if (T.to && !S.awake[T.to[0]] && G.see(S, T.to[0], T.to[1])) { U.toast(noted()); sfx('note', 0.4); } if (first) rec('看', T.n); save(); mode = 'free'; $('hud').hidden = false; freeCam();
 }
 async function kidTalk(id) {
   if (S.ch === 3 && !S.flag.homeDone && id === 'gren') return memTalk('gren');
@@ -212,7 +214,7 @@ async function give(pid, it) {
   C[party[0]].once('Interact'); await wait(0.5); if (T.give[it] && !a.sitting) a.look(lead()); await say(T.give[it] || [['', T.no]], { with: a, pid, hold: 1, still: 1, anon: 1 }); save();
 }
 const nameCard = (n, o = {}) => `<${o.k ? 'button' : 'div'} class="row ${o.off ? 'off' : ''}" ${o.k ? `data-k="${n}"` : ''}>${o.tag ? `<span class="tag">${o.tag}</span>` : ''}<b>${NAMES[n].n}</b><small>${S.facts[n].map(f => U.esc(NAMES[n].f[f])).join('<br>')}</small>${o.k ? `<div class="yes">叫「${NAMES[n].n}」</div>` : ''}</${o.k ? 'button' : 'div'}>`;
-function nameSheet(pid) { const T = S.tries[pid] || {}, L = G.callable(S); return U.sheet(`<h2>他是誰？</h2><p class="sub">${(S.see[pid] || []).map(U.esc).join('・') || U.esc(P[pid].d)}</p>${L.map(n => nameCard(n, { k: 1, off: T[n], tag: T[n] ? '不是他' : '' })).join('')}<p class="sub">沒有把握，就上去井口，問問認識他的人。</p>`); }
+function nameSheet(pid) { const T = S.tries[pid] || {}, L = G.callable(S); return U.sheet(`<h2>他是誰？</h2><p class="sub">${(S.see[pid] || []).map(U.esc).join('・') || U.esc(P[pid].d)}</p>${L.map(n => nameCard(n, { k: 1, off: T[n], tag: T[n] ? '不是他' : '' })).join('')}<p class="sub">${L.length ? '沒有把握，就上去井口，問問認識他的人。' : '聽過的名字裡，沒有他。'}</p>`); }
 
 async function callOut(pid, nid) {
   if (pid === 'toma') { if (nid === 'toma') { await say([['al', '托馬。', { q: 1 }]], { with: C.toma, hold: 1 }); return tomaWake(); } await say(S.flag.noName ? [['', '他沒有聽見。']] : SC.noName, { with: C.toma, hold: 1 }); S.flag.noName = 1; return openPanel(pid); }
@@ -269,7 +271,7 @@ async function homeCheck() { const left = D.MEM_ORDER.filter(k => !S.flag['m_' +
 
 // ---------- 出口 ----------
 async function tryExit(e) {
-  if (S.ch === 3 && room.id === 'village' && !S.flag.homeDone) return; const l = lead(); mode = 'moving'; standUp(); const t = nearFree(room, e.x, e.z); l.go(findPath(room, l, t), 5.4); party.slice(1).forEach((id, i) => setTimeout(() => C[id] && C[id].go(findPath(room, C[id], t), 5.4), 90 * i)); await until(() => W.dist(l, t) < 1.6, 2.6); mode = 'free';
+  if (S.ch === 3 && room.id === 'village' && !S.flag.homeDone) return; const l = lead(); mode = 'moving'; standUp(); const t = nearFree(room, e.wx ?? e.x, e.wz ?? e.z); l.go(findPath(room, l, t), 5.4); party.slice(1).forEach((id, i) => setTimeout(() => C[id] && C[id].go(findPath(room, C[id], t), 5.4), 90 * i)); await until(() => W.dist(l, t) < 1.6, 2.6); mode = 'free';
   if (e.to === 'frost' && !S.awake.ann) { if (!S.items.includes('hammer') && G.lights2(S) >= G.NEED2) return say(SC.frostNoHammer, {}); if (!G.frostOpen(S)) return say(SC.frostShut(G.lights2(S)), {}); }
   if (e.to === 'core') { if (S.ch === 3 && !S.items.includes('song')) return say([['mira', '等一下。'], ['mira', '那首歌……婆婆的歌。唱給我聽一次再走。', {}], ['gren', '……去問蓮婆婆。']], {}); if (S.ch === 4 && (!S.x.awake || !S.awake.ella)) return say([['fia', '還有人沒叫醒。'], ['al', '先、先不要過去。']], {}); if (S.ch === 2) return; }
   return go(e.to);
@@ -296,7 +298,7 @@ function knock(n, text, onHit, song = true) { // 點一下敲一下，自己的�
 let mist = null;
 function frostBed() { if (S.ch >= 3) return; const m = C.mira = new Actor('mira', { x: 0, z: -3.6, dir: 0 }); m.root.position.y = 0.66; m.sitting = true; m.rest('Lie_Idle'); m.play('Lie_Idle', { fade: 0 }); m.dir = m.want = Math.PI; m.z = -3.9; const b = new W.Build(); for (let i = 0; i < 26; i++) b.ball(W.rand(0.14, 0.34), W.pick(['#e8f6ff', '#d0ecff', '#f4fbff']), W.rand(-0.75, 0.75), 0.74 + W.rand(0, 0.12), -3.4 + W.rand(-1.1, 1.5), 0.6); mist = b.mesh(W.SOLID); room.add(mist); }
 async function knockAnn() {
-  mode = 'cut'; const g = C.gren, a = C.ann; g.stop(); g.go(findPath(room, g, { x: 0.6, z: 1.4 }), 4); await until(() => !g.path.length, 2); g.face(a); g.hold('r', 'hammer'); a.gen = null; a.rest('Unarmed_Idle'); a.free(); shot([a, g], { d: 14, p: 0.4 }); duck(14);
+  mode = 'cut'; const g = C.gren, a = C.ann; g.stop(); g.go(findPath(room, g, { x: 1.9, z: 0.4 }), 4); await until(() => !g.path.length, 2); g.face(a); g.hold('r', 'hammer'); a.gen = null; a.rest('Unarmed_Idle'); a.free(); shot([a, g], { d: 14, p: 0.4 }); duck(14);
   await knock(9, SC.knock, (i, n) => { g.once('1H_Melee_Attack_Chop', 1.7); if (i === 3) a.look(g); if (i === 5) a.face(g); if (mist) mist.scale.setScalar(1 - i / n * 0.35); W.ash.uRing.value = 0; for (const l of actors) if (l.id === 'mira' && i === 7) l.look(null); }); S.soft.ann = 1; save(); mode = 'free'; await say(P.ann.soft, { with: a, hold: 1 }); mode = 'panel';
 }
 async function bedScene() {
@@ -357,7 +359,7 @@ async function readNames() {
 }
 async function homeScene() {
   U.clearMurmur(); clearActors(); for (const k in C) delete C[k]; enter('home', {}, []); const pos = { gren: [1.5, -2.6, -0.8], mira: [0.4, -2.9, 0], al: [-1.9, -1.4, 1.3], fia: [-1.5, 0.6, 2.4], mona: [2.9, -1.2, -1.3], rock: [2.1, 0.6, -2.2], mimi: [-0.5, 1.3, 3.0], he: [0.8, 1.5, 3.3], tak: [-2.9, -0.2, 1.4], popo: [-1.4, -2.8, 0.7] }; party = ['mira']; for (const k in pos) { const [x, z, d] = pos[k], a = C[k] = new Actor(k, { x, z, dir: d }); a.sitting = k !== 'mona'; a.rest(a.sitting ? 'Sit_Floor_Idle' : 'Idle'); a.play(a.base, { fade: 0 }); } C.rock.hold('r', 'loaf');
-  ambience('home'); setFar(0); music({ on: true, level: 12, soft: 0.8, key: 220 }); W.ash.uAll.value = 1; mode = 'cut'; shot([{ x: 0, z: -1 }], { d: wide() ? 15 : 22, p: 0.55, y: 1 }); W.camSnap(); await U.blackOff(); await wait(0.8); await say(SC.end(), { hold: 1, still: 1, with: C.mira }); mode = 'cut'; const g = C.gren; g.sitting = false; g.rest('Idle'); g.go([{ x: 3.4, z: -3.4 }], 1.8); await until(() => !g.path.length, 3); g.face({ x: 4.4, z: -4.8 }); g.hold('r', 'hammer'); C.mira.rest('Lie_Idle'); for (const k in C) C[k].look(null); shot([C.mira, g], { d: 14, p: 0.45, k: 1.5 }); await knock(8, '敲給她聽', () => g.once('1H_Melee_Attack_Chop', 1.6)); await wait(0.6); await U.blackOn(); await U.blackSay([...SC.last, '第四十七個\n\n完']); location.reload();
+  ambience('home'); setFar(0); music({ on: true, level: 12, soft: 0.8, key: 220 }); W.ash.uAll.value = 1; mode = 'cut'; shot([{ x: 0, z: -1 }], { d: wide() ? 15 : 22, p: 0.55, y: 1 }); W.camSnap(); await U.blackOff(); await wait(0.8); await say(SC.end(), { hold: 1, still: 1, with: C.mira }); mode = 'cut'; const g = C.gren; g.sitting = false; g.rest('Idle'); g.go([{ x: 3.4, z: -3.4 }], 1.8); await until(() => !g.path.length, 3); g.face({ x: 4.4, z: -4.8 }); g.hold('r', 'hammer'); C.mira.rest('Lie_Idle'); for (const k in C) C[k].look(null); shot([C.mira, g], { d: 14, p: 0.45, k: 1.5 }); await knock(8, '敲給她聽', () => g.once('1H_Melee_Attack_Chop', 1.6)); await wait(0.6); await U.blackOn(); await U.blackSay([...SC.last, '第四十七個\n\n完']); toTitle();
 }
 
 // ---------- 筆記、地圖、選單 ----------
@@ -370,7 +372,7 @@ $('bMap').onclick = async () => {
   if (mode !== 'free') return; mode = 'panel'; const LAY = [null, 'village', null, 'bakery', 'hall', 'tavern', 'yard', 'library', null, null, 'gate', null, 'river', 'forge', 'frost', null, S.been.includes('core') && S.ch !== 3 ? 'core' : null, null], cnt = id => { const L = [...G.BELOW, 'ella'].filter(p => P[p].room === id && S.met[p] && !S.awake[p]); return L.length ? '？'.repeat(L.length) : ''; };
   const max = S.ch === 1 ? 10 : 18, k = await U.sheet(`<h2>地圖</h2><p class="sub">點一下，直接過去</p><div class="mapg">${LAY.slice(0, S.ch === 1 ? 12 : 18).map(id => !id ? '<i></i>' : S.been.includes(id) && !(id === 'core') ? `<button data-k="${id}" class="${id === S.room ? 'here' : ''}">${ROOMS[id].n.replace('火裡的', '')}<small>${cnt(id)}</small></button>` : id === 'core' ? '<i></i>' : '<div class="q">？</div>').join('')}</div>`); mode = 'free'; if (!k || k === S.room) return; if (S.ch === 3 && !S.flag.homeDone) return U.toast('米拉還想跟大家說說話'); if (k === 'frost' && S.ch === 2 && !G.frostOpen(S)) return; go(k);
 };
-$('bMenu').onclick = async () => { if (mode !== 'free') return; mode = 'panel'; const k = await U.sheet(`<h2>第四十七個</h2><p class="sub">會自動存檔，隨時可以關掉。</p><button class="row" data-k="mute"><b>${isMuted() ? '🔇 聲音關著' : '🔊 聲音開著'}</b></button><button class="row" data-k="log"><b>📋 複製遊玩紀錄</b><small>想告訴我哪裡好玩、哪裡卡住的時候用</small></button><button class="row" data-k="title"><b>回到開頭</b></button>`); mode = 'free'; if (k === 'mute') toggleMute(); if (k === 'title') location.reload(); if (k === 'log') { const t = logText(); try { await navigator.clipboard.writeText(t); U.toast('複製好了'); } catch (e) { mode = 'panel'; await U.sheet(`<h2>遊玩紀錄</h2><textarea readonly style="width:100%;height:50vh;font-size:13px;user-select:text;-webkit-user-select:text">${U.esc(t)}</textarea>`); mode = 'free'; } } };
+$('bMenu').onclick = async () => { if (mode !== 'free') return; mode = 'panel'; const k = await U.sheet(`<h2>第四十七個</h2><p class="sub">會自動存檔，隨時可以關掉。</p><button class="row" data-k="mute"><b>${isMuted() ? '🔇 聲音關著' : '🔊 聲音開著'}</b></button><button class="row" data-k="log"><b>📋 複製遊玩紀錄</b><small>想告訴我哪裡好玩、哪裡卡住的時候用</small></button><button class="row" data-k="title"><b>回到開頭</b></button>`); mode = 'free'; if (k === 'mute') toggleMute(); if (k === 'title') { save(); return toTitle(); } if (k === 'log') { const t = logText(); try { await navigator.clipboard.writeText(t); U.toast('複製好了'); } catch (e) { mode = 'panel'; await U.sheet(`<h2>遊玩紀錄</h2><textarea readonly style="width:100%;height:50vh;font-size:13px;user-select:text;-webkit-user-select:text">${U.esc(t)}</textarea>`); mode = 'free'; } } };
 const pretty = s => String(s).replace(/[a-z]{2,4}/g, w => NAMES[w] ? NAMES[w].n : D.WHO[w] ? D.WHO[w][0] : w);
 const logText = () => `第四十七個・遊玩紀錄\n玩了${Math.round(S.sec / 60)}分鐘，倒下${S.fell}次，認出${S.order.length}個人\n` + S.log.map(([t, k, v]) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} ${pretty(k)}：${pretty(v)}`).join('\n');
 
@@ -388,22 +390,27 @@ function tick(now) {
 async function boot() {
   if (Q.get('skipdraw')) W.view.skip = 1; // 測試用：不畫
   try { await W.loadAll(k => { const i = document.querySelector('#load i'); if (i) i.style.width = k * 100 + '%'; }); } catch (e) { $('ttBtn').innerHTML = '<p>載入失敗，請檢查網路</p><button class="go" onclick="location.reload()">再試一次</button>'; return; }
-  const sv = load(); S = sv || G.fresh(); const t = JSON.parse(JSON.stringify(S)); S = { ...G.fresh(), ch: 1 }; const real = t; enterTitle(); S = real; requestAnimationFrame(tick);
-  if (Q.get('dev')) return dev(Q.get('dev')); const B = $('ttBtn'), en = sv ? sv.ends.length : 0; $('ttSub').textContent = sv && sv.ch === 4 ? '燈芯村・第二個冬天' : '燈芯村・冬至';
-  B.innerHTML = (sv && !(sv.flag || {}).end ? '<button class="go" id="tGo">繼續</button><button class="s" id="tNew">從頭開始</button>' : `<button class="go" id="tNew">${en ? '從第一個冬天，再走一次' : '開始'}</button>`) + (en ? `<p>看過的結局　${en}／3</p>` : '<p>建議開聲音</p>');
-  const start = async fresh => { audioInit(); $('ttBtn').style.pointerEvents = 'none'; if (fresh) { const ends = S.ends || []; S = G.fresh(); S.ends = ends; save(); } $('title').classList.add('off'); await U.blackOn(); $('title').hidden = true; $('bMenu').hidden = false; if (fresh) { await U.blackSay(D.OPENING); return intro(); } resume(); };
-  if ($('tGo')) $('tGo').onclick = () => start(false); let sure = !sv || !!(sv.flag || {}).end; $('tNew').onclick = () => { if (!sure) { sure = true; $('tNew').textContent = '現在的進度會不見。再按一次確定'; return; } start(true); };
+  requestAnimationFrame(tick); if (Q.get('dev')) { S = G.fresh(); return dev(Q.get('dev')); } title();
 }
+// 開頭畫面（玩完、或從選單回來，也是走這裡）
+function title() {
+  const sv = load(); S = { ...G.fresh(), ch: 1 }; enterTitle(); S = sv || G.fresh(); const T = $('title'), B = $('ttBtn'), en = sv ? sv.ends.length : 0, over = !!(sv && (sv.flag || {}).end); T.hidden = false; T.classList.remove('off'); B.style.pointerEvents = ''; $('bMenu').hidden = $('hud').hidden = true; $('goal').innerHTML = '';
+  $('ttSub').textContent = over ? '謝謝你把大家叫回來' : sv && sv.ch === 4 ? '燈芯村・第二個冬天' : '燈芯村・冬至'; const go = sv && !over && sv.log.length;
+  B.innerHTML = (go ? '<button class="go" id="tGo">繼續</button><button class="s" id="tNew">從頭開始</button>' : `<button class="go" id="tNew">${en ? '從第一個冬天，再走一次' : '開始'}</button>`) + (en ? `<p>看過的結局　${en}／3</p>` : '<p>建議開聲音</p>');
+  const start = async fresh => { audioInit(); B.style.pointerEvents = 'none'; if (fresh) { const ends = S.ends || []; S = G.fresh(); S.ends = ends; save(); } T.classList.add('off'); await U.blackOn(); T.hidden = true; $('bMenu').hidden = false; $('goal').style.opacity = 1; if (fresh) { await U.blackSay(D.OPENING); return intro(); } resume(); };
+  if ($('tGo')) $('tGo').onclick = () => start(false); let sure = !go; $('tNew').onclick = () => { if (!sure) { sure = true; $('tNew').textContent = '現在的進度會不見。再按一次確定'; return; } start(true); };
+}
+async function toTitle() { mode = 'cut'; if ($('black').hidden) await U.blackOn(); title(); await U.blackOff(); }
 function enterTitle() { build('village', ''); for (const p of party) { C[p].remove(); delete C[p]; } party = []; mode = 'title'; $('marks').classList.add('off'); Object.assign(W.cam, { tx: 0, ty: 1.6, tz: -1.5, td: wide() ? 24 : 30, tp: 0.42, k: 1.5 }); W.camSnap(); }
 async function intro() { build('village', ''); await U.blackOff(); mode = 'free'; $('hud').hidden = true; await say(SC.depart, {}); U.toast('點地上走過去，點人說話'); save(); }
 async function resume() { const id = S.room; if (S.ch === 1 && !S.log.length && id === 'village') return intro(); if (id === 'core') { S.room = 'frost'; build('frost', 'core'); } else build(id, ''); await U.blackOff(); mode = 'free'; $('hud').hidden = false; await onEnter(S.room); }
 
 // 測試用：直接跳到某一段
 async function dev(k) {
-  S = G.fresh(); $('title').hidden = true; $('bMenu').hidden = false; const A = G.ACT1; if (+k >= 2) { for (const p of [...A.slice(0, 8), 'dune']) G.wake(S, p); S.items.push('song'); G.chapter2(S); } if (+k >= 3) { for (const p of [...G.ACT2, 'ann']) G.wake(S, p); S.items.push('hammer'); G.chapter3(S); } if (+k === 4) { G.winter2(S, Q.get('stay') || 'gren'); } if (Q.get('all')) for (const p of A.slice(0, +Q.get('all'))) G.wake(S, p); if (Q.get('lost')) for (let i = 0; i < +Q.get('lost'); i++) G.forget(S, S.mem[0]); if (Q.get('home')) S.flag.homeDone = 1; if (Q.get('facts')) for (const n in NAMES) if (!['ella', 'toma', 'ann'].includes(n)) G.learn(S, Object.keys(NAMES[n].f).map(f => n + '.' + f)); if (Q.get('met')) for (const p of A) S.met[p] = 1; if (Q.get('x')) { S.x.met = S.x.calls = 1; S.tk = Object.keys(D.TOKEN).filter(t => t[0] === 'x' || t[0] === (S.stay === 'gren' ? 'g' : 'm')); if (Q.get('x') > 1) S.own = S.tk.filter(G.isOwn).slice(0, 3); } if (Q.get('up')) { S.x.met = S.x.awake = 1; if (Q.get('up') > 1) { G.learn(S, 'toma.bro'); G.learn(S, 'ella.eat'); S.awake.ella = 1; } } if (Q.get('end')) return homeScene();
+  S = G.fresh(); $('title').hidden = true; $('bMenu').hidden = false; const A = G.ACT1; if (+k >= 2) { for (const p of [...A.slice(0, 8), 'dune']) G.wake(S, p); S.items.push('song'); G.chapter2(S); } if (+k >= 3) { for (const p of [...G.ACT2, 'ann']) G.wake(S, p); S.items.push('hammer'); G.chapter3(S); } if (+k === 4) { G.winter2(S, Q.get('stay') || 'gren'); } if (Q.get('all')) for (const p of A.slice(0, +Q.get('all'))) G.wake(S, p); if (Q.get('lost')) for (let i = 0; i < +Q.get('lost'); i++) G.forget(S, S.mem[0]); if (Q.get('home')) S.flag.homeDone = 1; if (Q.get('facts')) for (const n in NAMES) if (!['ella', 'toma', 'ann'].includes(n)) G.learn(S, Object.keys(NAMES[n].f).map(f => n + '.' + f)); if (Q.get('met')) for (const p of A) S.met[p] = 1; if (Q.get('x')) { S.x.met = S.x.calls = 1; S.tk = Object.keys(D.TOKEN).filter(t => t[0] === 'x' || t[0] === (S.stay === 'gren' ? 'g' : 'm')); if (Q.get('x') > 1) S.own = S.tk.filter(G.isOwn).slice(0, 3); } if (Q.get('up')) { S.x.met = S.x.awake = 1; if (Q.get('up') > 1) { G.learn(S, 'toma.bro'); G.learn(S, 'ella.eat'); S.awake.ella = 1; } } if (Q.get('bed')) G.wake(S, 'ann'); if (Q.get('dune')) G.wake(S, 'dune'); if (Q.get('end')) return homeScene();
   if (Q.get('skip')) for (const f of ['hall', 'bakery', 'tavern', 'library', 'yard', 'gate', 'gateFull', 'forge', 'river', 'frost', 'hall2', 'v2']) S.flag[f] = 1; build(Q.get('r') || 'village', ''); mode = 'free'; $('hud').hidden = false; await onEnter(S.room);
 }
 // 給自動測試用的把手
-window.G47 = { get S() { return S; }, get mode() { return mode; }, get panel() { return panelFor; }, C, targets: () => targets().map(t => ({ k: t.k, id: t.id })), act: id => { const t = targets().find(t => t.id === id); if (!t) return false; act(t); return true; }, rules: G, data: D, go, save, view: W.view, renderer: W.renderer };
+window.G47 = { get S() { return S; }, get mode() { return mode; }, get panel() { return panelFor; }, get lead() { return lead(); }, lastHit: '', where: id => { const t = targets().find(t => t.id === id); if (!t) return null; const p = W.project(t.x, t.y + t.h * 0.7, t.z), [x, y] = t.k === 'exit' ? edge(p.x, p.y) : [p.x, p.y]; return { x, y, w: W.view.w, h: W.view.h }; }, C, targets: () => targets().map(t => ({ k: t.k, id: t.id })), act: id => { const t = targets().find(t => t.id === id); if (!t) return false; act(t); return true; }, rules: G, data: D, go, save, view: W.view, renderer: W.renderer };
 addEventListener('visibilitychange', () => { if (document.hidden && S && mode !== 'title') save(); });
 boot();

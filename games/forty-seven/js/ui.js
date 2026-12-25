@@ -25,14 +25,14 @@ export async function bubble(actor, name, color, text, quiet) {
 const shade = c => { const n = parseInt(c.slice(1), 16), f = 0.55; return `rgb(${(n >> 16) * f | 0},${((n >> 8) & 255) * f * 0.95 | 0},${(n & 255) * f * 0.85 | 0})`; };
 export async function caption(text) { $('bub').hidden = true; $('cap').hidden = false; await type($('cap'), text); $('cap').hidden = true; }
 export function placeBub() {
-  if (!bubA) return; const el = $('bub'), p = project(bubA.g.position.x, bubA.g.position.y + (bubA.sitting ? 1.75 : 2.45) * bubA.sc, bubA.g.position.z), w = el.offsetWidth, h = el.offsetHeight, x = Math.max(12, Math.min(view.w - w - 12, p.x - w / 2)), y = Math.max(70, Math.min(view.h - h - 120, p.y - h - 14));
+  if (!bubA) return; const el = $('bub'), p = project(bubA.g.position.x, bubA.top(), bubA.g.position.z), w = el.offsetWidth, h = el.offsetHeight, x = Math.max(12, Math.min(view.w - w - 12, p.x - w / 2)), y = Math.max(70, Math.min(view.h - h - 120, p.y - h - 14));
   el.style.transform = `translate(${x | 0}px,${y | 0}px)`; el.lastElementChild.style.left = Math.max(20, Math.min(w - 20, p.x - x)) + 'px';
 }
 // 孩子們自己說的：不擋操作
 const amb = [];
 export function murmur(actor, text, sec = 3) { const d = document.createElement('div'); d.className = 'ab'; d.textContent = text; document.body.appendChild(d); const o = { d, actor, t: sec }; amb.push(o); requestAnimationFrame(() => d.classList.add('on')); actor.talk(1); return o; }
 export function clearMurmur() { for (const a of amb.splice(0)) a.d.remove(); }
-export function stepMurmur(dt) { for (let i = amb.length - 1; i >= 0; i--) { const a = amb[i]; a.t -= dt; if (a.t <= 0) { a.d.classList.remove('on'); if (a.t < -0.3) { a.d.remove(); amb.splice(i, 1); } } const p = project(a.actor.g.position.x, a.actor.g.position.y + 2.4 * a.actor.sc, a.actor.g.position.z), w = a.d.offsetWidth; a.d.style.transform = `translate(${Math.max(8, Math.min(view.w - w - 8, p.x - w / 2)) | 0}px,${Math.max(60, p.y - a.d.offsetHeight - 6) | 0}px)`; } }
+export function stepMurmur(dt) { for (let i = amb.length - 1; i >= 0; i--) { const a = amb[i]; a.t -= dt; if (a.t <= 0) { a.d.classList.remove('on'); if (a.t < -0.3) { a.d.remove(); amb.splice(i, 1); } } const p = project(a.actor.g.position.x, a.actor.top(), a.actor.g.position.z), w = a.d.offsetWidth; a.d.style.transform = `translate(${Math.max(8, Math.min(view.w - w - 8, p.x - w / 2)) | 0}px,${Math.max(60, p.y - a.d.offsetHeight - 6) | 0}px)`; } }
 export const murmuring = () => amb.length;
 
 export function toast(t) { for (const o of [...$('toast').children]) if (o.textContent === t) o.remove(); const d = document.createElement('div'); d.textContent = t; $('toast').appendChild(d); while ($('toast').children.length > 3) $('toast').firstChild.remove(); setTimeout(() => d.remove(), 3500); }

@@ -72,7 +72,7 @@ export const ROOMS = {
     R.rect(3, -8, 6, 2.2).block(-5, 5.6, 1.1).block(1.0, -5.4, 0.8).block(1.8, 4.6, 0.6);
     R.stairs = [3.25, 5.9, 2.9, -7.2, 4.8]; // x0,x1,起點z,終點z,高
     R.lamps = [{ x: -5, y: 3, z: 4, k: 20, r: 11 }, { x: -1.9, y: 3, z: -6.8, k: 22, r: 12 }, { x: 4.4, y: 6.6, z: -6, k: 16, r: 9, c: 0x90b0ff }];
-    R.exits = [{ to: 'village', x: 4.5, z: 3.6, y: 0.6, t: '回井口' }, { to: 'bakery', x: -5.2, z: 0, t: '麵包店', side: 'l' }, { to: 'tavern', x: 5.2, z: 6, t: '酒館', side: 'r' }, { to: 'library', x: -4, z: -7.1, t: '書庫' }];
+    R.exits = [{ to: 'village', x: 4.55, z: -4.6, y: 4.0, wx: 3.6, wz: 3.8, t: '回井口' }, { to: 'bakery', x: -5.2, z: 0, t: '麵包店', side: 'l' }, { to: 'tavern', x: 5.2, z: 6, t: '酒館', side: 'r' }, { to: 'library', x: -4, z: -7.1, t: '書庫' }];
     R.poi = { wall: [0.5, -6.9, 2.4], crumbs: [4.5, -1.5, 2.6, 2.5, 3.9] }; R.motes = [[26, [6, 5, 8], 0xffb070, 0.5, 1, 0.4]];
   } },
 
