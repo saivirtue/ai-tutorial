@@ -1,3 +1,4 @@
+import { MORE_COMBOS } from './play-data.js';
 // 地火城：所有的字、人、房間。想改台詞、加房間，改這一個檔就好。
 // 每個房間的 spots 是居民會待的位置：[左右, 前後, 面向(度), 動作, 高度]
 export const ROOMS = {
@@ -14,28 +15,37 @@ export const ROOMS = {
   tailor: { name: '裁縫間', verb: '縫東西', desc: '線有二十四種顏色，剪刀只有一把', tint: '#ffdcc8', spots: [[-1.4, .1, 175, 'weave'], [.65, .1, 160, 'sew', .34], [-.4, .9, 10, 'crouch'], [1.5, .3, -30, 'idle']] },
   cellar: { name: '果醬窖', verb: '偷吃果醬', desc: '數量每天都少一點，沒有人承認', tint: '#ffd6b0', spots: [[.8, -.35, 170, 'reach'], [-.3, .35, 50, 'eat'], [-1.3, .1, 160, 'idle'], [1.2, .7, -40, 'eat']] },
   coop: { name: '雞窩', verb: '餵雞', desc: '母雞六隻，小雞數不清楚，牠們一直動', tint: '#fff0cc', spots: [[-.1, .35, 40, 'feed'], [1.2, .5, -30, 'crouch'], [-1.2, .1, 170, 'reach'], [-1.6, .8, 30, 'idle']] },
+  toys: { name: '玩具間', verb: '玩玩具', desc: '大人說是來修東西的', tint: '#ffe0a0', spots: [[-.9, .2, 175, 'sew', .34], [.5, .1, 20, 'crouch'], [1.4, .4, -40, 'sitfloor'], [-.2, .9, 10, 'cheer']] },
+  post: { name: '郵局', verb: '整理信', desc: '信寄得出去。至於寄到哪裡，試試看', tint: '#d8e8ff', spots: [[-.7, .2, 175, 'sew'], [.55, .4, -20, 'read'], [1.3, .1, 150, 'reach'], [-1.6, .8, 30, 'idle']] },
+  greenhouse: { name: '花房', verb: '澆花', desc: '外面是雪，裡面是春天', tint: '#e8fff0', spots: [[-1.1, .05, 170, 'tend'], [.8, .05, 185, 'tend'], [0, .8, 10, 'gaze'], [1.3, .8, -30, 'idle']] },
+  lookout: { name: '瞭望台', verb: '看遠方', desc: '看得很遠。也讓遠的人看得到你', tint: '#ffe0b8', spots: [[-.45, .1, 175, 'gaze'], [1.1, -.1, 150, 'reach'], [-1.4, .7, 40, 'sitfloor'], [.5, .8, -10, 'gaze']] },
+  windmill: { name: '風車', verb: '磨麵粉', desc: '風終於有事可以做了', tint: '#fff0d0', spots: [[-.9, .55, 175, 'weave'], [1.1, .0, 160, 'reach'], [.1, .8, 10, 'idle'], [1.6, .7, -30, 'eat']] },
+  lake: { name: '地底湖', verb: '看湖', desc: '水自己在發光', tint: '#b8e4f8', spots: [[1.25, .7, -80, 'gaze', .22], [-1.9, .35, 60, 'sit', .32], [3.0, .8, -60, 'idle', .1], [-1.35, .35, -60, 'sit', .32], [2.3, .8, -70, 'feed', .2]] },
+  tree: { name: '大樹', verb: '在樹下發呆', desc: '葉子是太陽下山的顏色', tint: '#ffe4b8', spots: [[1.15, .12, 0, 'sit', .4], [-1.2, .7, 30, 'sitfloor'], [.3, .7, 170, 'gaze'], [-.3, 1.0, 10, 'readfloor']] },
   gate: { name: '最底下的門', tint: '#c8d2f4', spots: [[-1.3, .5, 150, 'gaze'], [1.3, .5, -150, 'gaze'], [-2.4, .3, 120, 'gaze'], [2.4, .3, -120, 'gaze'], [-3.3, .7, 110, 'gaze'], [3.3, .7, -110, 'gaze'], [-4.2, .4, 100, 'gaze'], [4.2, .4, -100, 'gaze']] },
 };
-export const BUILDABLE = ['kitchen', 'forge', 'library', 'bath', 'garden', 'bedroom', 'stage', 'tea', 'star', 'tailor', 'cellar', 'coop'];
+export const BUILDABLE = ['kitchen', 'forge', 'library', 'bath', 'garden', 'bedroom', 'stage', 'tea', 'star', 'tailor', 'cellar', 'coop', 'toys', 'post'];
+export const SURFACE = ['greenhouse', 'lookout', 'windmill'];
+export const LAND = ['tree', 'lake'];
 
 // likes：0 不去、1 還好、2 喜歡、3 最愛。brave：誰會先走進黑的地方
 export const FOLK = {
-  xiaoman: { name: '小滿', color: '#f2b632', who: '點燈的小孩。看到黑的地方就想走進去', brave: 5, speed: 1.75, likes: { hearth: 1, kitchen: 1, forge: 1, library: 0, bath: 0, garden: 2, bedroom: 1, stage: 2, tea: 0, star: 3, tailor: 1, cellar: 3, coop: 3 },
-    think: { hearth: '等一下就去探險。先烤一下手。', kitchen: '聞起來好了。是不是好了？', forge: '我想看那個火星飛起來。', library: '找有圖的。', bath: '他們說我三天沒洗了。是四天。', garden: '發光的那朵，我取名叫小滿二號。', bedroom: '我沒有想睡。只是躺一下。', stage: '我要坐第一排！', tea: '大人在聊天，我去偷聽。', star: '那顆在動！真的在動！', tailor: '我去拿一點線。不說要做什麼。', cellar: '沒有人在看吧？', coop: '今天要數清楚有幾隻小雞。' } },
-  laoshi: { name: '老石', color: '#c0683f', who: '挖了一輩子的石頭。話很少，站在哪裡都像一面牆', brave: 4, speed: 1.0, likes: { hearth: 2, kitchen: 1, forge: 3, library: 0, bath: 3, garden: 1, bedroom: 2, stage: 0, tea: 2, star: 1, tailor: 0, cellar: 2, coop: 1 },
-    think: { hearth: '火還行。', kitchen: '餓了。', forge: '手癢。', library: '墨墨說這裡有一本講石頭的。', bath: '腰痠。', garden: '香菇不吵。好。', bedroom: '躺五分鐘。', stage: '被拉來的。', tea: '坐一下。', star: '星星。嗯。很多。', tailor: '褲子破了。', cellar: '果醬是蓋子自己鬆的。', coop: '那隻母雞瞪我。' } },
-  aqie: { name: '阿茄', color: '#9a5fa6', who: '廚娘。覺得世界上大部分的問題都是餓出來的', brave: 1, speed: 1.3, likes: { hearth: 1, kitchen: 3, forge: 0, library: 0, bath: 1, garden: 3, bedroom: 1, stage: 2, tea: 2, star: 1, tailor: 1, cellar: 2, coop: 2 },
-    think: { hearth: '這火這麼大，不烤點什麼太浪費了。', kitchen: '鹽呢？誰動了我的鹽？', forge: '我來問問鍋子修好沒有。', library: '借一本食譜。順便把上次那本的油漬擦掉。', bath: '頭髮都是油煙味，洗一洗。', garden: '這朵可以吃，這朵可以吃，這朵會讓你唱歌。', bedroom: '站一整天了，腳先休息。', stage: '看戲要配東西吃。我帶了。', tea: '點心我帶，話你們說。', star: '像灑出來的糖。', tailor: '圍裙要縮一點。不是我胖，是它縮水。', cellar: '我來點貨。怎麼又少一罐？', coop: '早安，小姐們。今天生幾顆？' } },
-  momo: { name: '墨墨', color: '#4f78b8', who: '讀書人。怕黑、怕高、怕母雞，可是什麼都想知道', brave: 0, speed: 1.25, likes: { hearth: 1, kitchen: 1, forge: 0, library: 3, bath: 1, garden: 1, bedroom: 2, stage: 1, tea: 3, star: 3, tailor: 1, cellar: 1, coop: 0 },
-    think: { hearth: '這裡最亮。我是說，最適合看書。', kitchen: '根據記載，人一天要吃三次。我忘了兩次。', forge: '好吵。可是那個溫度計是怎麼做的？', library: '我只看一頁。', bath: '眼鏡會起霧。那就不看。難得。', garden: '這一種書上沒有寫。我來寫。', bedroom: '燈可以留一盞嗎？', stage: '劇本第三幕有錯字。我忍住。', tea: '呃，我可以坐這裡嗎？', star: '這個排列不像天然的。是有人排的。', tailor: '圍巾鬆了一針。再等下去它會變成一條線。', cellar: '標籤都貼歪了。我受不了。', coop: '我只站門口。只站門口。' } },
-  lingling: { name: '鈴鈴', color: '#3fa07a', who: '唱歌的人。說自己紅遍七座城，沒有人聽過是哪七座', brave: 3, speed: 1.5, likes: { hearth: 2, kitchen: 1, forge: 1, library: 1, bath: 2, garden: 1, bedroom: 1, stage: 3, tea: 2, star: 2, tailor: 3, cellar: 1, coop: 1 },
-    think: { hearth: '這裡的回音很好。大家應該聽聽看。', kitchen: '開嗓前要喝熱湯。這是規矩。', forge: '老石敲的那個拍子，借我用一下。', library: '有沒有寫到我的書？', bath: '在浴室唱，連我自己都會感動。', garden: '香菇是最好的聽眾。不會中途離席。', bedroom: '美人要睡覺。', stage: '燈光。掌聲。沒有掌聲也可以。', tea: '我只喝一杯。順便講三個故事。', star: '好啦，這個我比不過。', tailor: '這顏色襯我的頭髮。', cellar: '橘子的，跟我同一個色系。', coop: '母雞的音準比墨墨好。' } },
+  xiaoman: { name: '小滿', color: '#f2b632', who: '點燈的小孩。看到黑的地方就想走進去', brave: 5, speed: 1.75, likes: { hearth: 1, kitchen: 1, forge: 1, library: 0, bath: 0, garden: 2, bedroom: 1, stage: 2, tea: 0, star: 3, tailor: 1, cellar: 3, coop: 3, toys: 3, post: 1, greenhouse: 2, lookout: 3, windmill: 2, lake: 3, tree: 3 },
+    think: { hearth: '等一下就去探險。先烤一下手。', kitchen: '聞起來好了。是不是好了？', forge: '我想看那個火星飛起來。', library: '找有圖的。', bath: '他們說我三天沒洗了。是四天。', garden: '發光的那朵，我取名叫小滿二號。', bedroom: '我沒有想睡。只是躺一下。', stage: '我要坐第一排！', tea: '大人在聊天，我去偷聽。', star: '那顆在動！真的在動！', tailor: '我去拿一點線。不說要做什麼。', cellar: '沒有人在看吧？', coop: '今天要數清楚有幾隻小雞。', toys: '我是來檢查玩具的。每一個都要檢查。', post: '信可以寄給月亮嗎？', greenhouse: '外面是白的，裡面是彩色的！', lookout: '我看到好遠好遠！全部都是雪！', windmill: '抓著它轉一圈，一圈就好。', lake: '魚在下面開燈。', tree: '鞦韆現在沒有人吧？' } },
+  laoshi: { name: '老石', color: '#c0683f', who: '挖了一輩子的石頭。話很少，站在哪裡都像一面牆', brave: 4, speed: 1.0, likes: { hearth: 2, kitchen: 1, forge: 3, library: 0, bath: 3, garden: 1, bedroom: 2, stage: 0, tea: 2, star: 1, tailor: 0, cellar: 2, coop: 1, toys: 2, post: 0.6, greenhouse: 2, lookout: 2, windmill: 3, lake: 3, tree: 2 },
+    think: { hearth: '火還行。', kitchen: '餓了。', forge: '手癢。', library: '墨墨說這裡有一本講石頭的。', bath: '腰痠。', garden: '香菇不吵。好。', bedroom: '躺五分鐘。', stage: '被拉來的。', tea: '坐一下。', star: '星星。嗯。很多。', tailor: '褲子破了。', cellar: '果醬是蓋子自己鬆的。', coop: '那隻母雞瞪我。', toys: '輪子歪了。修一下。', post: '不會寫。看看郵票。', greenhouse: '土不錯。', lookout: '看一下雪停了沒。', windmill: '這個聲音好。', lake: '釣魚。不說話。', tree: '樹比我老。' } },
+  aqie: { name: '阿茄', color: '#9a5fa6', who: '廚娘。覺得世界上大部分的問題都是餓出來的', brave: 1, speed: 1.3, likes: { hearth: 1, kitchen: 3, forge: 0, library: 0, bath: 1, garden: 3, bedroom: 1, stage: 2, tea: 2, star: 1, tailor: 1, cellar: 2, coop: 2, toys: 0.6, post: 2, greenhouse: 3, lookout: 1, windmill: 3, lake: 2, tree: 2 },
+    think: { hearth: '這火這麼大，不烤點什麼太浪費了。', kitchen: '鹽呢？誰動了我的鹽？', forge: '我來問問鍋子修好沒有。', library: '借一本食譜。順便把上次那本的油漬擦掉。', bath: '頭髮都是油煙味，洗一洗。', garden: '這朵可以吃，這朵可以吃，這朵會讓你唱歌。', bedroom: '站一整天了，腳先休息。', stage: '看戲要配東西吃。我帶了。', tea: '點心我帶，話你們說。', star: '像灑出來的糖。', tailor: '圍裙要縮一點。不是我胖，是它縮水。', cellar: '我來點貨。怎麼又少一罐？', coop: '早安，小姐們。今天生幾顆？', toys: '誰把積木放進我的麵粉？', post: '寫封信給我妹。她搬走很久了。', greenhouse: '這個香，這個也香，這個可以泡茶。', lookout: '外面那麼冷，有沒有人在走啊？', windmill: '新磨的麵粉，這才叫麵粉。', lake: '魚啊魚，你很漂亮，我會煮得很溫柔。', tree: '樹下鋪塊布，就是野餐。' } },
+  momo: { name: '墨墨', color: '#4f78b8', who: '讀書人。怕黑、怕高、怕母雞，可是什麼都想知道', brave: 0, speed: 1.25, likes: { hearth: 1, kitchen: 1, forge: 0, library: 3, bath: 1, garden: 1, bedroom: 2, stage: 1, tea: 3, star: 3, tailor: 1, cellar: 1, coop: 0, toys: 1, post: 3, greenhouse: 2, lookout: 1, windmill: 1, lake: 2, tree: 3 },
+    think: { hearth: '這裡最亮。我是說，最適合看書。', kitchen: '根據記載，人一天要吃三次。我忘了兩次。', forge: '好吵。可是那個溫度計是怎麼做的？', library: '我只看一頁。', bath: '眼鏡會起霧。那就不看。難得。', garden: '這一種書上沒有寫。我來寫。', bedroom: '燈可以留一盞嗎？', stage: '劇本第三幕有錯字。我忍住。', tea: '呃，我可以坐這裡嗎？', star: '這個排列不像天然的。是有人排的。', tailor: '圍巾鬆了一針。再等下去它會變成一條線。', cellar: '標籤都貼歪了。我受不了。', coop: '我只站門口。只站門口。', toys: '這個齒輪的比例……我只看不玩。玩一下。', post: '有一封信，收件人寫「還醒著的人」。', greenhouse: '花的名字我都知道。它們不知道我的。', lookout: '好高。我扶著牆看。', windmill: '一分鐘十二轉。很規律。安心。', lake: '水是亮的，所以這裡不算黑。', tree: '刻在樹上的記號，最早的那一條是誰的？' } },
+  lingling: { name: '鈴鈴', color: '#3fa07a', who: '唱歌的人。說自己紅遍七座城，沒有人聽過是哪七座', brave: 3, speed: 1.5, likes: { hearth: 2, kitchen: 1, forge: 1, library: 1, bath: 2, garden: 1, bedroom: 1, stage: 3, tea: 2, star: 2, tailor: 3, cellar: 1, coop: 1, toys: 1, post: 2, greenhouse: 3, lookout: 3, windmill: 1, lake: 2, tree: 2 },
+    think: { hearth: '這裡的回音很好。大家應該聽聽看。', kitchen: '開嗓前要喝熱湯。這是規矩。', forge: '老石敲的那個拍子，借我用一下。', library: '有沒有寫到我的書？', bath: '在浴室唱，連我自己都會感動。', garden: '香菇是最好的聽眾。不會中途離席。', bedroom: '美人要睡覺。', stage: '燈光。掌聲。沒有掌聲也可以。', tea: '我只喝一杯。順便講三個故事。', star: '好啦，這個我比不過。', tailor: '這顏色襯我的頭髮。', cellar: '橘子的，跟我同一個色系。', coop: '母雞的音準比墨墨好。', toys: '音樂盒走音了。我唱一遍給它聽。', post: '歌迷的信應該快到了。', greenhouse: '站在花中間，我自動變成主角。', lookout: '對著遠方唱，總有一天會有人回。', windmill: '嘎吱、嘎吱。這是四四拍。', lake: '水面會把聲音送回來，還加一點光。', tree: '落葉，光，我。畫面剛好。' } },
 };
 // 被留下來的影子，想起自己是誰
 export const COLD = [
-  { id: 'cold0', color: '#dd6a1c', recall: 'kitchen', past: ['我想起來了。我以前會烤餅。', '每天早上烤一百個。第一個都給門口的小孩。'], likes: { hearth: 3, kitchen: 3, cellar: 2, garden: 2, tea: 1, bedroom: 2, stage: 1, coop: 2, bath: 2, star: 1, tailor: 1, forge: 1, library: 1 } },
-  { id: 'cold1', color: '#cf3f78', recall: 'star', past: ['這些星星是我放的。', '以前晚上有人不敢睡，我就來多放一顆。'], likes: { hearth: 3, star: 3, library: 2, tea: 2, bedroom: 2, stage: 1, garden: 1, kitchen: 1, cellar: 1, coop: 1, bath: 1, tailor: 2, forge: 1 } },
-  { id: 'cold2', color: '#35a86c', recall: 'stage', past: ['這個台子，我站過。', '那天演到一半，外面說要關門了。我想說演完再走。'], likes: { hearth: 3, stage: 3, tailor: 2, tea: 2, coop: 2, bath: 2, kitchen: 1, cellar: 1, bedroom: 1, star: 2, garden: 1, forge: 1, library: 1 } },
+  { id: 'cold0', color: '#dd6a1c', recall: 'kitchen', past: ['我想起來了。我以前會烤餅。', '每天早上烤一百個。第一個都給門口的小孩。'], likes: { hearth: 3, kitchen: 3, cellar: 2, garden: 2, tea: 1, bedroom: 2, stage: 1, coop: 2, bath: 2, star: 1, tailor: 1, forge: 1, library: 1, tree: 3, lake: 2, greenhouse: 2, lookout: 2, post: 2 } },
+  { id: 'cold1', color: '#cf3f78', recall: 'star', past: ['這些星星是我放的。', '以前晚上有人不敢睡，我就來多放一顆。'], likes: { hearth: 3, star: 3, library: 2, tea: 2, bedroom: 2, stage: 1, garden: 1, kitchen: 1, cellar: 1, coop: 1, bath: 1, tailor: 2, forge: 1, tree: 2, lake: 3, lookout: 3, toys: 2 } },
+  { id: 'cold2', color: '#35a86c', recall: 'stage', past: ['這個台子，我站過。', '那天演到一半，外面說要關門了。我想說演完再走。'], likes: { hearth: 3, stage: 3, tailor: 2, tea: 2, coop: 2, bath: 2, kitchen: 1, cellar: 1, bedroom: 1, star: 2, garden: 1, forge: 1, library: 1, tree: 3, lake: 2, greenhouse: 2, lookout: 2, post: 2 } },
 ];
 export const COLDTHINK = { hearth: ['好暖。', '我可以再坐一下嗎？', '手有感覺了。'], any: ['原來這裡還在。', '這個味道，我記得。', '大家都好忙。真好。', '我也可以進來嗎？', '走慢一點，每一間都看一下。'] };
 export const COLDNAMES = ['冬瓜', '小暖', '阿燈', '餅乾', '初一', '毛毛', '半糖', '晚安'];
@@ -69,6 +79,7 @@ export const COMBOS = [
   { id: 'warmwool', a: 'bath', b: 'tailor', name: '熱毛巾', lines: [['lingling', '剛烘好的毛巾。這就是巡迴的意義。'], ['laoshi', '蓋臉上。別跟我說話。']] },
   { id: 'starbook', a: 'library', b: 'star', name: '星星的名冊', lines: [['momo', '這面窗的每顆星，書裡都有名字。'], ['xiaoman', '是人的名字欸。']] },
   { id: 'jampan', a: 'cellar', b: 'kitchen', name: '果醬派', lines: [['aqie', '誰把派吃出一個洞？'], ['laoshi', '蟲。']] },
+  ...MORE_COMBOS,
 ];
 
 // 兩個人碰在一起會說的話

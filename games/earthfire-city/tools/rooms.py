@@ -6,28 +6,29 @@ R = random.Random(7)
 W, H, D = 2.3, 3.0, 1.5
 STONE, DARK = '#5d5666', '#3b3646'
 
-def shell(wall, floor, trim='#6b5a52', half=W, openL=False, hole=False):
-    """外殼：左邊封起來、右邊（樓梯那側）是拱門"""
+def shell(wall, floor, trim='#6b5a52', half=W, hole=False, outer=True, h=H, roof=None):
+    """外殼：兩側都是門洞（靠外那側 outer=False 就封起來）。遊戲裡，隔壁還沒挖通時會用木板蓋住"""
     m, f, s = mat(wall), mat(floor), mat(STONE)
-    box((0, D-.06, H/2), (half*2, .12, H), m, 0)
+    box((0, D-.06, h/2), (half*2, .12, h), m, 0)
     if hole:
         for a, b in ((-half, -.6), (.6, half)): box(((a+b)/2, 0, -.1), (b-a, D*2, .2), f, .01)
         box((0, -.45, -.1), (1.2, 2.1, .2), f, .01)
     else: box((0, 0, -.1), (half*2, D*2, .2), f, .01)
-    box((0, 0, H+.0), (half*2, D*2, .2), mat(trim), .01)
-    if not openL:
-        box((-half+.07, 0, H/2), (.14, D*2, H), m, 0)
-        # 右側：門洞上方與後方的牆
-        if half == W:
-            box((half-.07, 0, 2.55), (.14, D*2, .8), m, 0); box((half-.07, 1.2, 1.1), (.14, .6, 2.2), m, 0); box((half-.07, -1.38, 1.1), (.14, .24, 2.2), m, 0)
-            for z in (.15, .55, .95, 1.35, 1.75, 2.1): box((half-.09, -1.36, z), (.2, .3, .36), s, .04)
-        else: box((half-.07, 0, H/2), (.14, D*2, H), m, 0)
-    # 正面的石框
+    box((0, 0, h), (half*2, D*2, .2), mat(trim), .01)
+    for sx in (-1, 1):
+        x = sx*(half-.07)
+        if (sx < 0 and not outer) or half > 5: box((x, 0, h/2), (.14, D*2, h), m, 0); continue
+        box((x, 0, (2.15+h)/2), (.14, D*2, h-2.15), m, 0); box((x, 1.2, 1.1), (.14, .6, 2.2), m, 0); box((x, -1.38, 1.1), (.14, .24, 2.2), m, 0)
+        for z in (.15, .55, .95, 1.35, 1.75, 2.1): box((sx*(half-.09), -1.36, z), (.2, .3, .36), s, .04)
     n = int(half*2/.46)
     for i in range(n):
         x = -half+(i+.5)*half*2/n
-        if not (hole and False): box((x, -D-.01, -.1), (half*2/n-.02, .1, .2), s, .03)
-        box((x, -D-.01, H), (half*2/n-.02, .1, .22), s, .03)
+        box((x, -D-.01, -.1), (half*2/n-.02, .1, .2), s, .03); box((x, -D-.01, h), (half*2/n-.02, .1, .22), s, .03)
+    if roof:   # 地面上的房子有屋頂，上面積雪
+        for sx in (-1, 1):
+            box((sx*half/2, 0, h+.62), (half*1.24, D*2+.3, .12), mat(roof), .02, (0, sx*24, 0)); box((sx*half/2, 0, h+.72), (half*1.2, D*2+.34, .13), mat('#eef3ff'), .06, (0, sx*24, 0), 3)
+        for k in range(5): z = h+.14+k*.2; w = 2*(half-.1)*(1-k/5.2); box((0, -D+.1, z), (w, .1, .2), mat(wall), .01)
+        cyl((0, -D+.03, h+.42), .2, .06, mat('#ffd98a', emit=3), n=20, rot=(90, 0, 0)); torus((0, -D, h+.42), .21, .035, mat('#7a4d2e'), (90, 0, 0), 20, 6)
 
 def planks(c1, c2, half=W, y0=-1.45, y1=1.35, n=9):
     for i in range(n):
@@ -105,7 +106,7 @@ def library():
     rug(-.6, -.35, 1.25, .75, '#a83f55', '#e0a63c'); table(-1.2, .25, 1.0, .55, .62); box((-1.3, .2, .69), (.42, .3, .03), mat('#fff3d6'), .008, (0, 0, 8)); cyl((-.85, .3, .74), .045, .16, mat('#fff3d6'), n=10); ball((-.85, .3, .86), .035, mat('#ffcf5a', emit=8), (1, 1, 1.6), n=10); light((-.85, .15, .95), '#ffc36b', 12, .05)
     box((.35, -.15, .27), (.62, .55, .3), mat('#c8553d'), .1); box((.35, .13, .58), (.62, .18, .62), mat('#c8553d'), .08); [box((.35+s*.33, -.15, .42), (.14, .55, .34), mat('#b34733'), .06) for s in (-1, 1)]
     ball((1.55, .1, .85), .23, mat('#3f7f8c', .35)); torus((1.55, .1, .85), .27, .016, mat('#e0a63c', .3), (70, 20, 0)); cyl((1.55, .1, .33), .04, .6, mat('#5b3826'), n=10); cyl((1.55, .1, .06), .17, .05, mat('#5b3826'), n=16)
-    [box((-1.9, -.7+.02*i, .07+i*.075), (.36, .27, .07), mat(['#c8553d', '#3f7f8c', '#e0a63c', '#7b5aa6'][i]), .01, (0, 0, i*9)) for i in range(4)]; lamp((-.3, -.1, 2.35), pw=75)
+    [box((-1.95, .75+.02*i, .07+i*.075), (.36, .27, .07), mat(['#c8553d', '#3f7f8c', '#e0a63c', '#7b5aa6'][i]), .01, (0, 0, i*9)) for i in range(4)]; lamp((-.3, -.1, 2.35), pw=75)
 def bath():
     shell('#5aa3a0', '#3f6f78'); tiles('#8fcac0', '#6fb1ad')
     for i in range(10):
@@ -191,6 +192,73 @@ def coop():
         ball((x, y, z+.17*s), .19*s, mat(c), (1.2, .9, .95)); ball((x+f*.19*s, y, z+.36*s), .11*s, mat(c)); cyl((x+f*.31*s, y, z+.35*s), .03*s, .08*s, mat('#e8962e'), .003, n=8, rot=(0, f*90, 0)); [ball((x+f*(.15+k*.05)*s, y, z+.47*s), .035*s, mat('#d6453a'), n=8) for k in range(3)]; ball((x-f*.23*s, y, z+.27*s), .1*s, mat(c), (.8, .6, 1.4), (0, -f*25, 0)); [ball((x+f*.24*s, y+e*.09*s, z+.39*s), .017*s, mat('#2a1d1c'), n=6) for e in (-1, 1)]
     hen(-1.62, .9, .8, 1, '#fff3e0'); hen(-.15, .9, 1.52, 1, '#c98048', -1); hen(.6, .35, 0, 1.15, '#fff3e0', -1); hen(1.35, .8, 0, 1.1, '#c98048'); [hen(x, y, 0, .5, '#f7d84a', f) for x, y, f in ((.15, .1, 1), (.42, -.1, -1), (-.25, .3, 1), (.9, -.05, -1))]
     barrel((1.75, 1.0, .3), .24, .55); box((1.05, 1.0, .1), (.7, .25, .16), mat('#7a4d2e'), .02); box((1.05, 1.0, .17), (.62, .18, .06), mat('#e8c860'), .01); lamp((.2, -.1, 2.35), '#ffdf9a', 78)
+def toys():
+    shell('#e0b060', '#7a5a40'); tiles('#f0d8a0', '#d98a6a'); cs = ['#d6453a', '#3f8f9c', '#f2c53d', '#6fa565', '#8f5fb0']
+    box((-.2, 1.24, 1.55), (3.2, .3, .06), mat('#8a5a34'), .02); box((-.2, 1.24, 2.15), (3.2, .3, .06), mat('#8a5a34'), .02)
+    for i in range(4): x = -1.5+i*.42; box((x, 1.15, 1.72), (.36, .22, .2), mat(cs[i]), .03); [cyl((x+d, 1.02, 1.63), .07, .05, mat('#3a2c28'), n=14, rot=(90, 0, 0)) for d in (-.1, .1)]
+    for i in range(3): x = .45+i*.4; ball((x, 1.15, 1.72), .13, mat(cs[i+1])); ball((x, 1.13, 1.92), .09, mat('#f3c6a0')); cyl((x, 1.13, 2.04), .07, .12, mat(cs[i]), .01, n=12)
+    for i in range(6): x = -1.55+i*.5; box((x, 1.15, 2.3), (.2, .2, .24), mat(cs[(i*2) % 5]), .02, (0, 0, i*14))
+    table(-.9, .45, 1.6, .7, .7); torus((-1.3, .4, .78), .14, .035, mat('#e0b03c', .3, 0, .4), n=8, k=6); ball((-.85, .42, .86), .12, mat('#9aa3b2', .3, 0, .4), (1.4, .8, .8)); cyl((-.67, .42, .86), .06, .12, mat('#e8907c'), .01, rot=(0, 90, 0)); box((-.4, .4, .79), (.3, .05, .05), mat('#8a5a34'), .01, (0, 0, 25)); stool(-.9, -.1, top='#3f8f9c')
+    for x, y, z, c in ((1.0, .75, .18, 0), (1.4, .8, .18, 1), (1.18, .78, .54, 2)): box((x, y, z), (.36, .36, .36), mat(cs[c]), .03, (0, 0, x*20)); 
+    ball((.45, .5, .22), .22, mat('#d6453a')); torus((.45, .5, .22), .221, .02, mat('#fff3d6'), (20, 30, 0)); torus((1.75, .9, .75), .3, .05, mat('#8a5a34'), (0, 90, 0)); bunting(2.9, cs, 1.9, 1.2); lamp((.2, -.1, 2.35), pw=80)
+def post():
+    shell('#4f7f9c', '#5b4636'); planks('#9a7048', '#8a6340')
+    box((-.9, 1.25, 1.75), (2.2, .24, 1.9), mat('#7a4d2e'), .02)
+    for r in range(5):
+        for i in range(6):
+            x, z = -1.8+i*.36, 1.0+r*.37; box((x, 1.12, z), (.31, .05, .31), mat('#3a261c'), .01)
+            if R.random() < .7: box((x, 1.07, z-.03), (.22, .06, .16), mat(R.choice(['#fff3d6', '#f0d8b0', '#e8c0b0', '#cfe0ea'])), .008, (0, R.uniform(-9, 9), 0))
+    box((-.7, .4, .42), (2.0, .55, .84), mat('#8a5a34'), .03); box((-.7, .38, .87), (2.1, .65, .07), mat('#6b4526'), .02); [box((-1.3+i*.03, .35, .93+i*.04), (.36, .24, .035), mat('#fff3d6'), .006, (0, 0, i*13)) for i in range(4)]; cyl((-.5, .3, .97), .05, .14, mat('#c8412f'), n=12); cyl((-.2, .35, .95), .09, .08, mat('#4a4f58', .3), n=16); tube([(-.2, .35, .98), (-.1, .3, 1.15), (-.05, .28, 1.3)], .012, mat('#fff3d6'))
+    cyl((1.25, .75, .62), .32, 1.24, mat('#d6453a'), n=22, bevel=.04); ball((1.25, .75, 1.24), .32, mat('#d6453a'), (1, 1, .5)); box((1.25, .45, 1.02), (.34, .06, .06), mat('#2a1d1c'), .01); box((1.25, .44, .75), (.26, .04, .2), mat('#fff3d6'), .01)
+    box((1.25, 1.33, 2.2), (.9, .05, .65), mat('#f0dcae'), .01); tube([(.95, 1.29, 2.05), (1.2, 1.29, 2.3), (1.55, 1.29, 2.15)], .015, mat('#c8412f')); [ball((x, 1.28, z), .035, mat('#c8412f'), n=8) for x, z in ((.95, 2.05), (1.55, 2.15))]
+    ball((.45, .1, .18), .24, mat('#c9a878'), (1.1, .9, .8)); lamp((0, -.1, 2.4), pw=82)
+def greenhouse():
+    shell('#8fc4b0', '#6b5a40', outer=False, roof='#3f7f6f')
+    for i in range(5): box((-1.8+i*.85, 1.36, 1.7), (.78, .04, 2.3), mat('#cfe8ff', emit=.55), .01); box((-2.22+i*.85, 1.32, 1.5), (.07, .08, 3), mat('#f3f0e2'), .01)
+    box((-.1, 1.32, 1.7), (4.2, .07, .07), mat('#f3f0e2'), .01); fl = ['#e8574a', '#f2c53d', '#e88ab0', '#8f6fd0', '#fff3e6']
+    for x, w in ((-1.15, 1.7), (.85, 1.6)):
+        box((x, .75, .25), (w, .8, .5), mat('#b5683f'), .04); box((x, .75, .49), (w-.12, .68, .05), mat('#3a2619'), .02)
+        for i in range(13): X, Y, h = x+R.uniform(-w/2+.15, w/2-.15), R.uniform(.5, 1.05), R.uniform(.25, .75); c = R.choice(fl); cyl((X, Y, .5+h/2), .016, h, mat('#5d9f56'), n=6); [ball((X+math.cos(a)*.065, Y-.02, .5+h+math.sin(a)*.065), .05, mat(c), n=8) for a in (0, 1.26, 2.5, 3.77, 5.03)]; ball((X, Y-.05, .5+h), .04, mat('#f7d060'), n=8); ball((X+.05, Y, .5+h*.45), .06, mat('#79b061'), (1.4, .5, .7), n=8)
+    [cyl((x, -.3, .12), .13, .24, mat('#b5683f'), .17, n=16) for x in (-1.75, 1.6)]; [ball((x, -.3, .4), .2, mat('#6fae5a'), (1, 1, 1.1)) for x in (-1.75, 1.6)]; ball((1.6, -.45, .42), .05, mat('#f2a03c')); ball((1.7, -.4, .52), .05, mat('#f2a03c')); lamp((-.1, -.1, 2.35), '#ffe6b0', 70)
+def lookout():
+    shell('#9a6f50', '#5b4636', outer=False, roof='#8a3f3a'); planks('#a87a50', '#966a44')
+    for i in range(9): box((-2.05+i*.5, 1.37, 1.5), (.46, .05, 3), mat('#a5785a' if i % 2 else '#946848'), .01)
+    box((-.55, 1.33, 1.75), (2.2, .06, 1.35), mat('#26305c', emit=.35), .01); [ball((-.55+R.uniform(-1, 1), 1.29, 1.75+R.uniform(-.2, .6)), .018, mat('#ffffff', emit=5), n=6) for _ in range(16)]; [ball((x, 1.3, 1.1), r, mat('#dfe8f8'), (1.4, .1, .6)) for x, r in ((-1.2, .5), (-.3, .6), (.35, .35))]
+    for x in (-1.65, -.55, .55): box((x, 1.28, 1.75), (.09, .1, 1.5), mat('#6b4526'), .02)
+    for z in (1.05, 2.45): box((-.55, 1.27, z), (2.35, .12, .1), mat('#6b4526'), .02)
+    [cyl((-.5+math.cos(a)*.24, .4+math.sin(a)*.24, .45), .03, .95, mat('#7a4d2e'), n=8, rot=(math.sin(a)*16, -math.cos(a)*16, 0)) for a in (.4, 2.5, 4.6)]; cyl((-.5, .5, 1.08), .1, .85, mat('#c99a3e', .3, 0, .4), .15, n=20, rot=(-72, 12, 0))
+    cyl((1.3, .7, 2.5), .03, .9, mat('#4a4f58'), n=8); cyl((1.3, .7, 2.0), .28, .38, mat('#e0b03c', .3, 0, .5), .12, n=22); ball((1.3, .7, 1.78), .07, mat('#7a5a20')); tube([(1.3, .7, 1.75), (1.32, .65, 1.4), (1.28, .65, 1.05)], .015, mat('#e8d8b0'))
+    box((1.3, .95, .25), (.9, .5, .5), mat('#8a5a34'), .03); ball((1.15, .9, .6), .17, mat('#4f7f9c'), (1.4, 1, .5)); rug(-.6, -.5, 1.0, .5, '#4f7f9c', '#f0d8a0'); lamp((.45, -.1, 2.4), pw=70)
+def windmill():
+    shell('#d8c8a8', '#6b5a48', outer=False, roof='#5b6fa0'); planks('#a8875f', '#987850')
+    for i in range(16): box((R.uniform(-2, 2), 1.37, R.uniform(.2, 2.8)), (R.uniform(.3, .55), .05, .2), mat(R.choice(['#cbb994', '#e2d4b6', '#bfae8a'])), .03)
+    cyl((-.9, .5, .3), .78, .5, mat('#8f8a86'), n=30, bevel=.04); cyl((-.9, .5, .68), .66, .24, mat('#a8a29c'), n=30, bevel=.04); cyl((-.9, .5, 1.8), .08, 2.2, mat('#7a4d2e'), n=12); torus((-.9, .5, 2.3), .5, .07, mat('#8a5a34'), n=28, k=8); [box((-.9+math.cos(a)*.5, .5+math.sin(a)*.5, 2.3), (.13, .13, .16), mat('#6b4526'), .02, (0, 0, math.degrees(a))) for a in [i*math.tau/10 for i in range(10)]]; [box((-.9, .5, 2.3), (1, .07, .07), mat('#8a5a34'), .01, (0, 0, r)) for r in (0, 90)]
+    cyl((-.1, .85, 2.35), .34, .1, mat('#8a5a34'), n=20, rot=(0, 90, 0)); cyl((-.9, .0, .62), .3, .05, mat('#fff8ea'), n=20, scale=(1.4, .5, 1))
+    for x, y, z, c in ((.9, .9, .3, '#e8dcc0'), (1.4, .95, .3, '#dccdaa'), (1.15, .85, .78, '#f0e6cc'), (1.7, .6, .28, '#e8dcc0')): ball((x, y, z), .3, mat(c), (.95, .8, 1)); torus((x, y, z+.24), .1, .03, mat('#b5683f'), n=14, k=6)
+    ball((.5, .1, .06), .3, mat('#fff8ea'), (1.4, 1, .22)); [cyl((.9+i*.02, 1.2, 1.7+i*.0), .012, .9, mat('#d9b04a'), n=6, rot=(0, -20+i*6, 0)) for i in range(8)]; [ball((.75+i*.055, 1.18, 2.12+.05*(i % 3)), .05, mat('#e8c25a'), (.7, .7, 1.6), n=8) for i in range(8)]; lamp((.6, -.1, 2.35), pw=78)
+def lake():
+    F = 4.6; shell('#2c4a62', '#2a3f55', '#2f4358', half=F, outer=False)
+    for i in range(70): rock((R.uniform(-4.4, 4.3), R.uniform(1.15, 1.4), R.uniform(0, 2.6)), R.uniform(.22, .42), mat(R.choice(['#35556e', '#2c465e', '#416680', '#3a4f70'])), i, (1.3, .5, 1))
+    box((-1.1, -.15, .03), (6.6, 2.3, .08), mat('#1f8fa8', .04, .35), .02); [cyl((R.uniform(-4, 1.8), R.uniform(-1.1, .8), .08), R.uniform(.15, .5), .006, mat('#8fe8ee', .1, .5), n=28, scale=(1.5, .5, 1), bevel=0) for _ in range(9)]
+    for i in range(24): x = R.uniform(-4.4, 4.3); h = R.uniform(.3, 1.1); cyl((x, R.uniform(.1, 1.2), 2.92-h/2), .0, h, mat(R.choice(['#4a7590', '#3d627c', '#5b88a0'])), R.uniform(.08, .2), n=9, bevel=0)
+    for x, y, s, c in ((-4.1, .9, 1.5, '#7fe8e0'), (-3.7, 1.0, .9, '#9fb8ff'), (.6, 1.05, 1.1, '#7fe8e0'), (2.6, 1.1, 1.3, '#c79bff'), (2.95, 1.0, .7, '#7fe8e0')): cyl((x, y, .35*s), .14*s, .7*s, mat(c, .1, 1.6), .1*s, n=6, bevel=0); cyl((x, y, .8*s), .1*s, .2*s, mat(c, .1, 1.6), 0, n=6, bevel=0); light((x, y-.6, .8), c, 14)
+    for i in range(12): box((2.05+i*.2, -.6, .13), (.18, 1.0, .06), mat('#a87a50' if i % 2 else '#946848'), .01)
+    for x in (1.95, 1.0): [cyl((x, y, .15), .05, .55, mat('#6b4526'), n=10) for y in (-1.0, -.2)]
+    for i in range(6): box((.98+i*.18, -.6, .2), (.16, .9, .05), mat('#a87a50' if i % 2 else '#946848'), .01)
+    ball((-1.6, -.35, .2), .75, mat('#a8583a'), (1.5, .55, .34)); ball((-1.6, -.35, .33), .66, mat('#5b3826'), (1.5, .5, .2)); [box((-1.6+d, -.35, .4), (.12, .72, .05), mat('#d9b27c'), .01) for d in (-.4, .35)]; cyl((-2.55, -.35, .75), .03, 1.0, mat('#7a4d2e'), n=8); ball((-2.55, -.38, 1.2), .1, mat('#ffcf6a', emit=6)); light((-2.55, -.6, 1.25), '#ffc36b', 45)
+    [ball((x, y, .09), .13, mat('#ff9a4a', .3, 1), (1.7, .7, .35)) for x, y in ((-3.3, -.7), (-.3, .2), (.2, -.8), (-2.9, .4))]; [cyl((x, y, .09), .2, .015, mat('#5fae6a'), n=18, bevel=0) for x, y in ((-3.9, -.2), (-3.6, .15), (.3, .6), (.62, .4))]; ball((-3.6, .15, .16), .09, mat('#f2a7c0'))
+    barrel((3.7, .9, .3), .25, .55); lamp((3.2, .1, 2.2), pw=60); light((-1, -.4, 2.2), '#6fd8ff', 90, .5); light((-3.4, -.6, 2.0), '#6fd8ff', 50, .5)
+def tree():
+    T = 6.2; shell('#4a5a48', '#4a3a2c', '#3f4a3c', outer=False, h=T)
+    for i in range(46): rock((R.uniform(-2.1, 2.1), 1.36, R.uniform(.1, 6)), R.uniform(.2, .42), mat(R.choice(['#55664f', '#46563f', '#64745a', '#5b5a48'])), i, (1.2, .45, 1))
+    B = mat('#7a5238'); tube([(-.5, .7, -.1), (-.35, .7, 1.2), (-.6, .72, 2.6), (-.3, .75, 4.0), (-.1, .8, 5.1)], .46, B, 5, [1.35, 1, .9, .72, .4]); [tube([(-.45, .7, .5), (-.45+dx*.5, .5, .22), (-.45+dx, .3+dy, -.02)], .17, B, 3, [1.2, .8, .3]) for dx, dy in ((-1.3, .1), (1.2, .2), (-.6, -.5), (.7, -.5))]
+    for q in ([(-.55, .7, 2.7), (-1.1, .6, 3.2), (-1.6, .6, 3.9)], [(-.4, .7, 3.3), (.4, .6, 3.8), (1.2, .6, 4.1)], [(-.3, .7, 4.1), (-.9, .6, 4.7), (-1.3, .6, 5.1)], [(-.2, .7, 4.4), (.5, .7, 4.9), (.9, .7, 5.3)]): tube(q, .17, B, 3, [1.2, .8, .4])
+    for i in range(48): a = R.uniform(0, 6.28); c = R.choice([(-1.5, 4.2), (1.2, 4.4), (-1.0, 5.2), (.8, 5.4), (-.1, 5.3)]); ball((max(-1.95, min(1.95, c[0]+math.cos(a)*R.uniform(0, .6))), R.uniform(.35, 1.1), min(5.8, c[1]+math.sin(a)*R.uniform(0, .5))), R.uniform(.24, .42), mat(R.choice(['#e8a03c', '#d9773a', '#f0c050', '#c8583a'])), (1, .8, .8), n=12)
+    for x, y, z in ((-1.7, .1, 3.3), (1.4, .1, 3.4), (.35, .2, 3.0), (-1.0, .0, 4.0)): cyl((x, y, z+.35), .008, .7, mat('#3a2c28'), n=5); ball((x, y, z), .1, mat('#ffd98a', emit=6), n=12); light((x, y-.25, z-.05), '#ffd08a', 34)
+    for s in (-1, 1): cyl((1.15+s*.28, -.1, 2.35), .014, 3.2, mat('#d9c59a'), n=6)
+    box((1.15, -.1, .72), (.72, .3, .06), mat('#a8703f'), .02); box((-.45, .28, .62), (.5, .1, 1.0), mat('#5b3826'), .1); ball((-.3, .22, .6), .035, mat('#e0b03c', .3)); cyl((-.2, .18, 1.75), .17, .08, mat('#ffe09a', emit=3), n=18, rot=(90, 0, 0)); [ball((R.uniform(-2, 1.9), R.uniform(-1.3, .1), .02), R.uniform(.08, .18), mat(R.choice(['#e8a03c', '#d9773a', '#f0c050'])), (1.3, 1, .15), n=10) for _ in range(26)]
+    mush(-1.75, .5, 0, .9, '#e0604a'); mush(-1.5, .3, 0, .55, '#e8a03c'); light((.5, -.7, 1.7), '#ffd9a0', 60); light((-.8, -.8, 1.6), '#ffd9a0', 30)
+
 def ruin():
     shell('#4a4a5c', '#3d3c4c', '#403f50')
     for i in range(30): rock((R.uniform(-2.1, 2.1), R.uniform(1.2, 1.4), R.uniform(.1, 2.9)), R.uniform(.2, .4), mat(R.choice(['#55546a', '#474659', '#626078'])), i, (1.2, .5, 1))
@@ -235,18 +303,20 @@ def door():
     box((.75, 0, 1.3), (1.48, .16, 2.6), B2, .04); [box((.75, -.06, z), (1.4, .1, .16), B, .03) for z in (.25, 1.3, 2.35)]; [box((x, -.06, 1.3), (.16, .1, 2.5), B, .03) for x in (.12, 1.38)]
     [ball((x, -.12, z), .05, G, n=10) for x in (.12, .75, 1.38) for z in (.25, 1.3, 2.35)]; torus((.3, -.17, 1.05), .13, .03, G, (90, 0, 0)); tube([(.75, -.1, 1.55), (.9, -.12, 1.8), (.72, -.12, 2.12)], .12, G, 3, [1, 1.1, .1]); light((.4, -1.5, 1.8), '#ffd9a8', 50); light((1.2, -1.6, .5), '#8fb0ff', 25)
 
-ROOMS = dict(kitchen=kitchen, forge=forge, library=library, bath=bath, garden=garden, bedroom=bedroom, stage=stage, tea=tea, star=star, tailor=tailor, cellar=cellar, coop=coop, ruin=ruin, hearth=hearth, gate=gate, shaft=shaft, door=door)
+ROOMS = dict(kitchen=kitchen, forge=forge, library=library, bath=bath, garden=garden, bedroom=bedroom, stage=stage, tea=tea, star=star, tailor=tailor, cellar=cellar, coop=coop, toys=toys, post=post, greenhouse=greenhouse, lookout=lookout, windmill=windmill, lake=lake, tree=tree, ruin=ruin, hearth=hearth, gate=gate, shaft=shaft, door=door)
 
 def bake(name, out, size, samples):
     t = time.time(); reset(); R.seed(name); ROOMS[name]()
-    wide = name in ('hearth', 'gate')
+    wide = name in ('hearth', 'gate', 'lake'); tall = name == 'tree'
     # 前方補光：讓面對玩家的面不會死黑
-    if name != 'door': area((0, -5.5, 3.2), '#ffe6cc' if name not in ('gate', 'ruin', 'star') else '#b9c8ff', 330 if wide else 130, (8 if wide else 4, 3), (68, 0, 0))
+    if name != 'door': area((0, -5.5, 3.2), '#ffe6cc' if name not in ('gate', 'ruin', 'star', 'lake') else '#b9c8ff', 330 if wide else 130, (8 if wide else 4, 3), (68, 0, 0))
+    if tall: area((0, -5.5, 5.6), '#ffe6cc', 130, (4, 3), (74, 0, 0))
     ms = [o for o in bpy.data.objects if o.type == 'MESH']; o = join(ms, name)
     bm = bmesh.new(); bm.from_mesh(o.data)   # 玩家看不到的背面直接刪掉，貼圖空間留給看得到的
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.y > .55], context='FACES'); bm.to_mesh(o.data); bm.free()
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0012, area_weight=.2); bpy.ops.object.mode_set(mode='OBJECT')
     w = size*2 if wide else size
+    if tall: size, w = int(size*1.5), int(size*1.5)
     img = bpy.data.images.new(name, w, size, float_buffer=True)
     for m in o.data.materials:
         n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = img; m.node_tree.nodes.active = n
