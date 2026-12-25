@@ -580,7 +580,7 @@ function chargeFx(g, t) { const v = g.v; v.c.once('1H_Melee_Attack_Chop', 2.4, 0
 function boom() {
   const F = liveE(G); if (F.length >= 3) learned('fire'); S.shake = 13; smp('boom', 0.8); smp('heavy', 0.5, 1.2); duck(1, 0.5);
   for (const f of F) { const v = f.v; if (!v) continue; ringFx(v.x, v.y, 60, 0xff6a20, 0.45); glow(v.x, 1.2, v.y, 0xff7020, 4.5, 0.5, { grow: 0.6 }); burst(v.x, v.y, '#ff8030', 22, 200, 0.7); }
-  if (F[0]) flash(F[0].v.x, F[0].v.y, 0xff7020, 0.5, 240);
+  const f0 = F.find(f => f.v); if (f0) flash(f0.v.x, f0.v.y, 0xff7020, 0.5, 240); // 剛清光一波：下一波還沒有畫面（v），不能拿來用
 }
 function wave(w) {
   if (w === 0) return; waveLabel();
