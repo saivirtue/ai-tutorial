@@ -1,8 +1,8 @@
 // 回家的路：畫面和操作。規則在 sim.js，關卡在 levels.js
-import { load, start, tick, lit, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=6';
-import { LEVELS } from './levels.js?v=6';
-import { createView } from './view3d.js?v=6';
-import * as ART from './art.js?v=6';
+import { load, start, tick, lit, nearGoose, ITEMS, KIDS, GOOSE_D } from './sim.js?v=7';
+import { LEVELS } from './levels.js?v=7';
+import { createView } from './view3d.js?v=7';
+import * as ART from './art.js?v=7';
 const $ = id => document.getElementById(id);
 const cv = $('cv'); const g = cv.getContext('2d'); const view = createView($('gl'));
 let W = 0, H = 0, DPR = 1;
@@ -13,10 +13,11 @@ const SV = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || { done
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(SV)); } catch (e) { /* 沒差 */ } };
 
 // ---------- 一關的狀態 ----------
+let hintN = 0, villageOn = false, justLit = -1;
 let LV = 0, L = null, M = null, place = null, sel = null, S = null, phase = 'plan', phaseT = 0, tries = 0, tickT = 0, outcome = null;
 const TICK = 0.4;
 let vk = [], vg = []; // 畫面上的小傢伙、大鵝（位置會內插）
-function setLevel(i) { LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; SV.at = LV; save();
+function setLevel(i) { LV = Math.max(0, Math.min(LEVELS.length - 1, i)); L = LEVELS[LV]; M = load(L); place = { lamp: [], bread: [], plank: [], fence: [] }; tries = 0; hintN = 0; SV.at = LV; save(); hintUi();
   sel = Object.keys(L.items).find(k => L.items[k] > 0) || null; view.build(M, L); resize(); setPlan(); buildTray(); levelCard(); }
 function placedAll() { const o = {}; for (const k in place) o[k] = place[k].map(p => ({ r: p.r, c: p.c })); return o; }
 function setPlan() { phase = 'plan'; phaseT = 0; outcome = null; S = start(M, placedAll());
@@ -35,9 +36,18 @@ addEventListener('resize', resize);
 
 // ---------- 聲音 ----------
 let ac = null; const vol = 0.18;
-function tone(f, d = 0.12, type = 'sine', v = 1, slide = 0, delay = 0) { if (!ac) return; const t0 = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t0 + d);
+function tone(f, d = 0.12, type = 'sine', v = 1, slide = 0, delay = 0) { if (!ac || SV.mute) return; const t0 = ac.currentTime + delay, o = ac.createOscillator(), a = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f * slide), t0 + d);
   a.gain.setValueAtTime(0.0001, t0); a.gain.exponentialRampToValueAtTime(vol * v, t0 + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(a).connect(ac.destination); o.start(t0); o.stop(t0 + d + 0.05); }
+function noise(d = 0.25, v = 0.5, f = 2500) { if (!ac || SV.mute) return; const n = Math.floor(ac.sampleRate * d), b = ac.createBuffer(1, n, ac.sampleRate), ch = b.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = (Math.random() * 2 - 1) * (1 - i / n); const src = ac.createBufferSource(), fl = ac.createBiquadFilter(), a = ac.createGain(); src.buffer = b; fl.type = 'bandpass'; fl.frequency.value = f; a.gain.value = vol * v; src.connect(fl).connect(a).connect(ac.destination); src.start(); }
+const PENTA = [523, 587, 659, 784, 880, 1046, 1175, 1318];
+let ambT = 2, musT = 1, lastNote = 3;
+function ambience(dt) { if (!ac || SV.mute || document.hidden) return;
+  if ((ambT -= dt) <= 0) { ambT = 1.4 + Math.random() * 3; const f = 4200 + Math.random() * 800, n = 2 + Math.floor(Math.random() * 3); for (let i = 0; i < n; i++) tone(f, 0.035, 'sine', 0.08, 1, i * 0.07); }
+  if ((musT -= dt) <= 0) { musT = 1.6 + Math.random() * 1.4; lastNote = Math.max(0, Math.min(PENTA.length - 1, lastNote + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)])); tone(PENTA[lastNote], 1.6, 'triangle', 0.16); if (Math.random() < 0.3) tone(PENTA[lastNote] / 2, 2, 'sine', 0.12, 1, 0.02); } }
 const sfx = {
+  rustle: () => noise(0.35, 0.9, 3000),
+  boop: (t) => { const f = t === 'bun' ? 330 : t === 'dash' ? 620 : 470; tone(f, 0.12, 'sine', 0.5, 1.5); tone(f * 1.5, 0.12, 'sine', 0.3, 1.3, 0.08); },
+  chime: () => { tone(1046, 0.5, 'triangle', 0.4); tone(1318, 0.6, 'triangle', 0.3, 1, 0.1); },
   place: () => { tone(880, 0.25, 'triangle', 0.8); tone(1320, 0.35, 'sine', 0.5, 0, 0.06); },
   take: () => tone(660, 0.14, 'triangle', 0.6, 0.7),
   step: (k) => tone((k === 'bun' ? 230 : k === 'dash' ? 380 : 310) + Math.random() * 40, 0.06, 'sine', 0.3, 0.8),
@@ -70,7 +80,13 @@ function levelCard(force) { const who = [...new Set(L.kids.map(k => k.t))], fres
 
 // ---------- 輸入 ----------
 const tileAt = (px, py) => view.tileAt(px, py);
-cv.addEventListener('pointerdown', e => { if (phase !== 'plan' || !$('card').classList.contains('hide')) return; const t = tileAt(e.clientX, e.clientY); if (!t) return;
+const POKE = { shy: ['嗚哇！', '不、不要嚇我……', '嘿嘿……', '這裡好暗喔'], bun: ['嗯？有吃的嗎？', '肚子咕嚕咕嚕', '呼～飽飽', '我不胖！'], dash: ['衝啊！', '幹嘛幹嘛？', '我最快！', '嘿！'] };
+function poke(t) { // 點到小傢伙、大鵝、房子、樹：有反應就回傳 true
+  const v = vk.find(v => !v.k.home && Math.round(v.x) === t.c && Math.round(v.y) === t.r); if (v) { v.jump = 1; sfx.boop(v.k.t); if (phase !== 'run') bubble(v, POKE[v.k.t][Math.floor(Math.random() * 4)], 1.3); return true; }
+  const q = vg.find(q => Math.round(q.x) === t.c && Math.round(q.y) === t.r); if (q) { q.honk = 1; sfx.honk(); return true; }
+  const tt = M.at(t.r, t.c); if (tt === 'H') { view.poke(t.r, t.c); sfx.chime(); return true; } if (tt === '#' || tt === 'f') { view.poke(t.r, t.c); tt === '#' ? sfx.rustle() : sfx.chime(); return true; } return false; }
+cv.addEventListener('pointerdown', e => { if (!$('card').classList.contains('hide') || villageOn) return; const t = tileAt(e.clientX, e.clientY); if (!t) return;
+  if (poke(t) || phase !== 'plan') return;
   for (const k in place) { const i = place[k].findIndex(p => p.r === t.r && p.c === t.c); if (i >= 0) { place[k].splice(i, 1); sel = k; sfx.take(); lookAll(t); setPlan(); return; } }
   if (!sel) return; const it = ITEMS[sel], occ = L.kids.some(k => k.r === t.r && k.c === t.c) || (L.geese || []).some(q => q.r === t.r && q.c === t.c) || (L.lights || []).some(q => q.r === t.r && q.c === t.c);
   if (M.at(t.r, t.c) !== it.on || occ) { sfx.no(); tell(it.on === '~' ? '木板只能放在水上' : `${it.n}要放在空的草地上`, 1800); return; }
@@ -80,13 +96,20 @@ function lookAll(t) { for (const v of vk) v.look = { x: t.c - v.x, y: t.r - v.y 
 function react(k, t) { const v = k === 'bread' ? vk.find(v => v.k.t === 'bun') : k === 'lamp' ? vk.find(v => v.k.t === 'shy') : null; if (v) bubble(v, k === 'bread' ? '麵、麵包！' : '亮、亮了……', 1.3); }
 go.addEventListener('click', () => {
   if (phase === 'plan') { if (!$('card').classList.contains('hide')) return; phase = 'run'; phaseT = 0; tickT = 0.15; tries++; go.textContent = '…'; go.classList.add('calm'); tell(''); trayUi(); return; }
-  if (phase === 'end') { if (outcome === 'win' && LV < LEVELS.length - 1) setLevel(LV + 1); else setPlan(); } });
+  if (phase === 'end') { if (outcome === 'win') openVillage(); else setPlan(); } });
+function hintList() { const out = []; for (const k in L.sol) for (const [r, c] of L.sol[k]) out.push({ k, r, c }); return out; }
+function hintUi() { $('hint').classList.toggle('hide', !(tries >= 1 && !SV.done.includes(LV) && hintN < hintList().length)); }
+$('hint').addEventListener('click', () => { if (phase === 'run') return; const list = hintList(); const right = h => place[h.k].some(p => p.r === h.r && p.c === h.c);
+  while (hintN < list.length && right(list[hintN])) hintN++; if (hintN < list.length) hintN++; const h = list[hintN - 1];
+  if (phase === 'end') setPlan(); tell(h ? `提示：${ITEMS[h.k].n}放在發光的那一格<br><small style="opacity:.7">一次只給一個，不夠再按</small>` : '', 3500); hintUi(); });
 $('again').addEventListener('click', () => { if (phase === 'run') return; setPlan(); });
 $('info').addEventListener('click', () => levelCard(true));
-$('prev').addEventListener('click', () => { if (phase !== 'run' && LV > 0) setLevel(LV - 1); });
-$('next').addEventListener('click', () => { if (phase !== 'run' && LV < LEVELS.length - 1 && (SV.done.includes(LV) || SV.done.includes(LV + 1))) setLevel(LV + 1); });
-$('start').addEventListener('click', () => { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } $('cover').classList.add('hide'); setLevel(SV.at || 0); });
-if (SV.at) $('start').textContent = `繼續（第 ${SV.at + 1} 關）`;
+$('vil').addEventListener('click', () => { if (phase !== 'run') openVillage(); });
+$('snd').addEventListener('click', () => { SV.mute = !SV.mute; save(); sndUi(); });
+function sndUi() { $('snd').textContent = SV.mute ? '🔇' : '🔈'; }
+sndUi();
+$('start').addEventListener('click', () => { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; } $('cover').classList.add('hide'); if (SV.done.length) { setLevel(SV.at || 0); openVillage(); } else setLevel(0); });
+if (SV.done.length) $('start').textContent = '回到村子';
 
 // ---------- 走一步 ----------
 const WHY = { water: '掉進水裡了', goose: '衝到大鵝旁邊，被嚇回去了' };
@@ -103,9 +126,9 @@ function doTick() { const before = S.kids.map(k => ({ r: k.r, c: k.c })), gb = S
     if (e === 'honk' && v) { sfx.honk(); const q2 = vg.find(x => Math.abs(x.q.r - a.r) + Math.abs(x.q.c - a.c) === 1); if (q2) q2.honk = 1; }
     if (e === 'stuck' && v) bubble(v, a.t === 'shy' ? '好黑……' : '過、過不去……', 1.6); }
   if (S.done) finish(); }
-function finish() { phase = 'end'; phaseT = 0; outcome = S.done;
-  if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) SV.done.push(LV); save();
-    const last = LV === LEVELS.length - 1; tell(`${last ? '全部都回家了。' : '大家都到家了！'}${tries === 1 ? '一次就成功。' : `試了 ${tries} 次。`}${last ? '<br><small style="opacity:.75">目前就到這裡，更多關卡做好會再加進來</small>' : ''}`); go.textContent = last ? '再玩這關' : '下一關'; go.classList.remove('calm'); return; }
+function finish() { phase = 'end'; phaseT = 0; outcome = S.done; setTimeout(hintUi, 50);
+  if (S.done === 'win') { for (const v of vk) v.mood = 'happy'; setTimeout(sfx.win, 350); if (!SV.done.includes(LV)) { SV.done.push(LV); justLit = LV; } save();
+    const last = LV === LEVELS.length - 1; tell(`${last ? '全部都回家了。' : '大家都到家了！'}${tries === 1 ? '一次就成功。' : `試了 ${tries} 次。`}${last ? '<br><small style="opacity:.75">目前就到這裡，更多關卡做好會再加進來</small>' : ''}`); go.textContent = '回村子'; go.classList.remove('calm'); return; }
   setTimeout(sfx.cry, 300); const bad = []; for (const v of vk) { const k = v.k; if (k.home) continue; v.mood = 'cry';
     if (k.fail) { bad.push(`${KIDS[k.t].n}${WHY[k.fail]}`); bubble(v, k.fail === 'water' ? '咕嚕……' : '嗚哇！', 2.2); }
     else if (S.ev.some(e => e[0] === 'loop')) bad.push(`${KIDS[k.t].n}一直繞圈圈`);
@@ -122,7 +145,7 @@ function update(dt) { T += dt; phaseT += dt;
     if (k.home) v.inH = Math.min(1, v.inH + dt * (p >= 1 ? 2.5 : 0));
     if (phase !== 'end') { const dark = k.t === 'shy' && [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([a, b]) => M.at(k.r + a, k.c + b) === '.' && !lit(S, k.r + a, k.c + b)), goose = nearGoose(S, k.r - 1, k.c) || nearGoose(S, k.r + 1, k.c) || nearGoose(S, k.r, k.c - 1) || nearGoose(S, k.r, k.c + 1);
       v.mood = k.stuck ? 'afraid' : (dark || (goose && k.t !== 'dash')) ? 'worried' : k.t === 'bun' && S.items.bread.length ? 'hungry' : 'calm'; }
-    if (phase === 'end' && outcome === 'win') v.hop = Math.abs(Math.sin(phaseT * 6)) * (phaseT < 1.6 ? 1 : 0); else v.hop = 0; }
+    if (phase === 'end' && outcome === 'win') v.hop = Math.abs(Math.sin(phaseT * 6)) * (phaseT < 1.6 ? 1 : 0); else v.hop = 0; if (v.jump > 0) { v.jump = Math.max(0, v.jump - dt * 2.6); v.hop = Math.max(v.hop, Math.sin((1 - v.jump) * Math.PI) * 0.9); } }
   for (const v of vg) { v.x = v.fx + (v.q.c - v.fx) * e; v.y = v.fy + (v.q.r - v.fy) * e; v.peck = Math.max(0, v.peck - dt * 1.5); v.honk = Math.max(0, v.honk - dt * 0.8); }
   if (phase === 'plan' && phaseT > 7 && Math.random() < dt * 0.12) { const v = vk[Math.floor(Math.random() * vk.length)]; if (v && !v.say) bubble(v, IDLE[v.k.t][Math.floor(Math.random() * 3)], 1.8); }
 }
@@ -136,16 +159,51 @@ function overlay() { g.clearRect(0, 0, W, H);
     if (phase === 'plan') { g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.45)'; const tw = g.measureText(KIDS[v.k.t].n).width + 10; rr(f.x - tw / 2, f.y - 1, tw, 17, 8); g.fill(); g.fillStyle = '#fff6e8'; g.fillText(KIDS[v.k.t].n, f.x, f.y + 12);
       if (v.k.t === 'dash') { const d = v.k.dir, a = view.toScreen(v.x + [0, 0.7, 0, -0.7][d], v.y + [-1, 0, 0.7, 0][d], 0.02), b0 = view.toScreen(v.x, v.y, 0.1), ang = Math.atan2(a.y - b0.y, a.x - b0.x), bob = Math.sin(T * 5) * 2; g.save(); g.translate(a.x + Math.cos(ang) * bob, a.y + Math.sin(ang) * bob); g.rotate(ang); g.fillStyle = '#ff9a86'; g.strokeStyle = '#7a2a20'; g.lineWidth = 2; g.beginPath(); g.moveTo(9, 0); g.lineTo(-5, -7); g.lineTo(-5, 7); g.closePath(); g.stroke(); g.fill(); g.restore(); } }
     if (phase === 'end' && outcome === 'win' && phaseT < 2) for (let i = 0; i < 2; i++) { const tt = (phaseT * 0.8 + i * 0.5) % 1; g.fillStyle = `rgba(255,120,150,${1 - tt})`; ART.heart(g, s.x + (i - 0.5) * 18, s.y - tt * 30, 4); } }
+  if (phase === 'plan') hintList().slice(0, hintN).forEach(x => { if (place[x.k].some(p => p.r === x.r && p.c === x.c)) return; const q = view.toScreen(x.c, x.r, 0.55), b = Math.sin(T * 3) * 4; g.globalAlpha = 0.85; g.fillStyle = 'rgba(140,240,255,.25)'; g.beginPath(); g.arc(q.x, q.y + b, 22, 0, 7); g.fill(); g.drawImage(iconCache(x.k), q.x - 20, q.y - 20 + b, 40, 40); g.globalAlpha = 1; });
   for (const v of vk) if (v.say && v.inH < 1 && v.scr) { const x = v.scr.x, y = v.scr.y - 8, fs = 15; g.font = `bold ${fs}px sans-serif`; const tw = g.measureText(v.say).width + 18, bx = Math.min(W - tw / 2 - 6, Math.max(tw / 2 + 6, x)), by = y - fs * 0.6;
     g.fillStyle = 'rgba(255,248,236,.96)'; rr(bx - tw / 2, by - fs, tw, fs * 1.6, 10); g.fill(); g.beginPath(); g.moveTo(x - 5, by + fs * 0.6 - 1); g.lineTo(x + 5, by + fs * 0.6 - 1); g.lineTo(x, by + fs * 0.6 + 6); g.fill(); g.fillStyle = '#3a2a40'; g.textAlign = 'center'; g.fillText(v.say, bx, by + fs * 0.28); } }
+const ICON = {}; function iconCache(k) { if (!ICON[k]) { const c = document.createElement('canvas'); c.width = c.height = 80; ART.icon(c.getContext('2d'), k, 80); ICON[k] = c; } return ICON[k]; }
 function hoverSet() { const h = new Set(); if (phase !== 'plan' || !sel || place[sel].length >= L.items[sel]) return h; const on = ITEMS[sel].on, used = Object.values(place).flat();
   for (let r = 0; r < M.R; r++) for (let c = 0; c < M.C; c++) if (M.at(r, c) === on && !used.some(p => p.r === r && p.c === c) && !L.kids.some(k => k.r === r && k.c === c) && !(L.geese || []).some(q => q.r === r && q.c === c) && !M.lights.some(q => q.r === r && q.c === c)) h.add(r * M.C + c); return h; }
+function hintSet() { const h = new Set(); if (phase !== 'plan') return h; hintList().slice(0, hintN).forEach(x => { if (!place[x.k].some(p => p.r === x.r && p.c === x.c)) h.add(x.r * M.C + x.c); }); return h; }
 function gooseZone() { const z = new Set(); if (phase !== 'plan') return z; for (const v of vg) for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const r = v.q.r + a, c = v.q.c + b; if (r < 0 || c < 0 || r >= M.R || c >= M.C) continue; const t = M.at(r, c); if (t === '.' || t === '~') z.add(r * M.C + c); } return z; }
 function portrait(c, t) { const o = c.getContext('2d'); o.clearRect(0, 0, 120, 120); if (t === 'goose') ART.goose(o, 60, 62, 90, { peck: 0, honk: 0 }, 0); else ART.kid(o, 60, 64, 88, t, { mood: 'calm', look: { x: 0.3, y: 0.2 }, blink: 1, step: 0, chew: 0, wet: 0 }, 0); }
 
-function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; requestAnimationFrame(frame); if (!M) return; update(dt);
+function frame(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; requestAnimationFrame(frame); ambience(dt); if (villageOn) { T += dt; drawVillage(dt); return; } if (!M) return; update(dt);
   const items = phase === 'plan' ? place : S.items;
-  view.render({ T, dt, items, vk, vg, dark: L.kids.some(k => k.t === 'shy'), lit: (r, c) => lit(S, r, c), hover: hoverSet(), gooseZone: gooseZone(), win: phase === 'end' && outcome === 'win', homeCount: vk.filter(v => v.k.home).length });
+  view.render({ T, dt, items, vk, vg, dark: L.kids.some(k => k.t === 'shy'), lit: (r, c) => lit(S, r, c), hover: hoverSet(), gooseZone: gooseZone(), hint: hintSet(), win: phase === 'end' && outcome === 'win', homeCount: vk.filter(v => v.k.home).length });
   overlay(); }
 requestAnimationFrame(frame);
-window.__wh = { get S() { return S; }, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };
+
+// ---------- 小村子：選關，過一關亮一間 ----------
+const vcv = $('vcv'), vx = vcv.getContext('2d'); let houses = [], vilT = 0, vilChimed = false;
+const unlocked = i => i === 0 || SV.done.includes(i) || SV.done.includes(i - 1);
+function layoutVillage() { vcv.width = W * DPR; vcv.height = H * DPR; vx.setTransform(DPR, 0, 0, DPR, 0, 0); const top = 150, bot = 120, rowH = (H - top - bot) / 3;
+  houses = LEVELS.map((lv, i) => { const j = Math.floor(i / 3), col = j % 2 === 0 ? i % 3 : 2 - (i % 3); return { i, x: W * (0.2 + col * 0.3), y: H - bot - j * rowH, kids: [...new Set(lv.kids.map(k => k.t))] }; }); }
+function openVillage() { villageOn = true; vilT = 0; vilChimed = false; $('village').classList.remove('hide'); tell(''); layoutVillage(); const n = SV.done.length;
+  $('vsub').textContent = n >= LEVELS.length ? `十二間都亮了，大家都到家了` : `已經亮了 ${n} 間・點一間房子開始`; }
+function closeVillage() { villageOn = false; justLit = -1; $('village').classList.add('hide'); }
+vcv.addEventListener('pointerdown', e => { const h = houses.find(h => Math.hypot(h.x - e.clientX, h.y - 10 - e.clientY) < 46); if (!h) return; if (!unlocked(h.i)) { sfx.no(); return; } sfx.place(); closeVillage(); setLevel(h.i); });
+function drawVillage(dt) { const g = vx; vilT += dt; g.clearRect(0, 0, W, H);
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#1c1a3c'); sky.addColorStop(0.6, '#2c2758'); sky.addColorStop(1, '#1b2e2a'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 60; i++) { const x = (i * 97.3 % 1) * W, y = (i * 53.7 % 1) * H * 0.45; g.fillStyle = `rgba(255,240,210,${0.25 + 0.3 * Math.sin(T * 1.3 + i * 1.7)})`; g.fillRect(x, y, 1.7, 1.7); }
+  g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(44, 62, 16, 0, 7); g.fill(); g.fillStyle = '#1e1c40'; g.beginPath(); g.arc(51, 57, 14, 0, 7); g.fill();
+  const hill = (y0, amp, col, ph) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 10) g.lineTo(x, y0 + Math.sin(x / W * 4 + ph) * amp); g.lineTo(W, H); g.fill(); };
+  hill(H * 0.3, 14, '#232a4a', 1); hill(H * 0.42, 18, '#1f3a34', 3); hill(H * 0.62, 16, '#234838', 5);
+  // 小路
+  g.lineCap = 'round'; for (let i = 0; i < houses.length - 1; i++) { const a = houses[i], b = houses[i + 1], lit = SV.done.includes(i) && SV.done.includes(i + 1); g.strokeStyle = lit ? 'rgba(255,214,140,.55)' : 'rgba(200,190,170,.18)'; g.lineWidth = lit ? 6 : 5; g.setLineDash(lit ? [] : [2, 10]); g.beginPath(); g.moveTo(a.x, a.y + 6); g.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + 24, b.x, b.y + 6); g.stroke(); } g.setLineDash([]);
+  for (const h of houses) { const done = SV.done.includes(h.i), open = unlocked(h.i), x = h.x, y = h.y, w = 52, hh = 36, burst = h.i === justLit ? Math.min(1, vilT / 1.2) : 1;
+    if (h.i === justLit && vilT > 0.5 && !vilChimed) { vilChimed = true; sfx.win(); }
+    if (done) { const gl = g.createRadialGradient(x, y - 14, 4, x, y - 14, 70 * (h.i === justLit ? 0.6 + burst * 0.6 + Math.sin(vilT * 3) * 0.1 : 1)); gl.addColorStop(0, `rgba(255,200,110,${0.35 * burst})`); gl.addColorStop(1, 'rgba(255,200,110,0)'); g.fillStyle = gl; g.fillRect(x - 90, y - 100, 180, 180); }
+    else if (open) { g.strokeStyle = `rgba(255,214,120,${0.35 + 0.25 * Math.sin(T * 3)})`; g.lineWidth = 2; g.beginPath(); g.ellipse(x, y + 4, 40 + Math.sin(T * 3) * 3, 12, 0, 0, 7); g.stroke(); }
+    g.globalAlpha = open ? 1 : 0.55;
+    g.fillStyle = done || open ? '#8a5e40' : '#2e2a4c'; g.beginPath(); g.roundRect(x - w / 2, y - hh, w, hh, 5); g.fill();
+    g.fillStyle = done ? '#c0503e' : open ? '#8a3e32' : '#3a3058'; g.beginPath(); g.moveTo(x - w * 0.62, y - hh + 2); g.lineTo(x, y - hh - 26); g.lineTo(x + w * 0.62, y - hh + 2); g.closePath(); g.fill();
+    g.fillStyle = done || open ? '#6a4a38' : '#2a2444'; g.fillRect(x + 10, y - hh - 22, 8, 14);
+    const lit = done ? 0.55 + 0.45 * burst : 0; g.fillStyle = lit ? `rgba(255,214,120,${lit})` : '#1a1730'; g.fillRect(x - 18, y - hh + 9, 12, 10); g.fillStyle = lit ? `rgba(255,200,100,${lit})` : open ? `rgba(255,214,120,${0.25 + 0.2 * Math.sin(T * 3)})` : '#1a1730'; g.beginPath(); g.roundRect(x + 4, y - 20, 12, 20, [4, 4, 0, 0]); g.fill();
+    g.globalAlpha = 1;
+    if (done) { for (let k = 0; k < 3; k++) { const ph = (T * 0.3 + k / 3 + h.i * 0.17) % 1; g.fillStyle = `rgba(200,200,220,${0.3 * Math.sin(ph * Math.PI)})`; g.beginPath(); g.arc(x + 14 + Math.sin(ph * 6 + h.i) * 4, y - hh - 24 - ph * 26, 3 + ph * 6, 0, 7); g.fill(); }
+      h.kids.forEach((t, k) => { const kx = x + (k - (h.kids.length - 1) / 2) * 22, hop = Math.abs(Math.sin(T * 2 + k + h.i)) * 2; ART.kid(g, kx, y + 22 - hop, 24, t, { mood: 'happy', look: { x: 0, y: 1 }, blink: 1, step: 0, chew: 0, wet: 0, seed: k }, T); }); }
+    g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = open ? 'rgba(255,246,232,.9)' : 'rgba(255,246,232,.35)'; g.fillText(`${h.i + 1}・${LEVELS[h.i].name}`, x, y + (done ? 48 : 22)); } }
+addEventListener('resize', () => { if (villageOn) layoutVillage(); });
+window.__wh = { get S() { return S; }, get village() { return villageOn; }, openVillage, houses: () => houses, scr: (r, c) => view.toScreen(c, r, 0), get phase() { return phase; }, setLevel, place: (k, r, c) => { place[k].push({ r, c }); setPlan(); }, go: () => go.click() };

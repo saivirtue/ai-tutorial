@@ -3,28 +3,28 @@
 // 每一關都用背景模擬把所有擺法跑過一次，確定解得開、解法不多（數字寫在後面：贏的擺法／全部擺法）
 // 5 關以後的地圖大多是電腦先挖出回家的路、在路上放麻煩，再挑「只有一種解法、每樣東西都要用到」的
 export const LEVELS = [
-  { name: '怕黑', items: { lamp: 1 }, kids: [{ t: 'shy', r: 7, c: 2 }], lights: [{ r: 7, c: 2 }], // 贏 7/32
+  { name: '怕黑', sol: { lamp: [[2, 2]] }, items: { lamp: 1 }, kids: [{ t: 'shy', r: 7, c: 2 }], lights: [{ r: 7, c: 2 }], // 贏 7/32
     map: ['##H###', '.....#', '.#....', '...#.f', 'f.....', '..#...', '....#.', '#....#'] },
-  { name: '大鵝', items: { bread: 1 }, kids: [{ t: 'bun', r: 7, c: 1 }], geese: [{ r: 3, c: 2 }], // 贏 3/14
+  { name: '大鵝', sol: { bread: [[1, 3]] }, items: { bread: 1 }, kids: [{ t: 'bun', r: 7, c: 1 }], geese: [{ r: 3, c: 2 }], // 贏 3/14
     map: ['#H####', '#.#..#', '#.~~~#', '#.~~.#', '#.~~.#', '#.~~~#', '#.#..#', '#..#.#'] },
-  { name: '衝衝', items: { fence: 1 }, kids: [{ t: 'dash', r: 7, c: 1, dir: 0 }], // 贏 2/21
+  { name: '衝衝', sol: { fence: [[1, 5]] }, items: { fence: 1 }, kids: [{ t: 'dash', r: 7, c: 1, dir: 0 }], // 贏 2/21
     map: ['####H#', '#.....', '#.##.#', '#.#..#', '#.#..#', '#....#', '#.##.#', '#.#..#'] },
-  { name: '過河', items: { plank: 1, fence: 1 }, kids: [{ t: 'dash', r: 7, c: 1, dir: 0 }], // 贏 1/138
+  { name: '過河', sol: { plank: [[3, 1]], fence: [[1, 4]] }, items: { plank: 1, fence: 1 }, kids: [{ t: 'dash', r: 7, c: 1, dir: 0 }], // 贏 1/138
     map: ['###H##', '#.....', '#....#', '~~~~~~', '#....#', '#....#', '#....#', '#.#..#'] },
-  { name: '讓開', items: {lamp: 1, bread: 1}, kids: [{ t: 'shy', r: 7, c: 2 }, { t: 'bun', r: 7, c: 3 }], lights: [{ r: 7, c: 2 }], geese: [{ r: 4, c: 0 }], // 贏 1/756
+  { name: '讓開', sol: { lamp: [[3, 1]], bread: [[4, 3]] }, items: {lamp: 1, bread: 1}, kids: [{ t: 'shy', r: 7, c: 2 }, { t: 'bun', r: 7, c: 3 }], lights: [{ r: 7, c: 2 }], geese: [{ r: 4, c: 0 }], // 贏 1/756
     map: ['#H####', '......', '.....f', '#.#..#', '.....#', '#.....', 'f....#', '##...#'] },
-  { name: '轉個彎', items: {lamp: 1, fence: 1}, kids: [{ t: 'shy', r: 7, c: 4 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 4 }], // 贏 1/552
+  { name: '轉個彎', sol: { lamp: [[3, 5]], fence: [[1, 2]] }, items: {lamp: 1, fence: 1}, kids: [{ t: 'shy', r: 7, c: 4 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 4 }], // 贏 1/552
     map: ['###H##', '##....', '#..#..', '#.###.', 'f.....', '#f....', '##...f', '#..#..'] },
-  { name: '三樣東西', items: {bread: 1, fence: 1, plank: 1}, kids: [{ t: 'bun', r: 7, c: 2 }, { t: 'dash', r: 7, c: 5, dir: 0 }], geese: [{ r: 4, c: 1 }], // 贏 1/1530
+  { name: '三樣東西', sol: { bread: [[3, 0]], fence: [[6, 1]], plank: [[2, 2]] }, items: {bread: 1, fence: 1, plank: 1}, kids: [{ t: 'bun', r: 7, c: 2 }, { t: 'dash', r: 7, c: 5, dir: 0 }], geese: [{ r: 4, c: 1 }], // 贏 1/1530
     map: ['#H####', '#....f', '~~~.~~', '....##', '#..###', '#...##', 'f.....', '##.##.'] },
-  { name: '跟著走', items: { lamp: 2, fence: 1 }, kids: [{ t: 'shy', r: 7, c: 3 }, { t: 'dash', r: 7, c: 0, dir: 0 }], lights: [{ r: 7, c: 3 }], // 贏 2/8775
+  { name: '跟著走', sol: { lamp: [[3, 1], [6, 0]], fence: [[1, 4]] }, items: { lamp: 2, fence: 1 }, kids: [{ t: 'shy', r: 7, c: 3 }, { t: 'dash', r: 7, c: 0, dir: 0 }], lights: [{ r: 7, c: 3 }], // 贏 2/8775
     map: ['###H##', '#.....', '#..#.#', '..#.#.', '..#.#.', '#..#.#', '..#.#.', '......'] },
-  { name: '繞遠路', items: {bread: 1, fence: 1, plank: 1}, kids: [{ t: 'bun', r: 7, c: 4 }, { t: 'dash', r: 7, c: 2, dir: 0 }], geese: [{ r: 2, c: 2 }], // 贏 1/1368
+  { name: '繞遠路', sol: { bread: [[4, 3]], fence: [[4, 2]], plank: [[2, 1]] }, items: {bread: 1, fence: 1, plank: 1}, kids: [{ t: 'bun', r: 7, c: 4 }, { t: 'dash', r: 7, c: 2, dir: 0 }], geese: [{ r: 2, c: 2 }], // 贏 1/1368
     map: ['#H####', '#..###', '~~.~~#', 'f...##', '....##', '....f#', '...###', '.....#'] },
-  { name: '大家一起', items: { lamp: 1, bread: 1, plank: 1 }, kids: [{ t: 'shy', r: 7, c: 4 }, { t: 'bun', r: 7, c: 3 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 4 }], geese: [{ r: 3, c: 4 }], // 贏 3/1224
+  { name: '大家一起', sol: { lamp: [[4, 3]], bread: [[2, 5]], plank: [[3, 1]] }, items: { lamp: 1, bread: 1, plank: 1 }, kids: [{ t: 'shy', r: 7, c: 4 }, { t: 'bun', r: 7, c: 3 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 4 }], geese: [{ r: 3, c: 4 }], // 贏 3/1224
     map: ['#H####', '#....#', '#.#.f.', '~~~.~~', '#....#', '#.##.#', '#.#..#', '#....#'] },
-  { name: '柵欄', items: {lamp: 1, bread: 1, fence: 1}, kids: [{ t: 'shy', r: 7, c: 5 }, { t: 'bun', r: 7, c: 3 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 5 }], geese: [{ r: 2, c: 2 }], // 贏 1/4896
+  { name: '柵欄', sol: { lamp: [[2, 4]], bread: [[1, 1]], fence: [[3, 2]] }, items: {lamp: 1, bread: 1, fence: 1}, kids: [{ t: 'shy', r: 7, c: 5 }, { t: 'bun', r: 7, c: 3 }, { t: 'dash', r: 7, c: 1, dir: 0 }], lights: [{ r: 7, c: 5 }], geese: [{ r: 2, c: 2 }], // 贏 1/4896
     map: ['###H##', '#...##', '##....', '##..#.', '##..#.', '##.#f.', '##..f.', '#...#.'] },
-  { name: '最後一座橋', items: {lamp: 1, bread: 1, plank: 1}, kids: [{ t: 'shy', r: 7, c: 5 }, { t: 'bun', r: 7, c: 2 }, { t: 'dash', r: 7, c: 3, dir: 0 }], lights: [{ r: 7, c: 5 }], geese: [{ r: 2, c: 3 }], // 贏 1/1260
+  { name: '最後一座橋', sol: { lamp: [[5, 2]], bread: [[2, 1]], plank: [[5, 3]] }, items: {lamp: 1, bread: 1, plank: 1}, kids: [{ t: 'shy', r: 7, c: 5 }, { t: 'bun', r: 7, c: 2 }, { t: 'dash', r: 7, c: 3, dir: 0 }], lights: [{ r: 7, c: 5 }], geese: [{ r: 2, c: 3 }], // 贏 1/1260
     map: ['###H##', '##....', '#.....', '##...f', '#....#', '~#.~~#', '#f...#', '#.....'] },
 ];

@@ -1,6 +1,6 @@
 // 回家的路：稍微俯瞰的 3D 小場景。規則不在這裡；這裡只負責把狀態畫出來
 import * as THREE from './vendor/three.bundle.js';
-import * as ART from './art.js?v=6';
+import * as ART from './art.js?v=7';
 
 const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647);
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -22,7 +22,7 @@ export function createView(glCanvas) {
   let level = null, R = 8, C = 6, W = 1, H = 1, top = 86, bot = 172;
   const X = c => c - (C - 1) / 2, Z = r => r - (R - 1) / 2;
   let root = new THREE.Group(); scene.add(root);
-  let shade = [], marks = [], gooseMarks = [], kidS = [], gooseS = [], shadows = [], itemsG = new THREE.Group(), itemsKey = '', house = null, smoke = [], flies = null, flyData = [], ripples = [];
+  let shade = [], marks = [], gooseMarks = [], hintMarks = [], pokeable = {}, kidS = [], gooseS = [], shadows = [], itemsG = new THREE.Group(), itemsKey = '', house = null, smoke = [], flies = null, flyData = [], ripples = [];
   scene.add(itemsG);
 
   function tree(seed, x, z, dark) { const g = new THREE.Group(), rnd = rand(seed * 7919 + 13), kind = rnd();
@@ -67,21 +67,22 @@ export function createView(glCanvas) {
   function mkMush(x, z) { const g = new THREE.Group(); for (const [dx, dz, s] of [[0, 0, 1], [0.08, 0.05, 0.6]]) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.02 * s, 0.025 * s, 0.07 * s, 6), lam(0xe8e0c8)); st.position.set(dx, 0.035 * s, dz); g.add(st); const cap = new THREE.Mesh(new THREE.SphereGeometry(0.06 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x8ce6ff })); cap.position.set(dx, 0.07 * s, dz); g.add(cap); }
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0x60d0ff, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending })); halo.scale.set(0.45, 0.45, 1); halo.position.y = 0.08; g.add(halo); g.position.set(x - 0.32, 0, z + 0.3); return g; }
 
-  function build(M, L) { level = { M, L }; R = M.R; C = M.C; scene.remove(root); root = new THREE.Group(); scene.add(root); shade = []; marks = []; gooseMarks = []; ripples = []; smoke = [];
+  function build(M, L) { level = { M, L }; R = M.R; C = M.C; scene.remove(root); root = new THREE.Group(); scene.add(root); shade = []; marks = []; gooseMarks = []; hintMarks = []; pokeable = {}; ripples = []; smoke = [];
     for (const s of [...kidS, ...gooseS]) scene.remove(s.sp); for (const s of shadows) scene.remove(s); kidS = []; gooseS = []; shadows = []; itemsKey = '';
     const base = new THREE.Mesh(new THREE.BoxGeometry(C + 0.5, 0.5, R + 0.5), lam(0x1b3324)); base.position.y = -0.55; root.add(base);
     const soil = lam(0x5a4030), soilD = lam(0x3e2c22);
     const grassM = [0x4f9a48, 0x58a650, 0x4a9244, 0x55a04c].map(c => lam(c)), bushTop = lam(0x2e5a32), waterBed = lam(0x1e3a5a);
     const tileGeo = new THREE.BoxGeometry(0.96, 0.32, 0.96), waterGeo = new THREE.BoxGeometry(1, 0.2, 1), planeGeo = new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2);
-    const dashGold = dashTex('rgba(255,214,120,1)'), dashRed = dashTex('rgba(255,110,90,1)');
+    const dashGold = dashTex('rgba(255,214,120,1)'), dashRed = dashTex('rgba(255,110,90,1)'), dashCyan = dashTex('rgba(130,240,255,1)');
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const t = M.at(r, c), x = X(c), z = Z(r), seed = r * 31 + c * 7 + (L.name || '').length * 101;
       if (t === '~') { const bed = new THREE.Mesh(waterGeo, waterBed); bed.position.set(x, -0.42, z); root.add(bed); const w = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat('water', () => new THREE.MeshLambertMaterial({ map: waterTex, transparent: true, opacity: 0.92, emissive: 0x102848 }))); w.position.set(x, -0.12, z); root.add(w); }
       else { const top = t === '#' ? bushTop : grassM[(r * 7 + c * 13) % 4]; const m = new THREE.Mesh(tileGeo, [soil, soil, top, soilD, soil, soil]); m.position.set(x, -0.16, z); root.add(m);
-        if (t === '#') root.add(tree(seed, x, z, true)); else if (t === 'f') root.add(mkPost(x, z)); else if (t === 'H') { house = mkHouse(x, z); root.add(house); }
+        if (t === '#') { const o = tree(seed, x, z, true); root.add(o); pokeable[r * C + c] = o; } else if (t === 'f') { const o = mkPost(x, z); root.add(o); pokeable[r * C + c] = o; } else if (t === 'H') { house = mkHouse(x, z); root.add(house); pokeable[r * C + c] = house; }
         else if (!L.kids.some(k => k.r === r && k.c === c)) { const d = decor(seed, x, z); if (d) root.add(d); } }
       const sh = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ color: 0x0a0a20, transparent: true, opacity: 0, depthWrite: false })); sh.position.set(x, t === '~' ? -0.1 : 0.004, z); sh.renderOrder = 1; root.add(sh); shade.push(sh);
       const mk = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dashGold, transparent: true, opacity: 0, depthWrite: false })); mk.position.set(x, t === '~' ? -0.09 : 0.012, z); mk.renderOrder = 2; root.add(mk); marks.push(mk);
-      const gm = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dashRed, transparent: true, opacity: 0, depthWrite: false })); gm.position.set(x, t === '~' ? -0.085 : 0.016, z); gm.renderOrder = 2; root.add(gm); gooseMarks.push(gm); }
+      const gm = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dashRed, transparent: true, opacity: 0, depthWrite: false })); gm.position.set(x, t === '~' ? -0.085 : 0.016, z); gm.renderOrder = 2; root.add(gm); gooseMarks.push(gm);
+      const hm = new THREE.Mesh(planeGeo, new THREE.MeshBasicMaterial({ map: dashCyan, transparent: true, opacity: 0, depthWrite: false })); hm.position.set(x, t === '~' ? -0.08 : 0.02, z); hm.renderOrder = 2; root.add(hm); hintMarks.push(hm); }
     for (const l of M.lights) root.add(mkMush(X(l.c), Z(l.r)));
     // 外圍的樹林
     for (let r = -2; r <= R + 1; r++) for (let c = -2; c <= C + 1; c++) { if (r >= 0 && r < R && c >= 0 && c < C) continue; const seed = (r + 5) * 53 + (c + 5) * 11; if (rand(seed)() < 0.25) continue; if (r > R) continue; const tr = tree(seed, X(c) + (rand(seed + 1)() - 0.5) * 0.3, Z(r) + (rand(seed + 2)() - 0.5) * 0.3, true); tr.position.y = -0.3; root.add(tr); }
@@ -134,9 +135,10 @@ export function createView(glCanvas) {
     pool.forEach((l, i) => { const s = srcs[i]; if (!s) { l.intensity = 0; return; } l.color.setHex(s[1]); l.position.set(X(s[0].c), 0.7, Z(s[0].r)); l.intensity = s[2] * (1 + Math.sin(T * 3 + i) * 0.04) * (st.dark ? 1 : 0.6); });
     // 規則上的明暗：亮的格子就是亮的
     for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const k = r * C + c, t = M.at(r, c), sh = shade[k]; const want = !st.dark ? 0 : st.lit(r, c) ? 0 : t === '#' ? 0.4 : t === '~' ? 0.5 : 0.7; sh.material.opacity += (want - sh.material.opacity) * Math.min(1, dt * 6);
-      const hv = st.hover.has(k); marks[k].material.opacity = hv ? 0.16 + 0.1 * Math.sin(T * 3) : 0; gooseMarks[k].material.opacity = st.gooseZone.has(k) ? 0.55 : 0; }
+      const hv = st.hover.has(k); marks[k].material.opacity = hv ? 0.16 + 0.1 * Math.sin(T * 3) : 0; gooseMarks[k].material.opacity = st.gooseZone.has(k) ? 0.55 : 0; hintMarks[k].material.opacity = st.hint && st.hint.has(k) ? 0.7 + 0.3 * Math.sin(T * 5) : 0; }
+    for (const k in pokeable) { const o = pokeable[k], u = o.userData; if (!u.poke) continue; u.poke = Math.max(0, u.poke - dt * 1.6); o.rotation.z = Math.sin(T * 28) * u.poke * 0.12; o.rotation.x = Math.cos(T * 23) * u.poke * 0.06; }
     // 房子
-    if (house) { const u = house.userData; u.winM.emissiveIntensity = st.win ? 1.4 : 0.7 + Math.sin(T * 2) * 0.05; u.doorM.emissiveIntensity = st.homeCount ? 0.9 : 0; }
+    if (house) { const u = house.userData; u.winM.emissiveIntensity = (st.win ? 1.4 : 0.7 + Math.sin(T * 2) * 0.05) + (u.poke || 0) * 2; u.doorM.emissiveIntensity = st.homeCount ? 0.9 : 0; }
     smoke.forEach((s, i) => { const ph = (T * 0.25 + s.userData.ph) % 1; s.position.set(X(M.home.c) + 0.17 + Math.sin(ph * 6 + i) * 0.05, 0.82 + ph * 0.6, Z(M.home.r) - 0.06); s.scale.setScalar(0.12 + ph * 0.22); s.material.opacity = 0.35 * Math.sin(ph * Math.PI); });
     // 螢火蟲
     const pos = flies.geometry.attributes.position; flyData.forEach((f, i) => { f.a += f.sp * dt; pos.setXYZ(i, X(f.s.c) + Math.cos(f.a + f.ph) * f.r, f.h + Math.sin(T * 1.7 + f.ph) * 0.12, Z(f.s.r) + Math.sin(f.a * 1.3) * f.r * 0.8); }); pos.needsUpdate = true; flies.material.opacity = 0.6 + 0.4 * Math.sin(T * 2);
@@ -151,5 +153,6 @@ export function createView(glCanvas) {
       const rp = ripples[i]; rp.position.set(X(v.x), -0.105, Z(v.y) + 0.05); const ph = (T * 0.8) % 1; rp.scale.setScalar(0.7 + ph * 0.6); rp.material.opacity = onW ? 0.5 * (1 - ph) : 0; });
     waterTex.offset.x = (T * 0.04) % 1; waterTex.offset.y = Math.sin(T * 0.5) * 0.02;
     renderer.render(scene, camera); }
-  return { build, resize, tileAt, toScreen, render };
+  function poke(r, c) { const o = pokeable[r * C + c]; if (o) o.userData.poke = 1; }
+  return { build, resize, tileAt, toScreen, render, poke };
 }
