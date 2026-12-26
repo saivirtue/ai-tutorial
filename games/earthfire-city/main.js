@@ -3,7 +3,7 @@ import { BASKET, PICK, VERBS, EXTRA_HINTS, EXTRA_FIND } from './play-data.js';
 import { GUESTS, COMEBACK, GATEKNOCK, GUESTEND } from './guests.js';
 import { Sim, FH, GATE, cellX, cellY, toWorld } from './sim.js';
 import { makePlay } from './play.js';
-import { View, HEAD } from './view.js';
+import { View, HEAD, ZOOM } from './view.js';
 import * as A from './audio.js';
 const $ = q => document.querySelector(q), wait = s => new Promise(r => setTimeout(r, s * 1000 / speed)), esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), Q = new URLSearchParams(location.search);
 let speed = +Q.get('speed') || 1;
@@ -13,7 +13,8 @@ const IC = { smell: 'M7 20c-3-3 3-5 0-8s3-5 0-8M13 20c-3-3 3-5 0-8s3-5 0-8M19 20
 Object.assign(IC, { leaf: 'M5 19C4 9 11 4 20 4c0 9-5 16-15 15zM5 19l8-8', wave: 'M2 9c3-3 5-3 7 0s4 3 7 0 4-3 6 0M2 16c3-3 5-3 7 0s4 3 7 0 4-3 6 0', house: 'M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6' }); for (const [k, [hint, icon]] of Object.entries(EXTRA_HINTS)) HINTS[k] ||= { hint, icon };
 const icon = k => `<svg class="h" viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>`;
 
-const view = new View($('#c')); let sim, por = {}, playing = false, busy = 0, queue = [], shownFire = 0, thumbs = {}, bubs = [], marks = {}, follow = null, known = JSON.parse(store.get('known') || '[]');
+let view; try { view = new View($('#c')); } catch (e) { $('#title p').textContent = '這個瀏覽器畫不出 3D。換 Safari 或 Chrome 再打開一次。'; $('#bar').hidden = true; throw e; }
+let sim, por = {}, playing = false, busy = 0, queue = [], shownFire = 0, thumbs = {}, bubs = [], marks = {}, follow = null, known = JSON.parse(store.get('known') || '[]');
 const fill = s => s.replaceAll('{you}', sim.you), nameOf = id => id === 'cold' ? '？？？' : id === 'goat' ? sim.you : sim.get(id)?.name || FOLK[id]?.name || GUESTS[id]?.name || '', colorOf = id => (FOLK[id] || GUESTS[id] || COLD.find(c => c.id === id) || {}).color || '#cfe0ff';
 
 // ── 對話：點一下就換句 ──
@@ -30,12 +31,13 @@ async function say(lines) {
 }
 let lastCold = 'cold0', guestAt = null;
 // ── 選擇 ──
-function sheet(html, close) { const s = $('#sheet'); s.innerHTML = (close ? '<button class="x" data-v="" aria-label="關閉">×</button>' : '') + html; s.hidden = true; void s.offsetWidth; s.hidden = false; s.scrollTop = 0; return new Promise(r => { s.onclick = e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled) { A.sfx('tap'); s.hidden = true; s.onclick = null; r(b.dataset.v); } }; sheetEnd = v => { s.hidden = true; s.onclick = null; r(v); }; }); }
-let sheetEnd = null;
+function sheet(html, close) { const s = $('#sheet'); s.innerHTML = (close ? '<button class="x" data-v="" aria-label="關閉">×</button>' : '') + html; s.hidden = true; void s.offsetWidth; s.hidden = false; s.scrollTop = 0; openAt = performance.now(); return new Promise(r => { s.onclick = e => { const b = e.target.closest('[data-v]'); if (b && !b.disabled && settled()) { A.sfx('tap'); s.hidden = true; s.onclick = null; r(b.dataset.v); } }; sheetEnd = v => { s.hidden = true; s.onclick = null; r(v); }; }); }
+// 對話點得快的時候，不要一不小心就按到剛跳出來的選項
+let sheetEnd = null, openAt = 0; const settled = () => performance.now() - openAt > 350;
 async function ask(html, close) { busy++; const v = await sheet(html, close); busy--; return v; }
 // 自己會變的面板（挑兩樣、試顏色、連星星）：click 回傳前都不關
-async function panel(html, close, click, ready) { busy++; const s = $('#sheet'); const v = await new Promise(r => { s.innerHTML = (close ? '<button class="x" data-x aria-label="關閉">×</button>' : '') + html; s.picked = s.c = null; s.hidden = false; s.scrollTop = 0; s.onclick = e => { if (e.target.closest('[data-x]')) return r(null); click(e, r, s); }; sheetEnd = () => r(null); ready?.(s); }); s.hidden = true; s.onclick = null; busy--; A.sfx('tap'); return v; }
-async function askName(title, sub, preset, opts = []) { busy++; const s = $('#sheet'); const v = await new Promise(r => { s.innerHTML = `<h2>${title}</h2><p>${sub}</p><input id="nm" maxlength="8" value="${esc(preset)}" aria-label="名字" autocomplete="off">${opts.length ? `<div class="row" style="flex-wrap:wrap;margin-bottom:10px">${opts.map(o => `<button class="btn" style="flex:1 0 21%;min-height:44px;font-size:16px;padding:4px" data-n="${o}">${o}</button>`).join('')}</div>` : ''}<button class="btn go" style="width:100%" id="nok">就叫這個</button>`; s.hidden = false; s.onclick = e => { const n = e.target.closest('[data-n]'); if (n) $('#nm').value = n.dataset.n; if (e.target.id === 'nok') { r($('#nm').value.trim() || preset); } }; $('#nm').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.target.blur(); r(e.target.value.trim() || preset); } }; }); s.hidden = true; s.onclick = null; busy--; A.sfx('tap'); return v; }
+async function panel(html, close, click, ready) { busy++; const s = $('#sheet'); const v = await new Promise(r => { s.innerHTML = (close ? '<button class="x" data-x aria-label="關閉">×</button>' : '') + html; s.picked = s.c = null; openAt = performance.now(); s.hidden = false; s.scrollTop = 0; s.onclick = e => { if (!settled()) return; if (e.target.closest('[data-x]')) return r(null); click(e, r, s); }; sheetEnd = () => r(null); ready?.(s); }); s.hidden = true; s.onclick = null; busy--; A.sfx('tap'); return v; }
+async function askName(title, sub, preset, opts = []) { busy++; const s = $('#sheet'); const v = await new Promise(r => { s.innerHTML = `<h2>${title}</h2><p>${sub}</p><input id="nm" maxlength="8" value="${esc(preset)}" aria-label="名字" autocomplete="off">${opts.length ? `<div class="row" style="flex-wrap:wrap;margin-bottom:10px">${opts.map(o => `<button class="btn" style="flex:1 0 21%;min-height:44px;font-size:16px;padding:4px" data-n="${o}">${o}</button>`).join('')}</div>` : ''}<button class="btn go" style="width:100%" id="nok">就叫這個</button>`; openAt = performance.now(); s.hidden = false; s.onclick = e => { if (!settled()) return; const n = e.target.closest('[data-n]'); if (n) $('#nm').value = n.dataset.n; if (e.target.id === 'nok') { r($('#nm').value.trim() || preset); } }; $('#nm').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.target.blur(); r(e.target.value.trim() || preset); } }; }); s.hidden = true; s.onclick = null; busy--; scrollTo(0, 0); A.sfx('tap'); return v; }
 let bt; function banner(b, s = '', t = 2.6) { $('#banner').innerHTML = `<b>${b}</b><span>${s}</span>`; $('#banner').classList.add('on'); clearTimeout(bt); bt = setTimeout(() => $('#banner').classList.remove('on'), t * 1000); }
 let tt; function tip(s, t = 6) { $('#tip').textContent = s; clearTimeout(tt); tt = setTimeout(() => $('#tip').textContent = '', t * 1000); }
 
@@ -43,33 +45,36 @@ let tt; function tip(s, t = 6) { $('#tip').textContent = s; clearTimeout(tt); tt
 function bubble(id, text, t) { const a = view.actors[id]; if (!a) return; for (const b of bubs.filter(b => b.id === id)) kill(b); while (bubs.length >= 3) kill(bubs[0]); const e = document.createElement('div'); e.className = 'bub'; e.textContent = fill(text); $('#over').append(e); t ||= 1.8 + text.length * .13; bubs.push({ id, e, end: view.time + t }); a.talk = view.time + Math.min(2.2, t * .6); }
 function kill(b) { b.e.remove(); bubs = bubs.filter(x => x !== b); }
 
+let userZ = 0; // 自己用兩指放大到多近
 const pos = k => { const c = sim.cells[k]; return [cellX(c), cellY(c)]; };
 // 看整座城：蓋得越寬，鏡頭退得越遠
 const wide = () => tall() && sim.dug > 1 ? .74 : 1, over = (y, slow, x = 0) => cam(x, y - (wide() < 1 ? (sim.deepest() > 3 ? 3.4 : 1) : 0), wide(), slow);
 const tall = () => innerWidth < innerHeight, visH = z => Math.tan(12 * Math.PI / 180) * 2 * view.base / z;
 // 有面板的時候，把主角放在畫面上半部
-function cam(x, y, z, slow = 3.2, up = z > 1.05 ? .17 : 0) { view.slow = slow; view.look(x, y - (tall() ? up * visH(z) : up * .5 * visH(z)), z); follow = null; }
+function cam(x, y, z, slow = 3.2, up = z > 1.05 ? .17 : 0) { view.slow = slow; view.look(x, y - (tall() ? up * visH(z) : up * .5 * visH(z)), z); follow = null; userZ = 0; }
 
 // ── 開始 ──
 async function boot() {
   view.resize(); addEventListener('resize', () => view.resize()); view.look(0, 1.6, 1); Object.assign(view.c, { x: 0, y: 3.4, z: 1.15 });
-  try { await view.load(v => $('#bar i').style.width = v * 100 + '%'); } catch (e) { console.error(e); $('#title p').textContent = '模型沒有下載完。檢查一下網路，再重新整理。'; return; }
+  for (const p0 = $('#title p').textContent; ;) try { await view.load(v => $('#bar i').style.width = v * 100 + '%'); $('#title p').textContent = p0; break; } catch (e) { console.error(e); $('#title p').textContent = '網路斷了一下，正在重新下載。'; await wait(3); }
   por = view.portraits(); view.onHit = () => playing && A.sfx('hit'); const sv = store.get('save');
   try { sim = new Sim(sv, undefined, known); } catch { sim = new Sim(null, undefined, known); }
-  await setup(); $('#bar').hidden = true; requestAnimationFrame(loop);
+  const p0 = $('#title p').textContent; if (sv) $('#title p').textContent = '正在把你的城一間一間點亮。'; await setup(); $('#title p').textContent = p0; $('#bar').hidden = true; requestAnimationFrame(loop);
   $('#go').innerHTML = (sv ? '<button class="btn go" id="cont">回到城裡</button><button class="btn" id="new">蓋一座新的城</button>' : '<button class="btn go" id="new">點火</button>');
-  $('#new').onclick = async () => { A.start(); A.sfx('light'); if (sv) { store.del('save'); sim = new Sim(null, undefined, known); await setup(); } start(true); }; if (sv) $('#cont').onclick = () => { A.start(); A.sfx('light'); start(false); };
+  $('#new').onclick = async e => { e.currentTarget.disabled = true; A.start(); A.sfx('light'); if (sv) { store.del('save'); sim = new Sim(null, undefined, known); await setup(); } start(true); }; if (sv) $('#cont').onclick = () => { A.start(); A.sfx('light'); start(false); };
 }
 let crowd = [];
-let guestPor = null; const guestsReady = () => guestPor ||= view.guests.then(() => Object.assign(por, view.shootGuests()));
+let guestPor = null; const guestsReady = () => guestPor ||= view.guests.then(() => { view.guestsIn = true; return Object.assign(por, view.shootGuests()); });
 async function setup() {
   guestAt = null;
-  for (const id in view.actors) view.drop(id); crowd = []; for (const k in view.rooms) { if (k !== '0:0') { view.scene.remove(view.rooms[k].m); delete view.rooms[k]; } } if (view.doors) { view.doors = null; }
-  if (view.touched) { location.reload(); await new Promise(() => 0); }
+  if (view.touched) { view.reset(); por = { ...view.portraits(), ...guestPor && await guestPor && view.shootGuests() }; } for (const id in view.actors) view.drop(id); crowd = []; walkers = []; follow = null; for (const b of bubs.slice()) kill(b);
+  for (const p of sim.folk) if (p.act === 'hold' || p.act === 'scout') { p.act = 'idle'; p.pose = 'idle'; p.yo = 0; p.until = sim.t; }
   if (sim.knock.door || sim.folk.some(p => GUESTS[p.id])) await guestsReady(); for (const p of sim.folk) spawn(p); await view.sync(sim); if (sim.knock.door) atDoor(sim.knock.door); for (const id in sim.cloth) redress(id, sim.cloth[id]); drawBag(); const g = view.actor('goat', 'goat'); g.g.position.set(1.05, 0, 1.08); g.yaw = -.3; g.pose = sim.t < 1 ? 'sleep' : 'idle'; if (sim.over) { view.dawn = 1; openDoors(true); settle(); }
 }
 function spawn(p) { const c = COLD.find(c => c.id === p.id), a = view.actor(p.id, c ? 'cold' : p.id, c ? { color: c.color } : {}); if (p.item) a.hold(p.item); if (p.small) a.g.scale.setScalar(.84); if (p.wx === undefined) { const c = sim.cells[p.cell]; p.wx = toWorld(c, p.x); p.wy = cellY(c); p.wz = p.z; } return a; }
 function redress(id, h) { const c = COLD.find(c => c.id === id); h ||= c?.color; if (h) view.actors[id].dye(h); else view.actors[id].dye('#000', true); por[id] = view.reshoot(id, c ? 'cold' : id, h); }
+// 直接在同一頁蓋新的城
+async function newCity() { playing = false; $('#fade').style.opacity = 1; await wait(1.2); queue.length = 0; store.del('save'); $('#top').hidden = true; sim = new Sim(null, undefined, known); await setup(); Object.assign(view.c, { x: 0, y: 3.4, z: 1.15 }); $('#fade').style.opacity = 0; await start(true); }
 async function start(fresh) {
   $('#title').classList.add('off'); setTimeout(() => $('#title').hidden = true, 700); const goat = view.actors.goat;
   if (fresh) {
@@ -83,19 +88,26 @@ async function start(fresh) {
 let lt = 0, sv = 0;
 function loop(ts) {
   requestAnimationFrame(loop); const dt = Math.min(.1, (ts - lt) / 1000 || .016) * speed; lt = ts;
+  if (view.lost) return mend(ts); if (view.w) lostAt = 0;
   if (playing && !busy && !document.hidden) { sim.step(dt); for (const e of sim.out.splice(0)) event(e); }
-  if (!busy && queue.length) { const q = queue.shift(); busy++; Promise.resolve(q()).catch(e => console.error(e)).then(() => { busy--; save(); }); }
+  if (!busy && queue.length) { const q = queue.shift(); busy++; Promise.resolve().then(q).catch(e => { console.error(e); rescue(); }).then(() => { busy--; save(); }); }
   for (const p of sim.folk) { const a = view.actors[p.id]; if (!a) continue; if (!a.lock) { a.g.position.set(p.wx, p.wy + (p.act === 'move' ? 0 : p.yo || 0), p.wz); a.sy = p.yo > .25; a.yaw = p.face * Math.PI / 180; a.pose = p.act === 'idle' ? 'idle' : p.pose; } }
   for (const w of walkers) w(dt); walkers = walkers.filter(w => !w.done);
-  if (follow && !drag) { const a = view.actors[follow]; if (a) view.look(a.g.position.x, a.g.position.y + .9 - .15 * visH(2.2), 2.2); }
+  if (follow && !drag) { const a = view.actors[follow]; const z = userZ || 2.2; if (a) view.look(a.g.position.x, a.g.position.y + .9 - .15 * visH(z), z); }
   if (playing && !busy) play.mouse(dt); for (const [k, c] of Object.entries(sim.cells)) if (c.stock !== undefined && view.rooms[k]) view.rooms[k].stock = c.stock; view.trees?.forEach((t, i) => { if (!t.fall) t.ready = sim.t >= sim.trees[i]; });
   view.limits(playing ? Math.min(GATE, sim.deepest() + 1.3) : 6, busy, extent()); view.frame(dt, sim.fire); if (playing) overlay(); sv += dt; if (sv > 4) { sv = 0; save(); }
 }
+// 手機把畫布收走的時候：遊戲先停住，換一張新的畫布接著畫
+let lostAt = 0, losses = 0, awayAt = -1e9; document.addEventListener('visibilitychange', () => { awayAt = performance.now(); });
+function mend(ts) { if (document.hidden) return; if (!lostAt) { lostAt = ts; return; } if (ts - lostAt < 250 + Math.min(4000, losses * 500)) return; lostAt = ts; losses++; try { view.revive(performance.now() - awayAt > 4000); if (view.badShots) { view.badShots = false; por = { ...por, ...view.portraits(), ...guestPor && view.guestsIn ? view.shootGuests() : {} }; for (const id in sim?.cloth) if (view.actors[id]) redress(id, sim.cloth[id]); } } catch (e) { console.error(e); view.lost = true; if (losses > 4) tip('畫面叫不回來。進度有存，重新整理就能接著玩', 30); } }
+// 演到一半出錯：把大家放開、面板收起來，不要卡住
+function rescue() { busy = 1; next = null; $('#sheet').hidden = $('#talk').hidden = true; follow = null; view.dim = undefined; view.fireMul = 1; $('#fade').style.opacity = 0; for (const p of sim.folk) if (p.act === 'hold') { p.act = 'idle'; p.pose = 'idle'; p.yo = 0; p.until = sim.t + 1; } const k = sim.busyDig, c = k && sim.cells[k]; if (c && c.state === 'ruin' && !rescued.has(k)) { rescued.add(k); queue.push(() => c.room ? settleIn(k, c.room) : buildSheet(k)); } over(0); }
+const rescued = new Set();
 const extent = () => { let a = -7, b = 7; for (const c of Object.values(sim.cells)) if (Math.abs(c.s) === 2 && (c.state !== 'dark' || sim.reach(c))) { const x = cellX(c), h = c.room === 'lake' ? 5 : 2.8; a = Math.min(a, x - h); b = Math.max(b, x + h); } return [a, b]; };
 // 火變大：火花從那個地方飄回大火堆
 function gain(x, y, n) { const m = Math.min(8, Math.max(1, Math.round(n))); view.home(x, y, 1, m, () => { shownFire = Math.min(sim.fire, shownFire + n / m); $('#fire').classList.add('up'); setTimeout(() => $('#fire').classList.remove('up'), 150); }); }
 function drawBag() { const L = Object.keys(BASKET).filter(i => i !== 'flour' && sim.basket[i] > 0), h = L.map(i => `<span><img src="${por['i_' + i]}" alt="${BASKET[i].name}">${sim.basket[i]}</span>`).join(''); if ($('#bag').dataset.h !== h) { $('#bag').innerHTML = $('#bag').dataset.h = h; } const w = sim.wishes.map(w => `<button data-w="${w.id}" aria-label="${esc(nameOf(w.id))}有話想說"><img src="${por[w.id]}" alt=""></button>`).join(''); if ($('#wish').dataset.h !== w) $('#wish').innerHTML = $('#wish').dataset.h = w; }
-$('#wish').onclick = e => { const b = e.target.closest('[data-w]'); if (b && !busy) { A.sfx('tap'); queue.push(() => person(b.dataset.w)); } };
+$('#wish').onclick = e => { const b = e.target.closest('[data-w]'); if (b && !busy && !queue.length) { A.sfx('tap'); queue.push(() => person(b.dataset.w)); } };
 const save = () => { if (playing && !busy && !queue.length && !sim.busyDig) store.set('save', sim.save()); };
 let walkers = []; const walk = (a, path, sp = 1.5) => new Promise(r => { a.lock = true; let i = 0; const w = dt => { const q = path[i], P = a.g.position, dx = q[0] - P.x, dy = q[1] - P.y, dz = q[2] - P.z, d = Math.hypot(dx, dy, dz), s = sp * dt * (Math.abs(dy) > .1 ? 1.7 : 1); a.pose = Math.abs(dy) > .1 ? 'climb' : 'walk'; a.yaw = Math.abs(dy) > .1 ? Math.PI : Math.atan2(dx, dz); if (d <= s) { P.set(...q); if (++i >= path.length) { w.done = true; a.pose = 'idle'; r(); } } else { P.x += dx / d * s; P.y += dy / d * s; P.z += dz / d * s; } }; walkers.push(w); });
 
@@ -106,7 +118,7 @@ function overlay() {
   for (const [m, k] of Object.entries(want)) {
     let e = marks[m]; if (m === 'knock') { if (!e) { e = marks[m] = document.createElement('button'); e.className = 'mk knock'; e.innerHTML = '<span>咚咚咚，有人敲門</span>'; e.onclick = () => { if (!busy && !queue.length) queue.push(doorScene); }; $('#over').append(e); } const [a, b] = view.screen(0, FH + 3.3), w = e.w ||= e.offsetWidth / 2 + 6; e.style.transform = `translate(${Math.max(w, Math.min(innerWidth - w, a))}px,${Math.max(142, Math.min(innerHeight - 90, b))}px) translate(-50%,-50%)`; continue; }
     const c = sim.cells[k], [x, y] = pos(k), cost = sim.cost(k);
-    if (!e) { e = marks[m] = document.createElement('button'); e.className = 'mk ' + (m[0] === 'l' ? 'lit' : m[0] === 'v' ? 'verb' : 'dig'); if (m[0] === 'v') { e.innerHTML = `<span>${VERBS[c.room]}</span>`; e.onclick = () => { if (!busy && !queue.length) { A.sfx('tap'); queue.push(() => act(c.room, k)); } }; } else if (m[0] === 'l') { e.textContent = '重新點燈'; e.onclick = () => { if (sim.relight(k)) { shownFire--; A.sfx('light'); } else tip('火不夠了，等一下小滿會來點'); }; } else if (m[0] === 'g') { e.innerHTML = icon('door') + '<span class="p">敲門聲</span>'; e.classList.add('ok'); e.onclick = () => queue.push(gateScene); } else { e.innerHTML = icon(k === '6:0' ? 'door' : HINTS[c.find].icon) + `<span class="p">${FI}<span></span></span>`; e.setAttribute('aria-label', k === '6:0' ? '最底下' : HINTS[c.find].hint); e.onclick = () => queue.push(() => digSheet(k)); } $('#over').append(e); }
+    if (!e) { e = marks[m] = document.createElement('button'); e.className = 'mk ' + (m[0] === 'l' ? 'lit' : m[0] === 'v' ? 'verb' : 'dig'); if (m[0] === 'v') { e.innerHTML = `<span>${VERBS[c.room]}</span>`; e.onclick = () => { if (!busy && !queue.length) { A.sfx('tap'); queue.push(() => act(c.room, k)); } }; } else if (m[0] === 'l') { e.textContent = '重新點燈'; e.onclick = () => { if (sim.relight(k)) { shownFire--; A.sfx('light'); } else tip('火不夠了，等一下小滿會來點'); }; } else if (m[0] === 'g') { e.innerHTML = icon('door') + '<span class="p">敲門聲</span>'; e.classList.add('ok'); e.onclick = () => { if (!busy && !queue.length) queue.push(gateScene); }; } else { e.innerHTML = icon(k === '6:0' ? 'door' : HINTS[c.find].icon) + `<span class="p">${FI}<span></span></span>`; e.setAttribute('aria-label', k === '6:0' ? '最底下' : HINTS[c.find].hint); e.onclick = () => { if (!busy && !queue.length) queue.push(() => digSheet(k)); }; } $('#over').append(e); }
     if (m[0] === 'd') { const ok = sim.fire >= cost; e.classList.toggle('ok', ok); e.lastChild.lastChild.textContent = ok ? cost : `${Math.floor(sim.fire)}/${cost}`; }
     let [sx, sy] = view.screen(x, y + (m[0] === 'v' ? 2.7 : 1.4), m[0] === 'v' ? 1.5 : 1.5); if (m[0] === 'd') { const o = sx < 30 ? 24 : sx > innerWidth - 30 ? innerWidth - 24 : 0; e.classList.toggle('edge', !!o); sx = o || Math.max(46, Math.min(innerWidth - 46, sx)); } if (m[0] === 'v') { const w = e.w ||= e.offsetWidth / 2 + 4; if (sx > -44 && sx < innerWidth + 44) sx = Math.max(w, Math.min(innerWidth - w, sx)); } e.style.transform = `translate(${sx}px,${sy}px) translate(-50%,-50%)`;
   }
@@ -147,9 +159,10 @@ async function giftSheet(item) {
   const v = await ask(`<h2>${ITEMS[item].name}，要送給誰？</h2><p>送出去以後，他會一直帶著。</p><div class="pp">${sim.folk.map(p => `<button data-v="${p.id}"><img src="${por[p.id]}" alt=""><span>${esc(p.name)}</span>${p.item ? `<small style="opacity:.6">有${ITEMS[p.item].name}</small>` : ''}</button>`).join('')}</div><button class="btn" style="width:100%" data-v="">先收著</button>`); if (v) await give(item, v);
 }
 async function give(item, id) { const p = sim.give(item, id), a = view.actors[id]; a.hold(item); A.sfx('gift'); follow = id; view.slow = 4; await wait(.5); a.mood = 'happy'; const pp = p.pose; await say([[id, ITEMS[item].say[id] || '給我的？……我會收好。真的。']]); a.mood = null; p.pose = pp; follow = null; }
-async function thumb(k) { if (thumbs[k]) return thumbs[k]; const s = await view.room(k), T = await import('./vendor/three.bundle.js'), sc = new T.Scene(), W = 336, H = 240, rt = new T.WebGLRenderTarget(W, H, { samples: 4 }), cm = new T.PerspectiveCamera(24, W / H, .1, 50), b = new Uint8Array(W * H * 4); sc.add(new T.Mesh(s.geo, new T.MeshBasicMaterial({ map: s.t }))); cm.position.set(-.1, 1.7, 8.6); cm.lookAt(-.1, 1.4, 0); const r = view.r; r.setRenderTarget(rt); r.render(sc, cm); r.readRenderTargetPixels(rt, 0, 0, W, H, b); r.setRenderTarget(null); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const s = ((H - 1 - j) * W + i) * 4, t = (j * W + i) * 4; for (let q = 0; q < 3; q++) im.data[t + q] = 255 * Math.pow(b[s + q] / 255, 1 / 2.2); im.data[t + 3] = 255; } g.putImageData(im, 0, 0); rt.dispose(); return thumbs[k] = c.toDataURL('image/jpeg', .85); }
+// 選房間的小圖是先拍好的（tools/thumbs.cjs）
+const thumb = k => `assets/thumb/${k}.jpg`; for (const k of Object.keys(ROOMS)) if (!/hearth|gate|lake|tree/.test(k)) setTimeout(() => (thumbs[k] = new Image()).src = thumb(k), 3000);
 async function buildSheet(k) {
-  const c0 = sim.cells[k], opts = sim.offer(k), im = await Promise.all(opts.map(thumb)), [x, y] = pos(k); cam(x * (Math.abs(c0.s) === 2 ? .95 : .6), y + 1.2, 1.5, 4, .3);
+  const c0 = sim.cells[k], opts = sim.offer(k), im = opts.map(thumb), [x, y] = pos(k); cam(x * (Math.abs(c0.s) === 2 ? .95 : .6), y + 1.2, 1.5, 4, .3);
   const v = await ask(`<h2>這裡要變成什麼？</h2><p>隔壁和上下樓是什麼，會發生不一樣的事。</p><div class="cards">${opts.map((o, i) => { const fans = sim.folk.filter(p => sim.like(p, o) >= 2.5), L = sim.links(k, o); return `<button class="card" data-v="${o}"><img src="${im[i]}" alt=""><span><b>${ROOMS[o].name}</b><small>${ROOMS[o].desc}</small>${fans.length ? `<span class="f">${fans.slice(0, 4).map(p => `<img src="${por[p.id]}" alt="${esc(p.name)}">`).join('')} 很想要</span>` : ''}<span class="f v">${VERBS[o] ? '你可以：' + VERBS[o] : '你可以：拿' + BASKET[PICK[o]].name}</span>${L.map(({ m, q }) => `<span class="f">${known.includes(m.id) ? `跟${ROOMS[sim.cells[q].room].name}：${m.name}` : `跟${ROOMS[sim.cells[q].room].name}好像很合`}</span>`).join('')}</span></button>`; }).join('')}</div>`);
   await settleIn(k, v);
 }
@@ -178,12 +191,12 @@ async function visit(n) {
 const roomName = k => { const c = sim.cells[k]; return (c.guest ? GUESTS[c.guest].room : '') + ROOMS[c.room].name; };
 function atDoor(id) { view.porch(); view.doorTo = 0; guestAt = id; const a = view.actor(id, id); a.lock = true; a.g.position.set(0, FH + .1, 2.2); a.yaw = Math.PI; a.pose = id === 'snowy' ? 'idle' : 'shiver'; }
 async function doorScene() {
-  const id = sim.knock.door, G = GUESTS[id], a = view.actors[id], again = sim.knock.seen[id], line = t => [[id, t]]; cam(0, FH + 1.35, 2.3, 3, .24); A.sfx('knock'); await wait(1.1); view.doorTo = 1.5; A.sfx('out'); a.pose = 'idle'; a.yaw = 0; await wait(.6);
+  if (!view.actors[sim.knock.door]) { await guestsReady(); atDoor(sim.knock.door); } const id = sim.knock.door, G = GUESTS[id], a = view.actors[id], again = sim.knock.seen[id], line = t => [[id, t]]; cam(0, FH + 1.35, 2.3, 3, .24); A.sfx('knock'); await wait(1.1); view.doorTo = 1.5; A.sfx('out'); a.pose = 'idle'; a.yaw = 0; await wait(.6);
   await say(again ? line(COMEBACK) : G.knock.map(([w, t]) => [w === 'G' ? id : w, t]));
   const op = Object.keys(G.op).filter(k => sim.get(k)).sort(() => Math.random() - .5).slice(0, 2), food = sim.spare();
   const v = await ask(`<h2>${G.name}站在門口</h2><p>${G.who}。帶著${G.bag}，${G.want}。</p>${op.map(k => `<div class="who" style="margin:2px 0 8px"><img style="width:44px;height:44px" src="${por[k]}" alt=""><span>「${G.op[k]}」</span></div>`).join('')}<div class="cards"><button class="btn go" data-v="stay"><span>進來住吧<small>挑一間房間給他</small></span></button><button class="btn" data-v="soup"><span>裝一份熱的，讓他帶著上路<small>${food ? `會用掉一份${BASKET[food].name}` : '麵粉還有，煮一碗熱湯麵'}</small></span></button><button class="btn" data-v="no"><span>今晚不行</span></button></div>`);
   if (v !== 'stay') { const f0 = sim.fire; sim.answer(v); A.sfx(v === 'soup' ? 'stir' : 'page'); if (v === 'soup') { a.pose = 'cheer'; gain(0, FH + 1, sim.fire - f0); } else a.pose = 'bow'; await say(line(v === 'soup' ? G.soup : G.no)); guestAt = null; const w = walk(a, [[-1.4, FH + .1, 2.3], [-8.6, FH + .1, 2.3]], v === 'soup' ? 2 : 1.2); if (v === 'no') { view.doorTo = 0; await wait(2.2); view.doorTo = 1.5; } else await wait(1.6); w.then(() => view.drop(id)); over(-1); return; }
-  a.pose = 'cheer'; A.sfx('light'); await say(line(G.yes)); const H = sim.homes(), im = await Promise.all(H.map(k => thumb(sim.cells[k].room)));
+  a.pose = 'cheer'; A.sfx('light'); await say(line(G.yes)); const H = sim.homes(), im = H.map(k => thumb(sim.cells[k].room));
   const k = await ask(`<h2>讓${G.name}住哪一間？</h2><p>「${G.want}。」住進去以後，那一間會變成他的樣子。</p><div class="homes">${H.map((k, i) => { const o = sim.cells[k].room, near = sim.folk.filter(p => sim.like(p, o) >= 2.5).slice(0, 3); return `<button data-v="${k}"><img src="${im[i]}" alt=""><b>${ROOMS[o].name}</b><span>${near.length ? near.map(p => `<img src="${por[p.id]}" alt="${esc(p.name)}">`).join('') + '常來' : '平常很安靜'}</span></button>`; }).join('')}</div>`);
   const f0 = sim.fire, p = sim.answer('stay', k), room = sim.cells[k].room, hot = p.small; a.lock = false; guestAt = null; p.act = 'hold'; p.pose = 'idle'; follow = id; view.slow = 3; const off = await play.bring(k, [[p, [-.1, .95, 0, 'idle']]]); follow = null; const [x, y] = pos(k); cam(x, y + 1.4, 2, 3); await wait(.5);
   if (hot) { a.g.scale.setScalar(.84); view.sparks(x, y + 1, 1, 4); } await view.prop(k, id); A.sfx('build'); view.sparks(x, y + 2.4, 1.2, 14); p.pose = 'cheer'; banner(roomName(k), `${G.name}住下來了`, 3); gain(x, y + 1, sim.fire - f0); await wait(1.8); await say(line(hot ? G.hotSay : G.fit.includes(room) ? G.fitSay : G.elseSay)); off(); const met = new Set(JSON.parse(store.get('met') || '[]')); met.add(id); store.set('met', JSON.stringify([...met])); over(y + 2, 3, Math.abs(sim.cells[k].s) === 2 ? x * .5 : 0);
@@ -212,7 +225,7 @@ function settle() { if (!crowd.length) { const cols = ['#e8833a', '#d85a8a', '#5
 async function finale() {
   const m = sim.memory, g = m.gifts.slice(-4).map(([i, p]) => `你送${esc(nameOf(p))}的${ITEMS[i].name}，還在${p === 'aqie' || p === 'lingling' ? '她' : '他'}手上。`.replace('還在', sim.get(p)?.item === i ? '還在' : '後來不在')), cold = sim.folk.filter(p => COLD.some(c => c.id === p.id)).map(p => esc(p.name));
   const gu = sim.folk.filter(p => GUESTS[p.id]).map(p => p.name), v = await ask(`<h2>${esc(sim.you)}的地火城</h2>${gu.length ? `<p>下雪的晚上，你幫${gu.join('、')}開過門。</p>` : ''}<p>${cold.length ? `你在開門以前，就先留下了${cold.join('、')}。` : m.stay ? '你讓影子烤過火。他們都記得。' : '影子們第一次被請進來，是今天。'}${m.refused ? '門你想了很久才開。沒有人怪你。' : ''}</p><p>${g.join('<br>')}</p><p>發現的事：${known.length}/${COMBOS.length}。下一座城的黑房間，裡面的東西都會重新排過。</p><div class="row"><button class="btn" data-v="">留在城裡</button><button class="btn go" data-v="new">蓋一座新的城</button></div>`);
-  if (v) { store.del('save'); playing = false; location.reload(); }
+  if (v) await newCity();
 }
 
 async function act(room, k) { const g = sim.cells[k].guest, had = sim.cool[room]; if (g && sim.get(g)) bubble(g, GUESTS[g].verb, 4); await play.run(room, k); if (g && sim.cool[room] !== had) { const [x, y] = pos(k); sim.fire += 3; gain(x, y + 1.2, 3); } if (!/toys|lookout/.test(room)) { const [x, y] = pos(k); over(y + 1.6, 3, Math.abs(sim.cells[k].s) === 2 ? x * .5 : 0); } }
@@ -221,18 +234,26 @@ const bondsOf = id => { const L = sim.folk.filter(q => q.id !== id && (GUESTS[q.
 async function person(id) {
   const p = sim.get(id); if (!p) return; follow = id; view.slow = 5; const d = sim.def(p), fav = Object.entries(d.likes).filter(([, v]) => v === 3).map(([k]) => ROOMS[k].name), here = ROOMS[p.act] ? (ROOMS[p.act].verb ? '正在' + ROOMS[p.act].verb : '在火旁邊取暖') : p.act === 'move' ? '在路上' : '在想要去哪裡';
   const v = await ask(`<div class="who"><img src="${por[id]}" alt=""><span><b style="color:${colorOf(id)};font-size:22px">${esc(p.name)}</b><em style="color:var(--dim);font-size:15px">${d.who || '從底下上來的人。以前就住在這裡'}</em></span></div>${p.home ? `<p>住在${roomName(p.home)}。</p>` : ''}<p style="color:var(--ink);font-size:18px">「${p.say || '嗯？叫我嗎？'}」</p><p>${p.mood > .75 ? '心情很好' : p.mood > .4 ? '心情不錯' : '有點悶'}，${here}。最愛${fav.join('、')}。${p.item ? `帶著${ITEMS[p.item].name}。` : ''}</p>${bondsOf(id)}${play.wishBox(id)}<div class="row" style="flex-wrap:wrap"><button class="btn" style="flex:1 0 30%" data-v="chat">聊天</button>${sim.basket.flower ? '<button class="btn go" style="flex:1 0 30%" data-v="flower">送一朵花</button>' : ''}${sim.bag.map(i => `<button class="btn go" style="flex:1 0 30%" data-v="${i}">送${ITEMS[i].name}</button>`).join('')}</div>`, true);
-  follow = null; if (v === 'chat' || v === 'flower') await play.person(id, v); else if (v) await give(v, id); view.look(view.to.x, view.to.y, wide());
+  follow = null; userZ = 0; if (v === 'chat' || v === 'flower') await play.person(id, v); else if (v) await give(v, id); view.look(view.to.x, view.to.y, wide());
 }
 const met = () => JSON.parse(store.get('met') || '[]');
-$('#book').onclick = () => { if (busy || !$('#sheet').hidden) return; queue.push(async () => { const v = await ask(`<h2>${esc(sim.you)}的城</h2><p>住了 ${sim.folk.length} 個人，亮了 ${sim.dug} 間房。</p><div class="pp">${sim.folk.map(p => `<div><img src="${por[p.id]}" alt=""><span>${esc(p.name)}</span></div>`).join('')}</div><h2 style="font-size:19px">敲過門、住下來的人 ${met().length}/${Object.keys(GUESTS).length}</h2><ul class="list">${Object.keys(GUESTS).map(g => met().includes(g) ? `<li>${GUESTS[g].name}</li>` : '<li class="no">還在路上</li>').join('')}</ul><h2 style="font-size:19px">連在一起會發生的事 ${known.length}/${COMBOS.length}</h2><ul class="list">${COMBOS.map(c => known.includes(c.id) ? `<li>${c.name}</li>` : '<li class="no">還沒發現</li>').join('')}</ul><button class="btn" style="width:100%" data-v="new">放棄這座，蓋新的城</button>`, true); if (v === 'new' && await ask('<h2>這座城會不見喔</h2><p>發現過的事會留著，人和房間會重新開始。</p><div class="row"><button class="btn" data-v="">算了</button><button class="btn go" data-v="1">蓋新的</button></div>')) { playing = false; store.del('save'); location.reload(); } }); };
+$('#book').onclick = () => { if (!playing || busy || queue.length || !$('#sheet').hidden) return; queue.push(async () => { const v = await ask(`<h2>${esc(sim.you)}的城</h2><p>住了 ${sim.folk.length} 個人，亮了 ${sim.dug} 間房。</p><div class="pp">${sim.folk.map(p => `<div><img src="${por[p.id]}" alt=""><span>${esc(p.name)}</span></div>`).join('')}</div><h2 style="font-size:19px">敲過門、住下來的人 ${met().length}/${Object.keys(GUESTS).length}</h2><ul class="list">${Object.keys(GUESTS).map(g => met().includes(g) ? `<li>${GUESTS[g].name}</li>` : '<li class="no">還在路上</li>').join('')}</ul><h2 style="font-size:19px">連在一起會發生的事 ${known.length}/${COMBOS.length}</h2><ul class="list">${COMBOS.map(c => known.includes(c.id) ? `<li>${c.name}</li>` : '<li class="no">還沒發現</li>').join('')}</ul><button class="btn" style="width:100%" data-v="new">放棄這座，蓋新的城</button>`, true); if (v === 'new' && await ask('<h2>這座城會不見喔</h2><p>發現過的事會留著，人和房間會重新開始。</p><div class="row"><button class="btn" data-v="">算了</button><button class="btn go" data-v="1">蓋新的</button></div>')) await newCity(); }); };
 let muted = store.get('mute') === '1'; const sm = () => { A.mute(muted); $('#snd').classList.toggle('off', muted); }; $('#snd').onclick = () => { muted = !muted; store.set('mute', muted ? '1' : '0'); sm(); }; sm();
 
 // ── 手指：拖曳看上下、兩指放大、點人 ──
-const pt = new Map(); let drag = 0, moved = 0, pinch = 0, vy = 0; const cv = $('#c'), upx = () => Math.tan(12 * Math.PI / 180) * 2 * view.base / view.to.z / innerHeight;
-cv.onpointerdown = e => { A.start(); cv.setPointerCapture(e.pointerId); pt.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; drag = 1; pinch = 0; };
-cv.onpointermove = e => { const o = pt.get(e.pointerId); if (!o || !playing) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pt.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); if (pt.size === 2) { const [a, b] = [...pt.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) view.slow = 14; view.to.z *= d / pinch; pinch = d; } else if (moved > 8 && !busy) { view.slow = 14; view.to.y += dy * upx(); view.to.x -= dx * upx(); } };
-cv.onpointerup = cv.onpointercancel = e => { pt.delete(e.pointerId); pinch = 0; if (!pt.size) drag = 0; if (e.type === 'pointerup' && moved < 9 && playing && !busy && !queue.length) tap(e.clientX, e.clientY); else if (e.type === 'pointerup' && moved < 9 && !$('#sheet').hidden && $('#sheet .x')) sheetEnd(''); };
-cv.onwheel = e => { if (!playing || busy) return; e.preventDefault(); view.slow = 10; if (e.ctrlKey) view.to.z *= Math.exp(-e.deltaY * .01); else view.to.y -= e.deltaY * upx(); };
+const pt = new Map(); let drag = 0, moved = 0, pinch = null; const upx = () => Math.tan(12 * Math.PI / 180) * 2 * view.base / view.to.z / Math.max(1, innerHeight);
+const mid = () => { const [a, b] = [...pt.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.max(24, Math.hypot(a[0] - b[0], a[1] - b[1])) }; };
+// 放大：手指中間的那個東西留在手指中間；兩指一起移就是平移。對話和面板開著的時候也可以湊近看
+function zoom(f, x, y) { const u0 = upx(), ox = x - innerWidth / 2, oy = y - innerHeight / 2; view.to.z = Math.max(.62, Math.min(ZOOM, view.to.z * f)); const u1 = upx(); view.to.x += ox * (u0 - u1); view.to.y -= oy * (u0 - u1); userZ = view.to.z; }
+function hands(cv) {
+  cv.onpointerdown = e => { A.start(); try { cv.setPointerCapture(e.pointerId); } catch { } if (e.isPrimary) pt.clear(); if (pt.size > 1) return; pt.set(e.pointerId, [e.clientX, e.clientY]); moved = pt.size > 1 ? 99 : 0; drag = 1; pinch = null; };
+  cv.onpointermove = e => { const o = pt.get(e.pointerId); if (!o || !playing) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; pt.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy); if (pt.size === 2) { const m = mid(); if (pinch) { view.slow = 14; view.to.x -= (m.x - pinch.x) * upx(); view.to.y += (m.y - pinch.y) * upx(); zoom(m.d / pinch.d, m.x, m.y); } pinch = m; } else if (moved > 8 && (!busy || userZ)) { view.slow = 14; view.to.y += dy * upx(); view.to.x -= dx * upx(); } };
+  cv.onpointerup = cv.onpointercancel = e => { pt.delete(e.pointerId); pinch = null; if (!pt.size) drag = 0; if (e.type === 'pointerup' && moved < 9 && playing && !busy && !queue.length) tap(e.clientX, e.clientY); else if (e.type === 'pointerup' && moved < 9 && !$('#sheet').hidden && $('#sheet .x') && settled()) sheetEnd(''); };
+  cv.onwheel = e => { if (!playing) return; e.preventDefault(); if (e.ctrlKey) { view.slow = 10; zoom(Math.exp(-e.deltaY * .01), e.clientX, e.clientY); } else if (!busy) { view.slow = 10; view.to.y -= e.deltaY * upx(); } };
+}
+hands($('#c')); view.onCanvas = c => { pt.clear(); drag = 0; pinch = null; hands(c); };
+// iPhone 會連網頁一起放大，擋掉，讓兩指只放大城
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 function tap(x, y) {
   if (play.grab(x, y)) return; let hit = null, hd = 30; for (const [k, o] of Object.entries(view.rooms)) if (o.items) o.items.forEach((q, i) => { if (!q.visible || i >= (o.stock || 0)) return; const [sx, sy] = view.screen(o.x + o.m.scale.x * q.position.x, o.y + q.position.y + .15, q.position.z), d = Math.hypot(sx - x, sy - y); if (d < hd) { hd = d; hit = [k, o, i, sx, sy]; } });
   view.trees.forEach((t, i) => { if (t.gone || !t.a.visible || t.fall) return; const [sx, sy] = view.screen(t.g.position.x, t.g.position.y + .9, t.g.position.z), d = Math.hypot(sx - x, (sy - y) * .8); if (d < Math.min(hd, 34)) { hd = d; hit = [i]; } });
@@ -244,4 +265,5 @@ function tap(x, y) {
 addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && next && document.activeElement?.tagName !== 'INPUT') { e.preventDefault(); $('#talk').click(); } if (!busy && playing) { if (e.key === 'ArrowUp') view.to.y += 1.6; if (e.key === 'ArrowDown') view.to.y -= 1.6; } });
 const play = makePlay({ view, A, say, ask, askName, panel, banner, tip, bubble, cam, wait, esc, gain, redress, get por() { return por; }, get sim() { return sim; }, get speed() { return speed; }, set shown(v) { shownFire = v; }, get follow() { return follow; }, set follow(v) { follow = v; } });
 window.game = { play, get sim() { return sim; }, view, skip(s) { for (let i = 0; i < s * 20 && !queue.length && !busy; i++) { sim.step(.05); for (const e of sim.out.splice(0)) event(e); } }, get busy() { return busy + queue.length; } };
+let slowTip = 0; view.onSlow = () => { if (playing && performance.now() - slowTip > 6000) { slowTip = performance.now(); tip('網路有點慢，房間還在搬過來', 6); } };
 boot();

@@ -171,7 +171,7 @@ export class Sim {
       const m = this.get('xiaoman'); if (m && !this.tied(m)) { c.going = 1; m.spot = undefined; this.go(m, k, .6, .7, { act: 'relight', pose: 'cheer', dur: 2 }); this.emit('say', { who: 'xiaoman', text: '燈熄了？交給我！' }); }
     }
     for (const c of Object.values(this.cells)) if (c.lit) c.going = 0;
-    if (this.nextVisit && this.t > this.nextVisit && !blocked) { this.nextVisit = 0; this.emit('visit', { n: this.visits++ }); }
+    if (this.nextVisit && this.t > this.nextVisit && !blocked) { this.nextVisit = 0; if (!this.over) this.emit('visit', { n: this.visits++ }); }
   }
   has(room) { return Object.values(this.cells).some(c => c.state === 'built' && c.room === room && c.lit); }
   keyOf(room) { return Object.keys(this.cells).find(k => this.cells[k].room === room && this.cells[k].state === 'built'); }

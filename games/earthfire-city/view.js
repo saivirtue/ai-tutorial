@@ -7,6 +7,7 @@ import { FH, CX, CW, FLOORS, GATE, cellX, cellY } from './sim.js';
 const PI = Math.PI, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
 const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
 const HR = { xiaoman: .3, laoshi: .29, aqie: .3, momo: .27, lingling: .29, goat: .28, cold: .27, hatter: .27, mailer: .28, sleepy: .36, granny: .28, clocky: .27, snowy: .29 };
+export const ZOOM = 4.6; // 最近可以看到一個人的臉。再近鏡頭就會穿過城，變成一片黑
 export const HEAD = { xiaoman: 1.3, laoshi: 1.6, aqie: 1.6, momo: 1.72, lingling: 1.35, goat: 1.5, cold: 1.1, hatter: 2.1, mailer: 1.3, sleepy: 1.75, granny: 1.35, clocky: 1.4, snowy: 1.5 };
 
 const FIRE_FS = `varying vec2 v;uniform float t,k;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
@@ -100,7 +101,7 @@ class Actor {
     this.dark = damp(this.dark, this.darkTo, 1.6, dt); const D = this.dark; this.m.color.setRGB(lerp(this.tint.r, .03, D), lerp(this.tint.g, .07, D), lerp(this.tint.b, .3, D)); if (this.em) { this.em.color.setRGB(lerp(.08, .8, D), lerp(.05, .93, D), lerp(.05, 1, D)); P.happy.visible = P.happy.visible && D < .5; if (D >= .5) P.eyes.visible = true; }
     this.sh.visible = !lie;
   }
-  remove() { this.v.scene.remove(this.g); }
+  remove() { this.v.scene.remove(this.g); this.m.dispose(); this.em?.dispose(); }
 }
 function recolor(geo, color) { const g = geo.clone(), a = g.attributes.color, n = a.itemSize, c = new T.Color(color), out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { let r = a.getX(i), gg = a.getY(i), b = a.getZ(i); if (b > r * 1.05 && b < r * 1.7) { const k = r / .216; r = c.r * k; gg = c.g * k; b = c.b * k; } out.set([r, gg, b], i * 3); } g.setAttribute('color', new T.BufferAttribute(out, 3)); return g; }
 
@@ -112,10 +113,28 @@ function redye(geo, from, hex) {
 
 export class View {
   constructor(canvas) {
-    this.low = !!new URLSearchParams(location.search).get('low'); const r = this.r = new T.WebGLRenderer({ canvas, antialias: !this.low, powerPreference: 'high-performance' }); r.setPixelRatio(this.low ? 1 : Math.min(devicePixelRatio, 2.25)); r.toneMapping = T.NoToneMapping;
+    this.low = !!new URLSearchParams(location.search).get('low'); this.tier = this.low ? 2 : 0; this.canvas = canvas; this.renderer();
     this.scene = new T.Scene(); this.scene.background = new T.Color('#0b0d1c'); this.cam = new T.PerspectiveCamera(24, 1, 1, 220); this.c = { x: 0, y: 1, z: 1 }; this.to = { x: 0, y: 1, z: 1 }; this.rooms = {}; this.actors = {}; this.patches = {}; this.fx = []; this.time = 0; this.fireK = 1; this.dawn = 0;
-    this.scene.add(new T.HemisphereLight('#fff0dc', '#5a4a66', 2.1)); const d = new T.DirectionalLight('#ffe9cf', 1.9); d.position.set(-3, 6, 9); this.scene.add(d);
+    const d = new T.DirectionalLight('#ffe9cf', 1.9); d.position.set(-3, 6, 9); this.lights = [new T.HemisphereLight('#fff0dc', '#5a4a66', 2.1), d]; this.scene.add(...this.lights);
     this.shadowGeo = new T.PlaneGeometry(.95, .7).rotateX(-PI / 2); this.shadowMat = new T.MeshBasicMaterial({ map: glowTex('rgba(10,5,20,1)', 'rgba(10,5,20,0)'), transparent: true, opacity: .75, depthWrite: false }); this.glow = glowTex(); this.blue = glowTex('rgba(200,225,255,1)', 'rgba(110,150,255,0)');
+  }
+  // 畫布：手機記憶體不夠的時候，瀏覽器會把整張畫布收走。收走就換一張新的，畫質降一級，城還在
+  renderer() {
+    let r; const o = { canvas: this.canvas, powerPreference: this.tier ? 'default' : 'high-performance' };
+    try { r = new T.WebGLRenderer({ ...o, antialias: this.tier < 2 }); } catch (e) { if (this.tier > 1) throw e; this.tier = 2; r = new T.WebGLRenderer({ ...o, antialias: false }); }
+    r.toneMapping = T.NoToneMapping; this.r = r; this.lost = false; this.w = 0;
+    r.domElement.addEventListener('webglcontextlost', () => { if (this.r === r && !this.lost) { this.lost = true; this.onLost?.(); } });
+  }
+  revive(lighter) {
+    const old = this.canvas, c = old.cloneNode(); if (lighter) this.tier = Math.min(2, this.tier + 1); old.replaceWith(c); this.canvas = c;
+    try { this.r.dispose(); } catch { } this.renderer(); if (this.tier) for (const p of Object.values(this.src)) p.then(s => this.shrink(s.t)).catch(() => 0);
+    this.resize(); this.onCanvas?.(c);
+  }
+  // 省記憶體：貼圖縮成一半
+  shrink(t) { if (t.small || !t.image) return; const m = t.image, c = document.createElement('canvas'); c.width = m.width / 2; c.height = m.height / 2; c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); t.dispose(); t.image = c; t.small = true; t.needsUpdate = true; }
+  // 蓋一座新的城：場景全部重來，不用重新整理網頁
+  reset() {
+    this.scene.traverse(o => { o.geometry?.dispose(); }); this.scene.clear(); for (const l of this.lights) this.scene.add(l); Object.assign(this, { rooms: {}, actors: {}, patches: {}, fx: [], dawn: 0, dim: undefined, fireMul: 1, touched: false, door: null, doors: null, stones: null, leaf: null }); this.world();
   }
   async load(progress) {
     this.L = new T.GLTFLoader(); const X = this.X = new T.TextureLoader(); this.src = {}; let n = 0; const first = ['hearth', 'shaft', 'ruin'], tick = () => progress(++n / 4);
@@ -130,9 +149,11 @@ export class View {
     try { const r = await fetch(`assets/${k}.json`); if (!r.ok) throw Error(`${k} ${r.status}`); const s = atob((await r.json()).glb), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return await this.L.parseAsync(b.buffer, ''); }
     catch (e) { if (tries < 2) throw e; await new Promise(r => setTimeout(r, 700)); return this.model(k, tries - 1); }
   }
-  room(k) { return this.src[k] ||= Promise.all([this.model(k), this.X.loadAsync(`assets/${k}.jpg`)]).then(([g, t]) => { t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; let geo; g.scene.traverse(o => { if (o.isMesh) geo = o.geometry; }); return { geo, t }; }).catch(e => { delete this.src[k]; throw e; }); }
+  room(k) { return this.src[k] ||= Promise.all([this.model(k), this.X.loadAsync(`assets/${k}.jpg`)]).then(([g, t]) => { if (this.tier) this.shrink(t); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; let geo; g.scene.traverse(o => { if (o.isMesh) geo = o.geometry; }); return { geo, t }; }).catch(e => { delete this.src[k]; throw e; }); }
+  // 房間一定要到：網路斷了就一直等，回來就接著搬
+  async need(k) { for (let i = 0; ; i++) try { return await this.room(k); } catch { this.onSlow?.(); await new Promise(r => setTimeout(r, Math.min(6000, 1000 + i * 1000))); } }
   async place(key, k, x, y, flip, lit = true) {
-    const s = await this.room(k), m = new T.Mesh(s.geo, new T.MeshBasicMaterial({ map: s.t })); m.position.set(x, y, 0); if (flip) m.scale.x = -1; const old = this.rooms[key]; if (old) this.scene.remove(old.m);
+    const s = await this.need(k), m = new T.Mesh(s.geo, new T.MeshBasicMaterial({ map: s.t })); m.position.set(x, y, 0); if (flip) m.scale.x = -1; const old = this.rooms[key]; if (old) { this.scene.remove(old.m); old.m.material.dispose(); }
     const o = this.rooms[key] = { m, k, lit, v: old ? old.v : 0, x, y, hw: k === 'hearth' || k === 'gate' ? 5.2 : k === 'lake' ? 4.6 : k === 'shaft' ? .65 : k === 'door' ? 0 : 2.3, h: k === 'tree' ? 2 * FH : FH }; m.material.color.setScalar(o.v); this.scene.add(m);
     if (k !== 'shaft' && k !== 'door' && k !== 'ruin') { const g = o.glow = new T.Sprite(new T.SpriteMaterial({ map: k === 'gate' || k === 'star' ? this.blue : this.glow, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .2 })); g.scale.setScalar(5); g.position.set(0, 1.9, .4); m.add(g); }
     if (k === 'windmill') this.windmill(o); if (PICKAT[k]) { o.items = PICKAT[k].map((p, i) => { const q = this.thing(PICK[k]); q.position.set(...p); q.scale.setScalar(1.15); const h = new T.Sprite(this.halo ||= new T.SpriteMaterial({ map: bubbleTex(), depthWrite: false, transparent: true })); h.position.set(0, .17, -.12); h.scale.setScalar(.62); q.add(h); m.add(q); return q; }); }
@@ -222,20 +243,25 @@ export class View {
   actor(id, kind, opt) { return this.actors[id] ||= new Actor(this, kind, opt); }
   drop(id) { const a = this.actors[id]; if (a) { a.remove(); delete this.actors[id]; } }
   roomAt(x, y) { let b = null; for (const o of Object.values(this.rooms)) if (Math.abs(x - o.x) <= o.hw && y > o.y - .6 && y < o.y + o.h - .6) b = o; return b; }
-  resize() { const w = innerWidth, h = innerHeight; this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const t = Math.tan(12 * PI / 180) * 2; this.base = Math.max(11.1 / (t * this.cam.aspect), 12.5 / t); }
+  resize() {
+    const w = innerWidth, h = innerHeight; if (w < 40 || h < 40) { this.base ||= 60; return; } // 分頁切走時大小會變成 0，等它回來
+    this.w = w; this.h = h; const px = [2, 1.5, 1][this.tier], cap = [2.4e6, 1.3e6, .8e6][this.tier]; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, px, Math.sqrt(cap / (w * h)))); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); const t = Math.tan(12 * PI / 180) * 2; this.base = Math.max(11.1 / (t * this.cam.aspect), 12.5 / t); }
   look(x, y, z = 1) { Object.assign(this.to, { x, y, z }); }
-  limits(deep, free, ext = [-7, 7]) { if (free) return; const vh = Math.tan(12 * PI / 180) * 2 * this.base / this.to.z, vw = vh * this.cam.aspect; this.to.z = clamp(this.to.z, .62, 3.4); this.to.y = clamp(this.to.y, Math.min(1.5, -deep * FH + 1.6 - vh * .06), Math.max(1.5, 4.4 + this.top * FH - vh * .12)); const a = Math.min(0, ext[0] + vw / 2), b = Math.max(0, ext[1] - vw / 2); this.to.x = clamp(this.to.x, a, b); }
+  limits(deep, free, ext = [-7, 7]) { if (free) return; this.to.z = clamp(this.to.z, .62, ZOOM); const vh = Math.tan(12 * PI / 180) * 2 * this.base / this.to.z, vw = vh * this.cam.aspect; this.to.y = clamp(this.to.y, Math.min(1.5, -deep * FH + 1.6 - vh * .06), Math.max(1.5, 4.4 + this.top * FH - vh * .12)); const a = Math.min(0, ext[0] + vw / 2), b = Math.max(0, ext[1] - vw / 2); this.to.x = clamp(this.to.x, a, b); }
   screen(x, y, z = 1.5) { const v = this.V ||= new T.Vector3(); v.set(x, y, z).project(this.cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
   pick(px, py) { const r = this.ray ||= new T.Raycaster(); r.setFromCamera(new T.Vector2(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), this.cam); const o = r.ray, k = (1.4 - o.origin.z) / o.direction.z; return [o.origin.x + o.direction.x * k, o.origin.y + o.direction.y * k]; }
   // 大頭照跟小東西的圖
   portraits() { // 每個人的大頭照，也是現場拍的
     const out = {}, R = 160, sc = new T.Scene(), cam = new T.PerspectiveCamera(20, 1, .1, 20), rt = new T.WebGLRenderTarget(R, R, { samples: 4 }), buf = new Uint8Array(R * R * 4); sc.add(new T.HemisphereLight('#fff4e4', '#80708a', 2.6)); const d = new T.DirectionalLight('#fff', 1.9); d.position.set(-2, 3, 5); sc.add(d);
     const shoot = (id, kind, opt) => { const a = new Actor(this, kind, opt); if (opt?.dye) a.dye(opt.dye); this.scene.remove(a.g); sc.add(a.g); a.update(.001); a.sh.visible = false; const y = this.parts[kind].head.position.y + HR[kind] * .85; cam.position.set(.5, y + .12, 3.3); cam.lookAt(0, y + .06, 0); out[id] = snap(); sc.remove(a.g); };
-    const snap = () => { this.r.setRenderTarget(rt); this.r.setClearColor(0, 0); this.r.clear(); this.r.render(sc, cam); this.r.readRenderTargetPixels(rt, 0, 0, R, R, buf); this.r.setRenderTarget(null); const c = document.createElement('canvas'); c.width = c.height = R; const g = c.getContext('2d'), im = g.createImageData(R, R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const s = ((R - 1 - j) * R + i) * 4, t = (j * R + i) * 4; for (let q = 0; q < 3; q++) im.data[t + q] = 255 * Math.pow(buf[s + q] / 255, 1 / 2.2); im.data[t + 3] = buf[s + 3]; } g.putImageData(im, 0, 0); return c.toDataURL(); };
+    const snap = () => { if (this.r.getContext().isContextLost()) this.badShots = true; this.r.setRenderTarget(rt); this.r.setClearColor(0, 0); this.r.clear(); this.r.render(sc, cam); this.r.readRenderTargetPixels(rt, 0, 0, R, R, buf); this.r.setRenderTarget(null); const c = document.createElement('canvas'); c.width = c.height = R; const g = c.getContext('2d'), im = g.createImageData(R, R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const s = ((R - 1 - j) * R + i) * 4, t = (j * R + i) * 4; for (let q = 0; q < 3; q++) im.data[t + q] = 255 * Math.pow(buf[s + q] / 255, 1 / 2.2); im.data[t + 3] = buf[s + 3]; } g.putImageData(im, 0, 0); return c.toDataURL(); };
     for (const k of Object.keys(FOLK)) shoot(k, k); shoot('goat', 'goat'); for (const c of COLD) shoot(c.id, 'cold', { color: c.color }); shoot('shadow', 'cold', { dark: true }); this.shootGuests = () => { for (const k of GUESTIDS) shoot(k, k); return out; }; this.reshoot = (id, kind, hex) => { const k = 'x'; shoot(k, kind, { dye: hex }); return out[k]; };
     for (const k of Object.keys(THINGS)) { const m = this.thing(k); sc.add(m); m.rotation.y = -.25; cam.position.set(.1, .3, 1.35); cam.lookAt(0, .17, 0); out['i_' + k] = snap(); sc.remove(m); } return out;
   }
   frame(dt, fire = 10) {
+    if (innerWidth !== this.w || innerHeight !== this.h) this.resize();
+    // 鏡頭不管發生什麼事，都要留在城裡
+    { const g = this.good ||= { x: 0, y: 1.6, z: 1 }, q = this.to, c = this.c; for (const n of ['x', 'y', 'z']) { if (!Number.isFinite(q[n])) q[n] = g[n]; if (!Number.isFinite(c[n])) c[n] = q[n]; } q.x = clamp(q.x, -13, 13); q.y = clamp(q.y, -GATE * FH - 1, 13); q.z = clamp(q.z, .55, ZOOM); c.z = clamp(c.z, .4, ZOOM); Object.assign(g, q); }
     this.time += dt; const t = this.time, c = this.c, q = this.to, k = 1 - Math.exp(-(this.slow || 5) * dt); c.x += (q.x - c.x) * k; c.y += (q.y - c.y) * k; c.z += (q.z - c.z) * k; const D = this.base / c.z; this.cam.position.set(c.x, c.y + D * .045, D + 1.4); this.cam.lookAt(c.x, c.y, 1.4);
     for (const o of Object.values(this.rooms)) { const to = o.lit === false ? .13 : 1; o.v = damp(o.v, to * (this.dim ?? 1), 2.6, dt); const f = o.v * (1 + Math.sin(t * 7 + o.x * 3 + o.y) * .012); o.m.material.color.setRGB(f * (o.v < .5 ? .75 : 1), f * (o.v < .5 ? .85 : 1), f * (o.v < .5 ? 1.25 : 1)); if (o.glow) o.glow.material.opacity = .13 * o.v * (1 + Math.sin(t * 5 + o.y) * .12); }
     for (const o of Object.values(this.rooms)) { if (o.blades) { o.spin = damp(o.spin, .5, .35, dt); o.blades.rotation.z -= o.spin * dt; } if (o.items) o.items.forEach((q, i) => { const on = i < (o.stock ?? 0) && o.lit !== false; q.visible = on || q.scale.x > .1; const z = damp(q.scale.x, on ? 1.2 + Math.sin(t * 3 + i * 2) * .07 : .05, 8, dt); q.scale.setScalar(z); q.rotation.y = Math.sin(t * 1.3 + i) * .5; }); }
@@ -253,7 +279,7 @@ export class View {
     this.sky.material.uniforms.d.value = damp(this.sky.material.uniforms.d.value, this.dawn, .5, dt); this.stars.material.opacity = .9 * (1 - this.sky.material.uniforms.d.value);
     this.fx = this.fx.filter(e => { if (e.path) { e.t += dt; if (e.t < 0) return true; const u = clamp(e.t / e.dur, 0, 1), P = e.path, s = u * (P.length - 1), i = Math.min(P.length - 2, s | 0), w = s - i, W = w * w * (3 - 2 * w); e.o.position.set(...[0, 1, 2].map(j => lerp(P[i][j], P[i + 1][j], W))); e.o.position.x += Math.sin(e.t * 9) * .06; if (u >= 1) { e.o.visible = false; e.done && e.done(); return false; } return true; } e.life -= dt; e.v[1] += e.g * dt; e.o.position.x += e.v[0] * dt; e.o.position.y += e.v[1] * dt; e.o.position.z += e.v[2] * dt; if (e.spin) e.o.rotation.x += e.spin * dt; if (e.life <= 0) { e.o.visible = false; return false; } return true; });
     const h = new T.Color(); for (const a of Object.values(this.actors)) { const r = this.roomAt(a.g.position.x, a.g.position.y); if (r) { h.set(ROOMS[r.k]?.tint || (r.k === 'ruin' ? '#a9b0d8' : '#ffd9b0')).multiplyScalar(.28 + .72 * r.v); a.tint.lerp(h, 1 - Math.exp(-4 * dt)); } a.update(dt, a.talk > t); }
-    this.r.render(this.scene, this.cam);
+    if (!this.lost) this.r.render(this.scene, this.cam);
   }
 }
 const splitName = n => { for (const k of ['hatter', 'mailer', 'sleepy', 'granny', 'clocky', 'snowy', 'prop', 'xiaoman', 'laoshi', 'aqie', 'momo', 'lingling', 'goat', 'cold', 'item']) if (n.startsWith(k)) return [k, n.slice(k.length)]; return [n, '']; };

@@ -14,6 +14,9 @@
 ## 雪夜敲門
 每隔一陣子有人從地面上來敲門，帶著一件行李和一個小故事。留不留、住哪一間由你決定；不留也沒關係，可以裝一份熱的讓他上路。他住下以後，那一間會掛上他的東西、改名字，他也會慢慢跟老居民變熟或鬥嘴。六個人每次來的順序都不一樣，所以每座城住起來不同。敲門的人會一直等，沒有倒數。舊存檔會自動接上。
 
+## 畫面不能變黑
+第三版被回報「放大以後整片黑」：對話開著時兩指放大沒有上限，鏡頭穿過整座城，數字還會壞掉回不來。現在放大有上限（`ZOOM`）、鏡頭每一格都檢查、手機把畫布收走會自己換一張、網路斷了會一直等。改鏡頭或手勢以後，記得在對話開著的時候也捏捏看。
+
 ## 檔案
 | 檔案 | 內容 |
 |---|---|
@@ -33,6 +36,7 @@ pip install bpy opencv-python-headless
 python tools/chars.py assets/chars.glb
 python tools/guests.py assets/guests.glb
 python tools/rooms.py assets 1024 72 kitchen   # 不寫房間名稱＝全部重烤（約 30 分鐘）
+# 房間模型改過，選房間的小圖也要重拍：node tools/thumbs.cjs
 python tools/pack.py assets        # 最後一定要跑：把模型包成公開連結也拿得到的格式
 ```
 網址加 `?speed=3` 會加快。存檔在瀏覽器裡。three.js 授權見 `vendor/THREE-LICENSE`。

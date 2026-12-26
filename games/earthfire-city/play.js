@@ -85,7 +85,7 @@ export function makePlay(G) {
     async tree(k) { const [x, y] = near(k, 1.25, 2.8); A.sfx('rustle'); view.leaves(x, y); await wait(.9); const g = [0, 1, 2].map(() => rnd(['mush', 'egg', 'jam', 'flower', 'fish'])); for (const i of g) { S().basket[i]++; } A.sfx('pop'); banner('掉下來了', g.map(i => BASKET[i].name).join('、'), 2.4); await wait(1.5); pay(k, 3); S().used('tree', 45); },
   };
   let mouse = null;
-  const can = r => VERBS[r] && S().ready(r) && (r !== 'forge' || S().tools.length < Object.keys(TOOLS).length) && (r !== 'post' || !S().mail && S().letters < LETTERS.reply.length) && (!/kitchen|bath/.test(r) || Object.keys(BASKET).some(i => i !== 'flour' && S().basket[i] > 0)) && (!/stage|tea/.test(r) || free().length > 1);
+  const can = r => VERBS[r] && S().ready(r) && (r !== 'forge' || S().tools.length < Object.keys(TOOLS).length) && (r !== 'post' || !S().mail && S().letters < LETTERS.reply.length) && (!/kitchen|bath/.test(r) || Object.keys(BASKET).some(i => i !== 'flour' && S().basket[i] > 0)) && (!/stage|tea/.test(r) || free().length > 1) && (!/kitchen|bath|bedroom|tailor|forge/.test(r) || free().length > 0);
   const why = r => S().t < (S().cool[r] || 0) ? '大家還在回味，等一下再來' : /kitchen|bath/.test(r) ? '籃子是空的。先去採一點東西' : r === 'post' && S().mail ? '信寄出去了，在等回信' : '';
   return {
     can, why, run: (r, k) => V[r](k), wishText, bring,
