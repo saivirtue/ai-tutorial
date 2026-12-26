@@ -1,6 +1,6 @@
 // 回家的路：稍微俯瞰的 3D 小場景。規則不在這裡；這裡只負責把狀態畫出來
 import * as THREE from './vendor/three.bundle.js';
-import * as ART from './art.js?v=9';
+import * as ART from './art.js?v=14';
 
 const rand = (s => () => (s = (s * 16807) % 2147483647) / 2147483647);
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -150,7 +150,7 @@ export function createView(glCanvas) {
     // 角色
     const occ = {}; st.vk.forEach((v, i) => { const s = kidS[i]; if (!s) return; const gone = v.inH >= 1; s.sp.visible = !gone; shadows[i].visible = !gone; if (gone) return;
       const keyT = Math.round(v.x) + ',' + Math.round(v.y), n = occ[keyT] = (occ[keyT] || 0) + 1, off = (n - 1) * 0.22;
-      s.g.clearRect(0, 0, 256, 256); ART.kid(s.g, 128, 150, 168, v.k.t, v, T); s.tex.needsUpdate = true;
+      s.g.clearRect(0, 0, 256, 256); ART.kid(s.g, 128, 150, 168, v.k.who || v.k.t, v, T); s.tex.needsUpdate = true;
       const sc = 0.92 * (1 - v.inH * 0.7); s.sp.scale.set(sc, sc, 1); s.sp.position.set(X(v.x) + off, v.hop * 0.25 + (M.at(Math.round(v.y), Math.round(v.x)) === '~' ? -0.06 : 0), Z(v.y) + 0.05 - v.inH * 0.2);
       shadows[i].position.set(X(v.x) + off, 0.02, Z(v.y) + 0.08); shadows[i].scale.setScalar(1 - v.inH * 0.7); v.scr = toScreen(v.x + off, v.y, 0.95 * sc + v.hop * 0.25); v.scrFoot = toScreen(v.x + off, v.y + 0.42, 0); });
     st.vg.forEach((v, i) => { const s = gooseS[i]; s.g.clearRect(0, 0, 256, 256); ART.goose(s.g, 128, 140, 180, v, T); s.tex.needsUpdate = true; const onW = M.at(Math.round(v.y), Math.round(v.x)) === '~';
