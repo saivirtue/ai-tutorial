@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0a10">
+<title>餘燼帝國</title>
+<meta name="claude:search" content="餘燼帝國是在黑暗大地上點火蓋據點的 3D 即時策略遊戲。火光照到的地方就是領土，玩家選據點用途、練兵、派隊伍，切斷骷髏的火線並滅掉大篝火。手機直式單手操作，一場約十五分鐘。">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
+--ink:#f6e9d6;--dim:#b9a793;--pan:#1f1719f2;--pan2:#33262480;--line:#5e463a;--fire:#ff9a45;--gold:#f0c078;--foe:#6fe08e;--bad:#ff6a4d}
+html,body{position:fixed;inset:0;overflow:hidden;background:#0c0a10;color:var(--ink);font:15px/1.5 "PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+canvas{display:block}#cv,#ov{position:fixed;inset:0;width:100%;height:100%}#ov{pointer-events:none}
+button{font:inherit;color:inherit;background:var(--pan);border:1px solid var(--line);border-radius:10px;cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(1px);filter:brightness(1.25)}button:disabled{opacity:.45}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.25em;flex:none}
+#top{position:fixed;top:0;left:0;right:0;padding:calc(6px + var(--st)) calc(10px + var(--sr)) 8px calc(10px + var(--sl));display:flex;gap:6px;align-items:center;background:linear-gradient(#0c0a10e0,#0c0a1000);pointer-events:none}
+#top>*{pointer-events:auto}
+.res{display:flex;align-items:center;gap:5px;min-width:0;flex:1 1 0;padding:5px 8px;border-radius:10px;background:var(--pan);font-variant-numeric:tabular-nums;font-weight:700;font-size:16px;line-height:1.1}
+.res small{display:block;font-size:11.5px;font-weight:500;color:var(--dim)}.res.low small{color:var(--bad)}.res svg{width:20px;height:20px}
+.res:nth-child(1) svg{color:#d29a63}.res:nth-child(2) svg{color:#b8c2cc}.res:nth-child(3) svg{color:var(--fire)}
+.ic{width:40px;height:40px;display:grid;place-items:center;flex:none;font-size:17px}
+#right{position:fixed;top:calc(58px + var(--st));right:calc(10px + var(--sr));display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#mini{width:74px;height:112px;border:1px solid var(--line);border-radius:8px;background:#0c0a10c8}
+#grow{width:74px;padding:7px 4px 6px;text-align:center;font-size:13px;line-height:1.25;position:relative;overflow:hidden}
+#grow i{position:absolute;left:0;right:0;bottom:0;background:#ff8a3444;height:0}#grow b{position:relative;display:block}#grow span{position:relative;font-size:12px;color:var(--dim)}
+#grow.ok{border-color:var(--fire);box-shadow:0 0 0 2px #ff9a4555;background:#5a2c14}#grow.ok span{color:var(--ink)}
+#sky{position:fixed;top:calc(58px + var(--st));left:calc(10px + var(--sl));padding:5px 10px;border-radius:10px;background:var(--pan);font-size:13px;display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+#sky.warn{background:#4a2060;color:#f0dcff}#sky.night{background:#231046;color:#e2d2ff}
+#log{position:fixed;top:calc(96px + var(--st));left:calc(10px + var(--sl));width:min(250px,60vw);display:flex;flex-direction:column;gap:5px;align-items:flex-start;pointer-events:none}
+#log button{pointer-events:auto;text-align:left;font-size:13.5px;line-height:1.4;padding:5px 10px;border:0;animation:in .25s;transition:opacity .5s}#log .bad{background:#6b2217f0}#log .good{background:#5a3a14f0}#log .night{background:#33185cf0}
+@keyframes in{from{opacity:0;transform:translateX(-12px)}}
+#dock{position:fixed;left:0;right:0;bottom:0;padding:26px calc(8px + var(--sr)) calc(8px + var(--sb)) calc(8px + var(--sl));background:linear-gradient(#0c0a1000,#0c0a10e8 34%);pointer-events:none}
+#dock>*{pointer-events:auto;max-width:640px;margin-inline:auto}
+#hint{display:none;gap:8px;align-items:center;background:#f3dcb4;color:#3a2115;border-radius:12px;padding:9px 6px 9px 13px;margin-bottom:8px;font-weight:600;line-height:1.45}
+#hint.on{display:flex}#hint span{flex:1}#hint button{background:none;border:0;color:#7a5236;padding:8px 10px;font-size:13px;font-weight:600}
+#chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:5px}
+.chip{display:block;height:58px;padding:5px 3px 0;position:relative;overflow:hidden;text-align:center;font-size:13px;line-height:1.2;border-radius:9px;min-width:0}
+.chip svg{width:22px;height:22px;display:block;margin:0 auto 1px;color:var(--gold)}.chip u{position:absolute;left:5px;right:5px;bottom:4px;height:4px;border-radius:2px;background:#0008;text-decoration:none}.chip u i{display:block;height:100%;border-radius:2px;background:#7fc46a}
+.chip.fight{border-color:var(--bad)}.chip.fight svg{color:var(--bad)}.chip.on{background:#f0c078;color:#2b170b;border-color:#fff0cf}.chip.on svg{color:#7a3410}
+.chip.all{color:var(--dim)}.chip.all svg{color:var(--dim)}
+#act{display:none;align-items:center;gap:8px;margin-bottom:7px;font-weight:600;font-size:14px}#act.on{display:flex}#act span{flex:1;padding:8px 12px;border-radius:10px;background:var(--pan)}#act button{padding:8px 14px}
+#sheet{display:none;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;animation:up .18s;max-height:calc(100dvh - 150px);overflow-y:auto;touch-action:pan-y}#sheet.on{display:block}@keyframes up{from{transform:translateY(14px);opacity:0}}
+#sheet h2{font-size:17px;line-height:1.3;display:flex;justify-content:space-between;align-items:center;gap:8px}#sheet h2 button{width:36px;height:36px;border:0;background:var(--pan2)}#sheet p{color:var(--dim);font-size:13.5px;margin:1px 0 8px}#sheet p b{color:var(--ink)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:7px}.opt{text-align:left;padding:8px 9px;background:var(--pan2);display:grid;grid-template-columns:26px minmax(0,1fr);gap:0 7px;align-items:start}.opt svg{width:24px;height:24px;color:var(--gold);margin-top:1px}.opt b{font-size:15px}.opt b em{font-style:normal;font-weight:500;font-size:12.5px;color:var(--gold);margin-left:4px}.opt span{display:block;font-size:12.5px;line-height:1.4;color:var(--dim)}.opt.rec{border-color:var(--gold)}
+.cost{color:var(--ink)!important;margin-top:2px;font-variant-numeric:tabular-nums}.cost.no{color:var(--bad)!important}.wide{width:100%;padding:11px;font-weight:700;margin-top:8px;background:#7c3516;border-color:var(--fire)}
+.qrow{display:flex;gap:5px;margin-bottom:7px;font-size:13px;color:var(--dim);align-items:center}
+.full{position:fixed;inset:0;display:none;overflow-y:auto;touch-action:pan-y;padding:calc(20px + var(--st)) 20px calc(20px + var(--sb));z-index:5}.full.on{display:flex}.full>div{margin:auto;width:min(400px,100%)}
+#title{background:linear-gradient(#0c0a1070,#0c0a1000 30%,#0c0a1000 45%,#0c0a10ee 76%)}#title>div{margin-bottom:0}
+h1{font:900 clamp(46px,15vw,66px)/1.05 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.04em;color:#ffe3b5;text-shadow:0 0 34px #ff6a1cb0,0 2px 0 #7a2e10}
+.sub{margin:8px 0 18px;font-size:16px;color:var(--ink)}.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}.seg button{padding:10px 4px;font-weight:600}.seg .on{background:#f0c078;color:#2b170b;border-color:#fff0cf}
+.go{width:100%;padding:14px;font-size:18px;font-weight:800;background:#c4511c;border-color:#ffb070;margin-bottom:8px}.sec{width:100%;padding:12px;margin-bottom:8px;font-weight:600}
+#menu,#pick,#end{background:#0c0a10d8}#menu h2,#pick h2,#end h2{font:900 30px/1.2 "Noto Serif TC","Songti TC",serif;color:#ffe3b5;margin-bottom:8px}
+#menu li{margin:0 0 7px 1.1em;font-size:14.5px}#menu ul{margin-bottom:14px}#pick p,#end p{margin-bottom:12px;color:var(--ink)}#pick .opt{width:100%;margin-bottom:8px;padding:13px}#pick .opt span{font-size:14px}
+#end dl{display:grid;grid-template-columns:1fr auto auto;gap:4px 18px;margin-bottom:16px;font-variant-numeric:tabular-nums}#end dt{color:var(--dim)}#end dd{text-align:right;font-weight:700}
+#load{position:fixed;inset:0;background:#0c0a10;z-index:9;display:grid;place-content:center;text-align:center;gap:14px}#load i{display:block;height:5px;border-radius:3px;width:220px;background:#33262a}#load i b{display:block;height:100%;width:0;border-radius:3px;background:var(--fire)}
+body.menu #top,body.menu #right,body.menu #sky,body.menu #log,body.menu #dock,body.menu #ov{display:none}
+@media(max-width:350px){.opts{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body class="menu">
+<canvas id="cv"></canvas><canvas id="ov"></canvas>
+<div id="top"><div class="res" id="rw"></div><div class="res" id="ri"></div><div class="res" id="re"></div><button class="ic" id="bPause" aria-label="暫停"></button><button class="ic" id="bMenu" aria-label="選單"></button></div>
+<div id="sky"></div><div id="log"></div>
+<div id="right"><canvas id="mini" width="148" height="224"></canvas><button id="grow"><i></i><b></b><span></span></button></div>
+<div id="dock"><div id="hint"><span></span><button>不用教了</button></div><div id="sheet"></div><div id="act"><span></span><button>取消</button></div><div id="chips"></div></div>
+<div class="full" id="title"><div><h1>餘燼帝國</h1><p class="sub">火光照得到的地方，就是你的領土。<br>點火蓋據點，切斷骷髏的火線，滅掉他們的大篝火。</p>
+<div class="seg" id="diff"><button data-d="0">輕鬆</button><button data-d="1">普通</button><button data-d="2">困難</button></div>
+<button class="sec" id="bCont" hidden>繼續上一場</button><button class="go" id="bNew">點火開始</button></div></div>
+<div class="full" id="menu"><div><h2>暫停中</h2><ul><li>據點要一座接一座連回大篝火。中間那座熄了，後面會跟著慢慢熄滅。</li><li>只有熄火隊能滅火，派他們出去時記得帶人保護。</li><li>盾兵擋弩手，弩手射巨斧，巨斧劈盾兵。</li><li>外面的據點越少，大篝火越容易被滅。</li><li>升級時火會變暗一陣子，對手會趁機打過來。</li><li>長夜裡黑影會啃落單的據點，派一隊去守著，或蓋瞭望塔。</li></ul>
+<button class="go" id="bBack">回到遊戲</button><button class="sec" id="bSnd"></button><button class="sec" id="bQual"></button><button class="sec" id="bLog">複製遊玩紀錄</button><button class="sec" id="bQuit">放棄這場，回標題</button><p id="ver" style="color:var(--dim);font-size:13px;text-align:center"></p></div></div>
+<div class="full" id="pick"><div></div></div><div class="full" id="end"><div></div></div>
+<div id="load"><span>正在生火</span><i><b></b></i></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
