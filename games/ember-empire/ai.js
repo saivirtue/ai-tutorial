@@ -1,0 +1,75 @@
+// 電腦怎麼想：每隔一小段時間看一次局面，用跟玩家一樣的指令下令。
+// style：'smart'＝骷髏對手；模擬時也拿來代打玩家（'casual' 是比較散漫的打法，'mash' 是亂按）
+import * as R from './rules.js';
+const { dist, site, NEI } = R;
+const rand = Math.random;
+export function newMind(style = 'smart') { return { style, t: 0, next: 0, plan: null, wait: 45 }; }
+
+const counter = { shield: 'axe', bow: 'shield', axe: 'bow', snuff: 'axe' };
+const power = L => L.reduce((n, q) => n + q.hp / 100 * (q.k === 'snuff' ? 0.3 : 1), 0);
+
+export function think(S, own, M, dt) {
+  if (S.over) return; M.t += dt; if (M.t < M.next) return;
+  const hard = own ? S.diff : 1; M.next = M.t + (M.style === 'smart' ? [3.2, 2, 1.3][hard] : M.style === 'casual' ? 4 : 3);
+  if (M.style === 'mash') return mash(S, own);
+  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), sq = S.squads.filter(q => q.own === own), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
+  const n = t => mine.filter(s => s.type === t).length + S.workers.filter(w => w.own === own && w.type === t).length, inc = R.income(S, own);
+  // 升級：餘燼夠、家附近沒有敵人、不是快天黑
+  const a = R.AGE[p.age + 1];
+  if (a && p.ember >= a.cost && !p.grow && !S.cyc.night && !S.cyc.warned && !en.some(e => mine.some(s => dist(e, s) < 12)) && (M.style === 'smart' || rand() < 0.3)) {
+    const o = Object.keys(a.opts); R.grow(S, own, o[Math.floor(rand() * o.length)]);
+  }
+  // 蓋據點
+  const maxPosts = M.style === 'smart' ? [6, 8, 10][hard] : 8;
+  if (mine.length - 1 + S.workers.filter(w => w.own === own).length < maxPosts && p.wood >= R.buildCost(S, own) && S.workers.filter(w => w.own === own).length < 2) {
+    const c = S.sites.filter(s => R.canLight(S, own, s) && !S.workers.some(w => w.own === own && w.to === s.id) && !en.some(e => dist(e, s) < 8))
+      .map(s => ({ s, v: (s.land === 'ruin' ? 9 : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + NEI[s.id].filter(x => site(S, x).own === own).length * 1.5 + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
+    if (c) { const s = c.s; let t = s.land === 'wood' ? 'lumber' : s.land === 'iron' ? 'forge' : null;
+      const front = his.some(h => NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < 45;
+      if (!t) t = n('barracks') < 1 ? 'barracks' : front && n('tower') < 3 ? 'tower' : inc.wood < 1.2 ? 'lumber' : inc.iron < 1.6 ? 'forge' : n('barracks') < 3 ? 'barracks' : 'tower';
+      R.light(S, own, s.id, t); }
+  }
+  // 練兵：看到對方什麼就練剋他的；要進攻時保持一隊（後期兩隊）熄火隊
+  if (R.army(S, own) < R.cap(S, own) && (mine.length > 2 || S.t > 60)) {
+    const at = mine.filter(s => s.linked && ['barracks', 'home'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];
+    const sn = sq.filter(q => q.k === 'snuff').length + mine.reduce((k, s) => k + s.queue.filter(j => j.k === 'snuff').length, 0);
+    let k; if (sq.length >= 3 && sn < (S.t > 420 || sq.length >= 6 ? 2 : 1)) k = 'snuff';
+    else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
+    if (at) R.train(S, own, at.id, k);
+  }
+  // 用兵
+  if (!sq.length) return;
+  const threat = mine.map(s => ({ s, e: [...en, ...S.shadows].filter(e => dist(e, s) < 11) })).filter(x => x.e.length).sort((x, y) => (y.s.type === 'home') - (x.s.type === 'home') || y.e.length - x.e.length)[0];
+  const free = sq.filter(q => !q.rest && !q.carry), core = free.filter(q => q.k !== 'snuff'), hurt = free.filter(q => q.hp < q.max * 0.4);
+  const go = (L, to) => { const I = L.filter(q => to.site ? q.to.site !== to.site : true).map(q => q.id); if (I.length) R.order(S, own, I, to); };
+  const pl = M.plan;
+  if (pl) {
+    const s = site(S, pl.id), L = sq.filter(q => pl.ids.includes(q.id)), sn = L.some(q => q.k === 'snuff'), dn = en.filter(e => dist(e, s) < 10);
+    if (s.own !== foe || !sn || L.length < 2 || power(L) < power(dn) * 0.55 || (threat && threat.s.type === 'home' && power(threat.e.filter(e => e.k)) > 1.5)) {
+      M.plan = null; M.wait = M.t + (s.own !== foe ? 6 : [45, 28, 16][hard]); // 打下來就接著打，打不動就回家休息
+      if (s.own === foe) go(L, { site: rally(S, own, mine, his).id });
+    } else { if (M.t - pl.t > 70) M.plan = null; return; }
+  }
+  if (threat && core.length) { const need = Math.max(1, Math.ceil(threat.e.length * 1.3)); go(core.sort((x, y) => dist(x, threat.s) - dist(y, threat.s)).slice(0, M.style === 'casual' ? 1 + (rand() * 3 | 0) : need), { site: threat.s.id }); return; }
+  for (const q of hurt) go([q], { site: mine.sort((x, y) => dist(x, q) - dist(y, q))[0].id });
+  const r = S.relics.filter(r => r.home < 0 && !r.by && dist(r, site(S, R.homeId(own))) < 62 && !en.some(e => dist(e, r) < 9)).sort((x, y) => dist(x, core[0] || sq[0]) - dist(y, core[0] || sq[0]))[0];
+  if (r && S.t > 100 && core.length > 1 && !S.cyc.night && !sq.some(q => q.to.relic || q.carry)) { const q = core.filter(q => q.hp > q.max * 0.7).sort((x, y) => dist(x, r) - dist(y, r))[0]; if (q) { R.order(S, own, [q.id], { relic: r.id }); return; } }
+  // 進攻：挑「滅掉它，後面斷最多」而且守得最少的那一座；對方升級火變暗時特別想打
+  const fit = free.filter(q => q.hp > q.max * 0.65 && !q.to.relic), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff');
+  if (sn && fit.length >= (dim ? 3 : [5, 4, 4][hard]) && (M.t > M.wait || dim) && !(S.cyc.warned && own === 0)) {
+    const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) : true).map(h => {
+      const g = en.filter(e => dist(e, h) < 12), d = Math.min(...mine.map(m => dist(m, h)));
+      return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) - power(g) * 1.6 - d * 0.14 - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
+    }).sort((x, y) => y.v - x.v)[0];
+    if (reach && power(fit) > power(reach.g) * 0.9) { M.plan = { id: reach.h.id, ids: fit.map(q => q.id), t: M.t }; R.order(S, own, M.plan.ids, { site: reach.h.id }); return; }
+  }
+  if (M.t > (M.idle || 0)) { M.idle = M.t + 12; const b = rally(S, own, mine, his); go(free.filter(q => !q.to.relic), { site: b.id }); }
+}
+function rally(S, own, mine, his) { const f = site(S, R.homeId(1 - own)); return mine.filter(s => s.linked).sort((a, b) => dist(a, f) - dist(b, f))[S.cyc.night ? 0 : Math.min(1, mine.length - 1)] || site(S, R.homeId(own)); }
+function mash(S, own) { // 亂按：隨機蓋、隨機練、隨機派
+  const pk = L => L[Math.floor(rand() * L.length)], c = S.sites.filter(s => R.canLight(S, own, s)), h = R.homeId(own);
+  if (c.length && rand() < 0.5) R.light(S, own, pk(c).id, pk(Object.keys(R.POST)));
+  if (rand() < 0.5) R.train(S, own, h, pk(Object.keys(R.UNIT)));
+  const q = pk(S.squads.filter(q => q.own === own)); if (q && rand() < 0.4) R.order(S, own, [q.id], { site: pk(S.sites).id });
+  if (rand() < 0.1) R.grow(S, own, pk(['long', 'temper', 'blaze', 'heir']));
+}
