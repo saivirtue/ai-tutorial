@@ -218,7 +218,7 @@
     };
 
     // 不照 +s 規則的複數
-    var PLURALS = { fish: "fish", fox: "foxes", butterfly: "butterflies", octopus: "octopuses" };
+    var PLURALS = { fish: "fish", fox: "foxes", box: "boxes", bus: "buses", wolf: "wolves", butterfly: "butterflies", octopus: "octopuses" };
     // 母音開頭但讀起來是子音（a unicorn）
     var A_NOT_AN = { unicorn: true };
 
@@ -247,9 +247,9 @@
 
     function buildCatalog() {
       catalog = {};
-      EXAM_LETTERS.forEach(function (item) { addEntry(item.word, item.emoji, item); });
+      EXAM_WORDS.forEach(function (item) { addEntry(item.word, item.emoji, item); });
       var have = getCollection().stickers || {};
-      var examEmojis = EXAM_LETTERS.map(function (i) { return i.emoji; });
+      var examEmojis = EXAM_WORDS.map(function (i) { return i.emoji; });
       STICKER_POOL.forEach(function (emoji) {
         var name = STICKER_NAMES[emoji];
         if (name && have[emoji] > 0 && examEmojis.indexOf(emoji) < 0) addEntry(name, emoji, null);

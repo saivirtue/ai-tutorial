@@ -5,120 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, target-densitydpi=device-dpi">
   <title>注音小火車</title>
   <link rel="stylesheet" href="../../shared/style.css">
-  <style>
-    body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: 16px;
-      overflow: auto;
-      gap: 10px;
-    }
-
-    #title {
-      font-size: clamp(24px, 4vw, 40px);
-      font-weight: bold;
-      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-    }
-
-    /* ===== 題目：大圖＋國字＋重聽 ===== */
-    #card {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 28px;
-      padding: 18px 40px;
-    }
-
-    #picture {
-      font-size: clamp(80px, 16vh, 150px);
-      line-height: 1.1;
-    }
-
-    #word {
-      font-size: clamp(28px, 5vh, 44px);
-      font-weight: bold;
-    }
-
-    #replay-btn {
-      font-size: 22px;
-      padding: 10px 20px;
-    }
-
-    /* ===== 注音選項 ===== */
-    #choices {
-      display: flex;
-      gap: 14px;
-      flex-wrap: wrap;
-      justify-content: center;
-    }
-
-    #choices .big-btn {
-      font-size: clamp(38px, 7vh, 56px);
-      width: clamp(80px, 20vw, 120px);
-      padding: 12px 0;
-    }
-
-    #message {
-      font-size: 22px;
-      min-height: 1.4em;
-      font-weight: bold;
-      color: var(--star);
-    }
-
-    /* ===== 火車 ===== */
-    #train {
-      display: flex;
-      align-items: flex-end;
-      gap: 4px;
-      font-size: clamp(30px, 6vw, 52px);
-      filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.3));
-    }
-
-    .wagon {
-      background: rgba(255, 255, 255, 0.15);
-      border: 2px dashed rgba(255, 255, 255, 0.4);
-      border-radius: 10px;
-      width: 1.4em;
-      height: 1.3em;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .wagon.full {
-      background: #a0522d;
-      border: none;
-      animation: star-pop 0.4s ease;
-    }
-
-    #engine {
-      transform: scaleX(-1);   /* 火車頭朝右 */
-    }
-
-    .home-link {
-      color: rgba(255, 255, 255, 0.7);
-      font-size: 18px;
-      text-decoration: none;
-    }
-  </style>
+  <link rel="stylesheet" href="../../shared/train.css">
 </head>
 <body>
-  <div id="title">🚂 注音小火車</div>
-
-  <div id="card">
-    <div id="picture"></div>
-    <div id="word"></div>
-    <button id="replay-btn" class="big-btn blue" onclick="sayWord()">🔁 再聽一次</button>
-  </div>
-
-  <div id="message">牠的名字開頭是哪個注音呢？</div>
-  <div id="choices"></div>
-
-  <div id="train"><span id="engine">🚂</span></div>
+  <div id="train-root" style="display:contents"></div>
   <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
@@ -126,183 +16,168 @@
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
+  <script src="../../shared/zhuyin.js"></script>
+  <script src="../../shared/train.js"></script>
   <script>
-    /* 最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
-       「最外層 let/const」有相容性 bug（函式讀不到），var 沒有這個
-       問題。函式內部的 let/const 不受影響，不用改。 */
+    /* 注音小火車：三種玩法，由簡單到難（火車怎麼跑在 shared/train.js）
+         🌶️　　　開頭的音　聽「兔子的兔」，選 ㄊ
+         🌶️🌶️　　整個音　　選 ㄊㄨˋ（旁邊放 ㄊㄨˊ、ㄉㄨˋ 這種很像的）
+         🌶️🌶️🌶️　認國字　　看 ㄊㄨˋ，選「兔」——注音會了，下一步就是認字
+
+       最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
+       「最外層 let/const」有相容性 bug（函式讀不到）。 */
 
     /* ===== 詞庫 =====
-       每個字：圖案、國字、提示句（會唸出來）、開頭注音
-       想跟小孩一起加新的字？照樣子加一行就可以了！ */
+       emoji 圖案、word 詞、phrase 提示句（會唸出來，最後一個字就是要考的字）、
+       z 那個字的注音。想跟小孩一起加新的字？照樣子加一行就可以了！ */
     var WORDS = [
-      { emoji: "👃", word: "鼻子", phrase: "鼻子的鼻", initial: "ㄅ" },
-      { emoji: "🐆", word: "豹",   phrase: "花豹的豹", initial: "ㄅ" },
-      { emoji: "🍎", word: "蘋果", phrase: "蘋果的蘋", initial: "ㄆ" },
-      { emoji: "🍇", word: "葡萄", phrase: "葡萄的葡", initial: "ㄆ" },
-      { emoji: "🐱", word: "貓",   phrase: "小貓的貓", initial: "ㄇ" },
-      { emoji: "🐴", word: "馬",   phrase: "騎馬的馬", initial: "ㄇ" },
-      { emoji: "🐜", word: "螞蟻", phrase: "螞蟻的螞", initial: "ㄇ" },
-      { emoji: "🧢", word: "帽子", phrase: "帽子的帽", initial: "ㄇ" },
-      { emoji: "🏠", word: "房子", phrase: "房子的房", initial: "ㄈ" },
-      { emoji: "✈️", word: "飛機", phrase: "飛機的飛", initial: "ㄈ" },
-      { emoji: "🍚", word: "飯",   phrase: "吃飯的飯", initial: "ㄈ" },
-      { emoji: "🥚", word: "蛋",   phrase: "雞蛋的蛋", initial: "ㄉ" },
-      { emoji: "💡", word: "燈",   phrase: "電燈的燈", initial: "ㄉ" },
-      { emoji: "🔪", word: "刀",   phrase: "菜刀的刀", initial: "ㄉ" },
-      { emoji: "🐰", word: "兔子", phrase: "兔子的兔", initial: "ㄊ" },
-      { emoji: "☀️", word: "太陽", phrase: "太陽的太", initial: "ㄊ" },
-      { emoji: "🍬", word: "糖果", phrase: "糖果的糖", initial: "ㄊ" },
-      { emoji: "🐮", word: "牛",   phrase: "牛奶的牛", initial: "ㄋ" },
-      { emoji: "🐦", word: "鳥",   phrase: "小鳥的鳥", initial: "ㄋ" },
-      { emoji: "🦌", word: "鹿",   phrase: "小鹿的鹿", initial: "ㄌ" },
-      { emoji: "🐉", word: "龍",   phrase: "神龍的龍", initial: "ㄌ" },
-      { emoji: "🐶", word: "狗",   phrase: "小狗的狗", initial: "ㄍ" },
-      { emoji: "🕊️", word: "鴿子", phrase: "鴿子的鴿", initial: "ㄍ" },
-      { emoji: "🦖", word: "恐龍", phrase: "恐龍的恐", initial: "ㄎ" },
-      { emoji: "👖", word: "褲子", phrase: "褲子的褲", initial: "ㄎ" },
-      { emoji: "🦋", word: "蝴蝶", phrase: "蝴蝶的蝴", initial: "ㄏ" },
-      { emoji: "🌸", word: "花",   phrase: "小花的花", initial: "ㄏ" },
-      { emoji: "🐒", word: "猴子", phrase: "猴子的猴", initial: "ㄏ" },
-      { emoji: "🔥", word: "火",   phrase: "火焰的火", initial: "ㄏ" },
-      { emoji: "🐔", word: "雞",   phrase: "公雞的雞", initial: "ㄐ" },
-      { emoji: "🍊", word: "橘子", phrase: "橘子的橘", initial: "ㄐ" },
-      { emoji: "✂️", word: "剪刀", phrase: "剪刀的剪", initial: "ㄐ" },
-      { emoji: "🍫", word: "巧克力", phrase: "巧克力的巧", initial: "ㄑ" },
-      { emoji: "🚗", word: "汽車", phrase: "汽車的汽", initial: "ㄑ" },
-      { emoji: "✏️", word: "鉛筆", phrase: "鉛筆的鉛", initial: "ㄑ" },
-      { emoji: "🍉", word: "西瓜", phrase: "西瓜的西", initial: "ㄒ" },
-      { emoji: "🦐", word: "蝦",   phrase: "蝦子的蝦", initial: "ㄒ" },
-      { emoji: "⭐", word: "星星", phrase: "星星的星", initial: "ㄒ" },
-      { emoji: "🐻", word: "熊",   phrase: "熊熊的熊", initial: "ㄒ" },
-      { emoji: "🐷", word: "豬",   phrase: "小豬的豬", initial: "ㄓ" },
-      { emoji: "🕷️", word: "蜘蛛", phrase: "蜘蛛的蜘", initial: "ㄓ" },
-      { emoji: "🚙", word: "車子", phrase: "車子的車", initial: "ㄔ" },
-      { emoji: "🦁", word: "獅子", phrase: "獅子的獅", initial: "ㄕ" },
-      { emoji: "🐍", word: "蛇",   phrase: "小蛇的蛇", initial: "ㄕ" },
-      { emoji: "🌳", word: "樹",   phrase: "大樹的樹", initial: "ㄕ" },
-      { emoji: "⛰️", word: "山",   phrase: "高山的山", initial: "ㄕ" },
-      { emoji: "🐿️", word: "松鼠", phrase: "松鼠的松", initial: "ㄙ" },
-      { emoji: "🦆", word: "鴨子", phrase: "鴨子的鴨", initial: "ㄧ" },
-      { emoji: "🐑", word: "羊",   phrase: "綿羊的羊", initial: "ㄧ" },
-      { emoji: "👕", word: "衣服", phrase: "衣服的衣", initial: "ㄧ" },
-      { emoji: "🍃", word: "葉子", phrase: "葉子的葉", initial: "ㄧ" },
-      { emoji: "🐢", word: "烏龜", phrase: "烏龜的烏", initial: "ㄨ" },
-      { emoji: "🧦", word: "襪子", phrase: "襪子的襪", initial: "ㄨ" },
-      { emoji: "🐟", word: "魚",   phrase: "小魚的魚", initial: "ㄩ" },
-      { emoji: "🌙", word: "月亮", phrase: "月亮的月", initial: "ㄩ" },
-      { emoji: "☁️", word: "雲",   phrase: "白雲的雲", initial: "ㄩ" },
+      { emoji: "👃", word: "鼻子", phrase: "鼻子的鼻", z: "ㄅㄧˊ" },
+      { emoji: "🐆", word: "豹", phrase: "花豹的豹", z: "ㄅㄠˋ" },
+      { emoji: "🍎", word: "蘋果", phrase: "蘋果的蘋", z: "ㄆㄧㄥˊ" },
+      { emoji: "🍇", word: "葡萄", phrase: "葡萄的葡", z: "ㄆㄨˊ" },
+      { emoji: "🐱", word: "貓", phrase: "小貓的貓", z: "ㄇㄠ" },
+      { emoji: "🐴", word: "馬", phrase: "騎馬的馬", z: "ㄇㄚˇ" },
+      { emoji: "🐜", word: "螞蟻", phrase: "螞蟻的螞", z: "ㄇㄚˇ" },
+      { emoji: "🧢", word: "帽子", phrase: "帽子的帽", z: "ㄇㄠˋ" },
+      { emoji: "🏠", word: "房子", phrase: "房子的房", z: "ㄈㄤˊ" },
+      { emoji: "✈️", word: "飛機", phrase: "飛機的飛", z: "ㄈㄟ" },
+      { emoji: "🍚", word: "飯", phrase: "吃飯的飯", z: "ㄈㄢˋ" },
+      { emoji: "🥚", word: "蛋", phrase: "雞蛋的蛋", z: "ㄉㄢˋ" },
+      { emoji: "💡", word: "燈", phrase: "電燈的燈", z: "ㄉㄥ" },
+      { emoji: "🔪", word: "刀", phrase: "菜刀的刀", z: "ㄉㄠ" },
+      { emoji: "🐰", word: "兔子", phrase: "兔子的兔", z: "ㄊㄨˋ" },
+      { emoji: "☀️", word: "太陽", phrase: "太陽的太", z: "ㄊㄞˋ" },
+      { emoji: "🍬", word: "糖果", phrase: "糖果的糖", z: "ㄊㄤˊ" },
+      { emoji: "🐮", word: "牛", phrase: "牛奶的牛", z: "ㄋㄧㄡˊ" },
+      { emoji: "🐦", word: "鳥", phrase: "小鳥的鳥", z: "ㄋㄧㄠˇ" },
+      { emoji: "🦌", word: "鹿", phrase: "小鹿的鹿", z: "ㄌㄨˋ" },
+      { emoji: "🐉", word: "龍", phrase: "神龍的龍", z: "ㄌㄨㄥˊ" },
+      { emoji: "🐶", word: "狗", phrase: "小狗的狗", z: "ㄍㄡˇ" },
+      { emoji: "🕊️", word: "鴿子", phrase: "鴿子的鴿", z: "ㄍㄜ" },
+      { emoji: "🦖", word: "恐龍", phrase: "恐龍的恐", z: "ㄎㄨㄥˇ" },
+      { emoji: "👖", word: "褲子", phrase: "褲子的褲", z: "ㄎㄨˋ" },
+      { emoji: "🦋", word: "蝴蝶", phrase: "蝴蝶的蝴", z: "ㄏㄨˊ" },
+      { emoji: "🌸", word: "花", phrase: "小花的花", z: "ㄏㄨㄚ" },
+      { emoji: "🐒", word: "猴子", phrase: "猴子的猴", z: "ㄏㄡˊ" },
+      { emoji: "🔥", word: "火", phrase: "火焰的火", z: "ㄏㄨㄛˇ" },
+      { emoji: "🐔", word: "雞", phrase: "公雞的雞", z: "ㄐㄧ" },
+      { emoji: "🍊", word: "橘子", phrase: "橘子的橘", z: "ㄐㄩˊ" },
+      { emoji: "✂️", word: "剪刀", phrase: "剪刀的剪", z: "ㄐㄧㄢˇ" },
+      { emoji: "🍫", word: "巧克力", phrase: "巧克力的巧", z: "ㄑㄧㄠˇ" },
+      { emoji: "🚗", word: "汽車", phrase: "汽車的汽", z: "ㄑㄧˋ" },
+      { emoji: "✏️", word: "鉛筆", phrase: "鉛筆的鉛", z: "ㄑㄧㄢ" },
+      { emoji: "🍉", word: "西瓜", phrase: "西瓜的西", z: "ㄒㄧ" },
+      { emoji: "🦐", word: "蝦", phrase: "蝦子的蝦", z: "ㄒㄧㄚ" },
+      { emoji: "⭐", word: "星星", phrase: "星星的星", z: "ㄒㄧㄥ" },
+      { emoji: "🐻", word: "熊", phrase: "熊熊的熊", z: "ㄒㄩㄥˊ" },
+      { emoji: "🐷", word: "豬", phrase: "小豬的豬", z: "ㄓㄨ" },
+      { emoji: "🕷️", word: "蜘蛛", phrase: "蜘蛛的蜘", z: "ㄓ" },
+      { emoji: "🚙", word: "車子", phrase: "車子的車", z: "ㄔㄜ" },
+      { emoji: "🦁", word: "獅子", phrase: "獅子的獅", z: "ㄕ" },
+      { emoji: "🐍", word: "蛇", phrase: "小蛇的蛇", z: "ㄕㄜˊ" },
+      { emoji: "🌳", word: "樹", phrase: "大樹的樹", z: "ㄕㄨˋ" },
+      { emoji: "⛰️", word: "山", phrase: "高山的山", z: "ㄕㄢ" },
+      { emoji: "🐿️", word: "松鼠", phrase: "松鼠的松", z: "ㄙㄨㄥ" },
+      { emoji: "🦆", word: "鴨子", phrase: "鴨子的鴨", z: "ㄧㄚ" },
+      { emoji: "🐑", word: "羊", phrase: "綿羊的羊", z: "ㄧㄤˊ" },
+      { emoji: "👕", word: "衣服", phrase: "衣服的衣", z: "ㄧ" },
+      { emoji: "🍃", word: "葉子", phrase: "葉子的葉", z: "ㄧㄝˋ" },
+      { emoji: "🐢", word: "烏龜", phrase: "烏龜的烏", z: "ㄨ" },
+      { emoji: "🧦", word: "襪子", phrase: "襪子的襪", z: "ㄨㄚˋ" },
+      { emoji: "🐟", word: "魚", phrase: "小魚的魚", z: "ㄩˊ" },
+      { emoji: "🌙", word: "月亮", phrase: "月亮的月", z: "ㄩㄝˋ" },
+      { emoji: "☁️", word: "雲", phrase: "白雲的雲", z: "ㄩㄣˊ" },
     ];
 
-    var TRAIN_SIZE = 8;        // 裝滿幾節車廂算一輪
-    var CHOICE_COUNT = 4;      // 一次給幾個注音選
+    /* 出題時放在旁邊的「很像的」：只換一個地方，仔細聽才分得出來 */
+    var TONES = ["", "ˊ", "ˇ", "ˋ"];
+    var SOUND_TWINS = {
+      "ㄅ": "ㄆ", "ㄆ": "ㄅ", "ㄉ": "ㄊ", "ㄊ": "ㄉ", "ㄍ": "ㄎ", "ㄎ": "ㄍ", "ㄋ": "ㄌ", "ㄌ": "ㄋ",
+      "ㄈ": "ㄏ", "ㄏ": "ㄈ", "ㄐ": "ㄑ", "ㄑ": "ㄐ", "ㄓ": "ㄗ", "ㄔ": "ㄘ", "ㄕ": "ㄙ", "ㄙ": "ㄕ",
+      "ㄢ": "ㄤ", "ㄤ": "ㄢ", "ㄣ": "ㄥ", "ㄥ": "ㄣ", "ㄠ": "ㄡ", "ㄡ": "ㄠ", "ㄟ": "ㄞ", "ㄞ": "ㄟ",
+    };
 
-    // 詞庫裡出現過的所有注音（拿來當錯誤選項）
-    var ALL_INITIALS = [...new Set(WORDS.map((w) => w.initial))];
+    /* 長得像的國字（唸起來要不一樣，不然會有兩個答案） */
+    var LOOK_TWINS = {
+      "兔": "免", "鳥": "烏", "烏": "鳥", "馬": "鳥", "牛": "午", "刀": "力", "太": "大", "山": "出", "火": "水",
+      "月": "日", "雲": "雪", "車": "東", "樹": "村", "花": "草", "飯": "飲", "葉": "茶", "狗": "貓", "貓": "狗",
+      "熊": "能", "西": "四", "衣": "農", "羊": "美", "蛋": "蛇", "蛇": "蛋", "魚": "角", "豬": "都", "龍": "能",
+    };
 
-    var deck = shuffle(WORDS);   // 洗牌後照順序出題，不會一直重複
-    var current = null;
-    var loaded = 0;              // 車上有幾隻了
-    var locked = false;
+    function target(item) { return item.phrase.charAt(item.phrase.length - 1); }
 
-    var pictureEl = document.getElementById("picture");
-    var wordEl = document.getElementById("word");
-    var choicesEl = document.getElementById("choices");
-    var messageEl = document.getElementById("message");
-    var trainEl = document.getElementById("train");
+    function saySound(item) { return function (done) { say(item.word + "！" + item.phrase, done); }; }
 
-    /* ===== 火車 ===== */
-
-    function drawTrain() {
-      trainEl.innerHTML = '<span id="engine">🚂</span>';
-      for (let i = 0; i < TRAIN_SIZE; i++) {
-        const wagon = document.createElement("span");
-        wagon.className = "wagon";
-        trainEl.appendChild(wagon);
-      }
-    }
-
-    function loadWagon(emoji) {
-      const wagon = trainEl.querySelectorAll(".wagon:not(.full)")[0];
-      wagon.classList.add("full");
-      wagon.textContent = emoji;
-    }
-
-    /* ===== 出題 ===== */
-
-    function sayWord() {
-      if (current) say(`${current.word}！${current.phrase}`);
-    }
-
-    function nextQuestion() {
-      if (deck.length === 0) deck = shuffle(WORDS);
-      current = deck.pop();
-
-      pictureEl.textContent = current.emoji;
-      pictureEl.dataset.initial = current.initial;   // 測試用：正解放這裡
-      wordEl.textContent = current.word;
-      messageEl.textContent = "開頭是哪個注音呢？";
-
-      // 正解 + 3 個不一樣的注音，打亂順序
-      const wrongs = shuffle(ALL_INITIALS.filter((z) => z !== current.initial)).slice(0, CHOICE_COUNT - 1);
-      choicesEl.innerHTML = "";
-      shuffle([current.initial, ...wrongs]).forEach((zhuyin) => {
-        const btn = document.createElement("button");
-        btn.className = "big-btn";
-        btn.textContent = zhuyin;
-        btn.onclick = () => pick(zhuyin, btn);
-        choicesEl.appendChild(btn);
+    // 正確答案＋幾個錯的（自動去掉重複的）
+    function choices(right, wrongs, n) {
+      var picked = [];
+      wrongs.forEach(function (w) {
+        if (w !== right && picked.indexOf(w) < 0 && picked.length < n) picked.push(w);
       });
-
-      sayWord();
+      return [{ text: right, correct: true }].concat(picked.map(function (w) { return { text: w, correct: false }; }));
     }
 
-    /* ===== 作答 ===== */
-
-    function pick(zhuyin, btn) {
-      if (locked) return;
-
-      if (zhuyin === current.initial) {
-        locked = true;
-        playSound("pop");
-        cheer();
-        loadWagon(current.emoji);
-        loaded++;
-        messageEl.textContent = `${current.word}（${current.initial}）上車囉！`;
-
-        setTimeout(() => {
-          locked = false;
-          if (loaded >= TRAIN_SIZE) {
-            trainFull();
-          } else {
-            nextQuestion();
-          }
-        }, 700);
-      } else {
-        playSound("wrong");
-        encourage();
-        btn.classList.add("shake");
-        setTimeout(() => btn.classList.remove("shake"), 450);
-        setTimeout(sayWord, 900);   // 再唸一次給他聽
-      }
-    }
-
-    function trainFull() {
-      const sticker = awardSticker();
-      awardTrophy("zhuyin-full");
-      const msg = `🎉 滿載出發！得到貼紙 ${sticker}`;
-      say(`火車滿載出發囉！你得到一張新貼紙！`);
-      notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
-      celebrate(msg, "再玩一輪", () => {
-        loaded = 0;
-        drawTrain();
-        nextQuestion();
+    // "ㄊㄨˋ" → ["ㄊㄨˊ", "ㄉㄨˋ", "ㄊㄨ", …]
+    function similarSounds(z) {
+      var tone = TONES.indexOf(z.slice(-1)) > 0 ? z.slice(-1) : "";
+      var body = tone ? z.slice(0, -1) : z;
+      var otherTones = shuffle(TONES.filter(function (t) { return t !== tone; })).map(function (t) { return body + t; });
+      var otherSounds = [];
+      body.split("").forEach(function (c, i) {
+        if (SOUND_TWINS[c]) otherSounds.push(body.slice(0, i) + SOUND_TWINS[c] + body.slice(i + 1) + tone);
       });
+      return otherTones.slice(0, 1).concat(shuffle(otherSounds), otherTones.slice(1));
     }
+
+    function blankWord(item, inside) { return escapeHtml(item.word) + "　" + '<span class="blank">' + inside + "</span>"; }
+
+    startTrain({
+      title: "🚂 注[ㄓㄨˋ]音[ㄧㄣ]小[ㄒㄧㄠˇ]火[ㄏㄨㄛˇ]車[ㄔㄜ]",
+      modes: [
+        {
+          id: "zhuyin-full", sample: "ㄊ", items: WORDS,
+          label: "開[ㄎㄞ]頭[ㄊㄡˊ]的[˙ㄉㄜ]音[ㄧㄣ]",
+          ask: "開[ㄎㄞ]頭[ㄊㄡˊ]是[ㄕˋ]哪[ㄋㄚˇ]個[˙ㄍㄜ]注[ㄓㄨˋ]音[ㄧㄣ]？",
+          make: function (item) {
+            var right = item.z.charAt(0);
+            var all = shuffle(WORDS).map(function (w) { return w.z.charAt(0); });
+            return {
+              picture: item.emoji, word: escapeHtml(item.word), solved: blankWord(item, right),
+              options: choices(right, all, 3), say: saySound(item),
+            };
+          },
+        },
+        {
+          id: "zhuyin-whole", sample: "ㄊㄨˋ", items: WORDS,
+          label: "整[ㄓㄥˇ]個[˙ㄍㄜ]音[ㄧㄣ]",
+          ask: "整[ㄓㄥˇ]個[˙ㄍㄜ]音[ㄧㄣ]怎[ㄗㄣˇ]麼[˙ㄇㄜ]拼[ㄆㄧㄣ]？",
+          make: function (item) {
+            return {
+              picture: item.emoji, word: escapeHtml(target(item)), solved: '<span class="zy">' + zy(target(item) + "[" + item.z + "]") + "</span>",
+              options: choices(item.z, similarSounds(item.z), 3), say: saySound(item),
+            };
+          },
+        },
+        {
+          id: "zhuyin-hanzi", sample: "兔", items: WORDS,
+          label: "認[ㄖㄣˋ]國[ㄍㄨㄛˊ]字[ㄗˋ]",
+          ask: "是[ㄕˋ]哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]國[ㄍㄨㄛˊ]字[ㄗˋ]？",
+          make: function (item) {
+            var right = target(item);
+            var twin = LOOK_TWINS[right] ? [LOOK_TWINS[right]] : [];
+            // 唸起來一樣的字不能當錯的選項（馬／螞）
+            var rest = shuffle(WORDS).filter(function (w) { return w.z !== item.z; }).map(target);
+            return {
+              picture: item.emoji, word: escapeHtml(item.z), solved: '<span class="zy">' + zy(right + "[" + item.z + "]") + "</span>",
+              options: choices(right, twin.concat(rest), 3), say: saySound(item),
+            };
+          },
+        },
+      ],
+    });
 
     refreshStickers();   // 開場先跟伺服器對一下貼紙，免得用到過期的本機資料
     createSpeechToggle();
-    drawTrain();
-    nextQuestion();
   </script>
 </body>
 </html>

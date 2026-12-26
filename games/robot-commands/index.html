@@ -29,7 +29,72 @@
       justify-content: center;
     }
 
-    /* ===== 5x5 地圖 ===== */
+    .hidden { display: none !important; }
+
+    /* ===== 選關：三個世界，每個世界一排關卡 ===== */
+    #worlds {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: min(96vw, 900px);
+      margin: auto 0;
+    }
+
+    .world {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 24px;
+      padding: 10px 18px 16px;
+      text-align: center;
+    }
+
+    .world h2 { font-size: clamp(24px, 3.6vw, 34px); line-height: 1.9; }
+
+    .world-levels { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+
+    .level-btn {
+      position: relative;
+      min-width: 68px;
+      padding: 12px 8px;
+      font-size: 30px;
+    }
+
+    .level-btn .got { position: absolute; top: -12px; right: -8px; font-size: 26px; }
+    .level-btn.next { outline: 5px solid var(--star); animation: next-pulse 1.2s ease-in-out infinite; }
+
+    @keyframes next-pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+
+    #play { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+    /* ===== 「撿字母」要拼的單字 ===== */
+    #spell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: clamp(34px, 6vh, 56px);
+      line-height: 1.2;
+      background: rgba(0, 0, 0, 0.35);
+      border: none;
+      border-radius: 20px;
+      padding: 4px 20px;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    #spell .letter {
+      min-width: 0.9em;
+      text-align: center;
+      border-bottom: 5px solid rgba(255, 255, 255, 0.5);
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    #spell .letter.got { color: var(--good); border-color: var(--good); }
+    #spell .letter.now { color: var(--star); border-color: var(--star); }
+    #spell .zh { font-size: 0.55em; line-height: 1.8; white-space: nowrap; }
+
+    /* ===== 地圖 ===== */
     /* 寬高由 JS 依每一關的地圖算出來（地圖大小、形狀每關不同） */
     #grid {
       position: relative;
@@ -48,6 +113,18 @@
       align-items: center;
       justify-content: center;
       font-size: inherit;   /* 大小跟著 #grid 走（由 JS 依地圖大小算） */
+    }
+
+    /* 「撿字母」的字母：像一塊積木 */
+    .cell .tile {
+      background: #fff6d8;
+      color: #7a3b00;
+      font-weight: bold;
+      border-radius: 0.2em;
+      width: 1.15em;
+      line-height: 1.15;
+      text-align: center;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
     }
 
     /* 這一格沒有地板——地圖就不會是方方正正的一塊 */
@@ -128,6 +205,38 @@
       transform: scale(1.15);
     }
 
+    /* ===== 🔁 重複盒子：盒子裡的指令會做好幾次 ===== */
+    .loop-box {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      background: rgba(199, 125, 255, 0.35);
+      border: 3px solid #c77dff;
+      border-radius: 16px;
+      padding: 6px;
+      min-height: 64px;
+    }
+
+    .loop-box.open { border-style: dashed; border-color: var(--star); }
+    .loop-box.running { background: rgba(255, 217, 61, 0.4); }
+
+    .loop-times {
+      font-size: 28px;
+      font-weight: bold;
+      font-family: inherit;
+      color: #fff;
+      background: #9b4dff;
+      border: none;
+      border-radius: 12px;
+      padding: 8px 12px;
+      cursor: pointer;
+      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    #block-count { font-size: 20px; line-height: 1.8; }
+    #block-count.full { color: var(--star); font-weight: bold; }
+
     .cmd-buttons, .action-buttons {
       display: flex;
       gap: 10px;
@@ -138,6 +247,23 @@
     .cmd-buttons .big-btn {
       font-size: 34px;
       padding: 12px 22px;
+      line-height: 1.2;
+    }
+
+    /* 「撿字母」的方向鍵下面有英文 */
+    .cmd-buttons .en { display: block; font-size: 22px; }
+
+    .action-buttons .big-btn { font-size: 24px; padding: 10px 20px; line-height: 1.7; }
+
+    /* 手機直拿：四個方向要排在同一排，單字也不能超出畫面 */
+    @media (max-width: 500px) {
+      .cmd-buttons { gap: 8px; }
+      .cmd-buttons .big-btn { font-size: 28px; padding: 10px 0; width: 21vw; }
+      .cmd-buttons #loop-btn { width: auto; padding: 6px 24px; font-size: 24px; }
+      .cmd-buttons .en { font-size: 20px; }
+      .action-buttons .big-btn { font-size: 21px; padding: 8px 14px; }
+      #spell { font-size: 30px; gap: 6px; padding: 4px 12px; }
+      #message { font-size: 19px; }
     }
 
     /* 有連上鏡頭時才出現的提示條 */
@@ -154,7 +280,8 @@
 
     #message {
       font-size: 22px;
-      min-height: 1.4em;
+      min-height: 1.9em;
+      line-height: 1.9;
       font-weight: bold;
       color: var(--star);
       text-align: center;
@@ -165,148 +292,77 @@
       font-size: 18px;
       text-decoration: none;
     }
+
+    .link-btn { background: none; border: none; cursor: pointer; line-height: 1.9; }
   </style>
 </head>
 <body>
-  <div id="title">🤖 指令小機器人</div>
-  <div id="hand-bar" hidden>🖐️ 鏡頭開著！朝上下左右揮手排指令，手往前揮＝執行</div>
-  <div id="message"></div>
+  <div id="title"></div>
 
-  <div id="playfield">
-    <div id="grid"></div>
+  <!-- 選關 -->
+  <div id="worlds"></div>
 
-    <div id="controls">
-      <!-- 排好的指令會出現在這裡，點一下可以拿掉 -->
-      <div id="queue"></div>
+  <!-- 玩一關 -->
+  <div id="play" class="hidden">
+    <div id="hand-bar" hidden>🖐️ 鏡頭開著！朝上下左右揮手排指令，手往前揮＝執行</div>
+    <button id="spell" class="hidden" onclick="sayTargetWord()"></button>
+    <div id="message"></div>
 
-      <div class="cmd-buttons">
-        <button class="big-btn blue" onclick="addCommand('up')">⬆️</button>
-        <button class="big-btn blue" onclick="addCommand('down')">⬇️</button>
-        <button class="big-btn blue" onclick="addCommand('left')">⬅️</button>
-        <button class="big-btn blue" onclick="addCommand('right')">➡️</button>
+    <div id="playfield">
+      <div id="grid"></div>
+
+      <div id="controls">
+        <!-- 排好的指令會出現在這裡，點一下可以拿掉 -->
+        <div id="queue"></div>
+        <div id="block-count" class="hidden"></div>
+
+        <div class="cmd-buttons">
+          <button class="big-btn blue" onclick="addCommand('up')">⬆️<span class="en abc">up</span></button>
+          <button class="big-btn blue" onclick="addCommand('down')">⬇️<span class="en abc">down</span></button>
+          <button class="big-btn blue" onclick="addCommand('left')">⬅️<span class="en abc">left</span></button>
+          <button class="big-btn blue" onclick="addCommand('right')">➡️<span class="en abc">right</span></button>
+          <button class="big-btn orange hidden zy" id="loop-btn" onclick="toggleLoop()"></button>
+        </div>
+
+        <div class="action-buttons">
+          <button class="big-btn green" id="run-btn" onclick="runProgram()"></button>
+          <button class="big-btn blue" id="undo-btn" onclick="undoCommand()"></button>
+          <button class="big-btn gray" onclick="clearQueue()">🗑️</button>
+        </div>
+
+        <button class="home-link link-btn" id="levels-btn" onclick="showWorlds()"></button>
       </div>
-
-      <div class="action-buttons">
-        <button class="big-btn green" id="run-btn" onclick="runProgram()">▶️ 執行！</button>
-        <button class="big-btn blue" onclick="undoCommand()">⌫ 退一步</button>
-        <button class="big-btn gray" onclick="clearQueue()">🗑️ 全部清除</button>
-      </div>
-
-      <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
     </div>
   </div>
+
+  <a class="home-link" id="home-link" href="../../">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
+  <script src="../../shared/zhuyin.js"></script>
+  <script src="../../shared/progress.js"></script>
+  <script src="levels.js"></script>
   <script>
-    /* 最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
+    /* 指令小機器人
+       ────────────────────────────────────────────────
+       先排好一串指令，再按執行，看機器人照著做——順序錯了就改一改再試，
+       這就是寫程式。關卡（三個世界）都在 levels.js。
+
+       最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
        「最外層 let/const」有相容性 bug（函式讀不到），var 沒有這個
        問題。函式內部的 let/const 不受影響，不用改。 */
 
-    /* ===== 關卡設計 =====
-       每一關直接用一張「地圖」畫出來，一個字元一格，看得懂就改得動：
-         .  可以走的路
-         #  石頭（撞到會失敗）
-         (空白)  這裡沒有地板（地圖不一定是方的！）
-         S  機器人的起點
-         G  寶物
-       想跟小孩一起設計新關卡？複製一段照樣子改，或是讓他在紙上畫好
-       再打進來——這是這個遊戲最好玩的部分。
-       每一關的地圖可以不一樣大、不一定是正方形。 */
-    var LEVELS = [
-      {
-        name: "第 1 關：往前走！",
-        map: [
-          ".....",
-          ".....",
-          "S...G",
-          ".....",
-          ".....",
-        ],
-      },
-      {
-        name: "第 2 關：轉個彎",
-        map: [
-          ".....",
-          "..G..",
-          ".....",
-          ".....",
-          "S....",
-        ],
-      },
-      {
-        name: "第 3 關：小心石頭！",
-        map: [
-          ".....",
-          ".....",
-          "S.#.G",
-          ".....",
-          ".....",
-        ],
-      },
-      {
-        name: "第 4 關：繞過去",
-        map: [
-          "S....",
-          ".#...",
-          ".....",
-          ".#.G.",
-          ".....",
-        ],
-      },
-      {
-        name: "第 5 關：走廊",
-        map: [
-          "S.###",
-          ".#...",
-          "...#.",
-          "##.#.",
-          "....G",
-        ],
-      },
-      {
-        name: "第 6 關：十字路口",
-        map: [
-          "  S  ",
-          "  .  ",
-          ".....",
-          "  .  ",
-          "  G  ",
-        ],
-      },
-      {
-        name: "第 7 關：ㄇ 字型",
-        map: [
-          "S.. ..G",
-          ".#. .#.",
-          ".#. .#.",
-          ".#...#.",
-          ".......",
-        ],
-      },
-      {
-        name: "第 8 關：大迷宮！",
-        map: [
-          "S.#....",
-          ".#.##.#",
-          ".....#.",
-          "##.#...",
-          "...#.#.",
-          ".#...#.",
-          ".#.##.G",
-        ],
-      },
-    ];
-
     // 地圖上的字元代表什麼
-    var TILE_PATH = ".";
     var TILE_ROCK = "#";
     var TILE_VOID = " ";
     var MAX_COMMANDS = 30;                 // 指令最多排幾個（後面的迷宮要走很多步）
+    var LOOP_MAX = 6;                      // 重複盒子最多幾次
+    var HIDE_FAILS = 2;                    // 不寫出單字的關卡，連錯幾次就寫出來給他看
     var CMD_ICONS = { up: "⬆️", down: "⬇️", left: "⬅️", right: "➡️" };
+    var CMD_WORDS = { up: "up", down: "down", left: "left", right: "right" };
     // 每個指令會讓 x 和 y 怎麼變（y 往下是加）
     var MOVES = {
       up:    { x: 0, y: -1 },
@@ -316,21 +372,90 @@
     };
 
     /* ===== 遊戲狀態 ===== */
+    var world = null;                      // 現在在哪個世界（levels.js 的 WORLDS）
     var levelIndex = 0;
     var robot = { x: 0, y: 0 };            // 機器人現在的位置
-    var queue = [];                        // 排好的指令，例如 ["forward", "left"]
+    /* 排好的程式：一個一個方塊。
+         "right"                          走一步
+         { loop: ["right", "up"], times: 3 }  重複盒子：裡面的做 3 次 */
+    var queue = [];
+    var openLoop = null;                   // 正在往哪個盒子裡放（null：沒有打開的盒子）
     var running = false;                   // 正在執行中就不能亂按
+    var runTicket = 0;                     // 每執行一次、每換一關就加一：上一次還沒跑完的看到號碼變了就停
+    var spelled = 0;                       // 「撿字母」撿到第幾個了
+    var fails = 0;                         // 這一關失敗幾次
 
     var gridEl = document.getElementById("grid");
     var queueEl = document.getElementById("queue");
     var messageEl = document.getElementById("message");
+    var spellEl = document.getElementById("spell");
+    var countEl = document.getElementById("block-count");
     var robotEl = null;
+
+    /* ===== 過了哪些關（存在這台裝置） ===== */
+
+    var CLEARED_KEY = "robotCleared";
+    var cleared = {};                      // 世界 id → 過關的關卡號碼（從 0 開始）
+    try { cleared = JSON.parse(localStorage.getItem(CLEARED_KEY)) || {}; } catch (e) {}
+
+    function isCleared(w, i) {
+      // 以前沒有存進度，只有全破的獎盃：有獎盃就是全部過關了
+      if ((getCollection().trophies || {})[w.trophy]) return true;
+      return (cleared[w.id] || []).indexOf(i) >= 0;
+    }
+
+    function markCleared(w, i) {
+      if (!cleared[w.id]) cleared[w.id] = [];
+      if (cleared[w.id].indexOf(i) < 0) cleared[w.id].push(i);
+      try { localStorage.setItem(CLEARED_KEY, JSON.stringify(cleared)); } catch (e) {}
+    }
+
+    // 第一關、過了前一關、或本來就過了的，才可以玩
+    function isOpen(w, i) { return i === 0 || isCleared(w, i) || isCleared(w, i - 1); }
+
+    /* ===== 選關 ===== */
+
+    function showWorlds() {
+      stopSpeaking();
+      runTicket++;
+      running = false;
+      world = null;
+      setZy(document.getElementById("title"), "🤖 指[ㄓˇ]令[ㄌㄧㄥˋ]小[ㄒㄧㄠˇ]機[ㄐㄧ]器[ㄑㄧˋ]人[ㄖㄣˊ]");
+      document.getElementById("play").classList.add("hidden");
+      document.getElementById("home-link").classList.remove("hidden");
+      var holder = document.getElementById("worlds");
+      holder.classList.remove("hidden");
+      holder.innerHTML = "";
+      WORLDS.forEach(function (w) {
+        var box = document.createElement("div");
+        box.className = "world";
+        box.innerHTML = '<h2 class="zy">' + w.icon + " " + zy(w.title) + "</h2>";
+        var row = document.createElement("div");
+        row.className = "world-levels";
+        var nextFound = false;
+        w.levels.forEach(function (level, i) {
+          var btn = document.createElement("button");
+          var open = isOpen(w, i);
+          var done = isCleared(w, i);
+          btn.className = "big-btn level-btn " + (done ? "green" : open ? "blue" : "gray");
+          btn.dataset.level = w.id + "-" + i;
+          btn.innerHTML = (open ? (level.emoji && !level.hide ? level.emoji : i + 1) : "🔒") + (done ? '<span class="got">⭐</span>' : "");
+          if (open && !done && !nextFound) {
+            nextFound = true;
+            btn.classList.add("next");     // 下一個要玩的：閃一閃，一看就知道點哪裡
+          }
+          btn.disabled = !open;
+          btn.onclick = function () { playSound("click"); loadLevel(i, w); };
+          row.appendChild(btn);
+        });
+        box.appendChild(row);
+        holder.appendChild(box);
+      });
+    }
 
     /* ===== 讀地圖 ===== */
 
-    function currentLevel() {
-      return LEVELS[levelIndex];
-    }
+    function currentLevel() { return world.levels[levelIndex]; }
 
     // 這一關的地圖幾格寬、幾格高（每一關可以不一樣大）
     function mapSize() {
@@ -367,19 +492,24 @@
 
     /* ===== 畫地圖 ===== */
 
+    function cellAt(x, y) { return gridEl.children[y * mapSize().width + x]; }
+
     /* 地圖每一關大小不同，而且不一定是正方形，所以整張圖的寬高直接
        用算的（不靠 CSS 的 aspect-ratio——舊瀏覽器不支援那個屬性）。
        算出來的格子一定是正方形，而且寬高都不會超出畫面。 */
     function sizeGrid() {
+      if (!world) return;
       const size = mapSize();
       const gap = 6;
       const pad = 6;
-      const availW = Math.min(document.documentElement.clientWidth * 0.9, 520);
-      const availH = window.innerHeight * 0.5;
+      const wide = document.documentElement.clientWidth;
+      const side = wide > 860;       // 寬螢幕：地圖和按鈕左右排，地圖可以畫大一點
+      const availW = side ? Math.min(wide - 540, 760) : wide * 0.9;
+      const availH = window.innerHeight * (side ? 0.68 : 0.46);
 
       const cellFromW = (availW - pad * 2 - gap * (size.width - 1)) / size.width;
       const cellFromH = (availH - pad * 2 - gap * (size.height - 1)) / size.height;
-      const cell = Math.max(22, Math.min(cellFromW, cellFromH));
+      const cell = Math.max(22, Math.min(cellFromW, cellFromH, 110));
 
       gridEl.style.width = (cell * size.width + gap * (size.width - 1) + pad * 2) + "px";
       gridEl.style.height = (cell * size.height + gap * (size.height - 1) + pad * 2) + "px";
@@ -404,6 +534,8 @@
             cell.textContent = "🪨";
           } else if (tile === "G") {
             cell.textContent = "🎁";
+          } else if (/[a-z]/.test(tile)) {
+            cell.innerHTML = '<span class="tile abc">' + tile + "</span>";
           }
           gridEl.appendChild(cell);
         }
@@ -419,6 +551,7 @@
 
     // 依 robot 的 x, y 把機器人移到正確的格子上（transform 會自動有滑順動畫）
     function placeRobot() {
+      if (!world) return;
       const cell = gridEl.children[0];                    // 用第一格量出格子多大
       const stepX = cell.offsetWidth + 6;                 // 6 是格子間距
       const stepY = cell.offsetHeight + 6;
@@ -430,22 +563,97 @@
     function resetRobot() {
       const s = findTile("S");
       robot = { x: s.x, y: s.y };
+      spelled = 0;
+      gridEl.querySelectorAll(".tile").forEach(function (t) { t.style.visibility = ""; });
+      drawSpell();
       placeRobot();
     }
 
-    /* ===== 指令佇列 ===== */
+    /* ===== 要拼的單字（撿字母） ===== */
+
+    function drawSpell() {
+      const level = currentLevel();
+      spellEl.classList.toggle("hidden", !level.word);
+      if (!level.word) return;
+      const show = !level.hide || fails >= HIDE_FAILS;
+      const letters = level.word.split("").map(function (c, i) {
+        const cls = i < spelled ? "got" : i === spelled ? "now" : "";
+        return '<span class="letter ' + cls + '">' + (show || i < spelled ? c : "&nbsp;") + "</span>";
+      }).join("");
+      spellEl.innerHTML = level.emoji + '<span class="zh zy">' + zy(level.zh) + "</span>" +
+        '<span class="abc" style="display:flex;gap:6px">' + letters + "</span>" + '<span class="zh">🔊</span>';
+    }
+
+    function sayTargetWord(onDone) {
+      const level = currentLevel();
+      sayEnglishClip(level.word, typeof onDone === "function" ? onDone : null, level.word);
+    }
+
+    function setMessage(markup) { setZy(messageEl, markup || ""); }
+
+    // 畫面上寫什麼就唸什麼（markup 帶注音）
+    function tell(markup, onDone) {
+      setMessage(markup);
+      say(zyPlain(markup), onDone);
+    }
+
+    /* ===== 排指令 ===== */
+
+    // 用了幾個方塊：箭頭算一個，盒子本身也算一個
+    function blockCount() {
+      return queue.reduce(function (n, item) { return n + 1 + (item.loop ? item.loop.length : 0); }, 0);
+    }
+
+    function blockLimit() { return currentLevel().limit || MAX_COMMANDS; }
+
+    function noRoom() {
+      if (blockCount() < blockLimit()) return false;
+      if (currentLevel().limit) {
+        playSound("miss");
+        tell("方[ㄈㄤ]塊[ㄎㄨㄞˋ]用[ㄩㄥˋ]完[ㄨㄢˊ]了[˙ㄌㄜ]！想[ㄒㄧㄤˇ]想[ㄒㄧㄤˇ]看[ㄎㄢˋ]，哪[ㄋㄚˇ]裡[ㄌㄧˇ]可[ㄎㄜˇ]以[ㄧˇ]重[ㄔㄨㄥˊ]複[ㄈㄨˋ]？");
+      }
+      return true;
+    }
 
     function addCommand(cmd) {
-      if (running || queue.length >= MAX_COMMANDS) return;
+      if (!world || running || noRoom()) return;
       playSound("click");
-      queue.push(cmd);
+      if (world.english) sayEnglish(CMD_WORDS[cmd]);      // 按「上」就聽到 up：玩著玩著就會了
+      if (openLoop) openLoop.loop.push(cmd);
+      else queue.push(cmd);
       drawQueue();
     }
 
-    function removeCommand(index) {
+    // 🔁：打開一個新的盒子；再按一次就蓋起來，後面的指令放在盒子外面
+    function toggleLoop() {
+      if (running) return;
+      if (openLoop) {
+        playSound("click");
+        if (openLoop.loop.length === 0) queue.splice(queue.indexOf(openLoop), 1);
+        openLoop = null;
+      } else {
+        if (noRoom()) return;
+        playSound("pop");
+        openLoop = { loop: [], times: 2 };
+        queue.push(openLoop);
+        tell("把[ㄅㄚˇ]指[ㄓˇ]令[ㄌㄧㄥˋ]放[ㄈㄤˋ]進[ㄐㄧㄣˋ]盒[ㄏㄜˊ]子[˙ㄗ]，再[ㄗㄞˋ]點[ㄉㄧㄢˇ]數[ㄕㄨˋ]字[ㄗˋ]選[ㄒㄩㄢˇ]幾[ㄐㄧˇ]次[ㄘˋ]！");
+      }
+      drawQueue();
+    }
+
+    // 點 ×2 → ×3 → … → ×6 → ×2
+    function changeTimes(item) {
       if (running) return;
       playSound("click");
-      queue.splice(index, 1);
+      item.times = item.times >= LOOP_MAX ? 2 : item.times + 1;
+      drawQueue();
+    }
+
+    // 拿掉一個方塊。list 是它在的那一串（整個程式，或某個盒子裡面）
+    function removeCommand(list, index) {
+      if (running) return;
+      playSound("click");
+      list.splice(index, 1);
       drawQueue();
     }
 
@@ -453,98 +661,182 @@
     // 可以點，所以另外給一顆明顯的按鈕。
     function undoCommand() {
       if (running || queue.length === 0) return;
-      removeCommand(queue.length - 1);
+      const last = queue[queue.length - 1];
+      if (last.loop && last.loop.length > 0) {
+        removeCommand(last.loop, last.loop.length - 1);
+        return;
+      }
+      if (last === openLoop) openLoop = null;
+      removeCommand(queue, queue.length - 1);
     }
 
     function clearQueue() {
       if (running) return;
       playSound("click");
       queue = [];
+      openLoop = null;
       drawQueue();
+    }
+
+    function makeChip(cmd, list, index) {
+      const chip = document.createElement("span");
+      chip.className = "cmd-chip";
+      // 右上角加一個小 ✕，讓小孩看得出來「點一下可以把這個丟掉」
+      chip.innerHTML = `${CMD_ICONS[cmd]}<span class="x">✕</span>`;
+      chip.onclick = () => removeCommand(list, index);
+      return chip;
     }
 
     function drawQueue() {
       queueEl.innerHTML = "";
-      if (queue.length === 0) {
-        queueEl.innerHTML = `<span class="hint">按下面的按鈕排指令 👇</span>`;
-        return;
-      }
-      queue.forEach((cmd, i) => {
-        const chip = document.createElement("span");
-        chip.className = "cmd-chip";
-        // 右上角加一個小 ✕，讓小孩看得出來「點一下可以把這個丟掉」
-        chip.innerHTML = `${CMD_ICONS[cmd]}<span class="x">✕</span>`;
-        chip.onclick = () => removeCommand(i);
-        queueEl.appendChild(chip);
+      queue.forEach((item, i) => {
+        if (!item.loop) {
+          queueEl.appendChild(makeChip(item, queue, i));
+          return;
+        }
+        const box = document.createElement("span");
+        box.className = "loop-box" + (item === openLoop ? " open" : "");
+        item.loop.forEach((cmd, j) => box.appendChild(makeChip(cmd, item.loop, j)));
+        const times = document.createElement("button");
+        times.className = "loop-times";
+        times.textContent = "🔁 ×" + item.times;
+        times.onclick = () => changeTimes(item);
+        box.appendChild(times);
+        queueEl.appendChild(box);
       });
+      if (queue.length === 0) {
+        queueEl.innerHTML = '<span class="hint zy">' + zy("按[ㄢˋ]下[ㄒㄧㄚˋ]面[ㄇㄧㄢˋ]的[˙ㄉㄜ]按[ㄢˋ]鈕[ㄋㄧㄡˇ]排[ㄆㄞˊ]指[ㄓˇ]令[ㄌㄧㄥˋ]") + " 👇</span>";
+      }
+
+      const limit = currentLevel().limit;
+      countEl.classList.toggle("hidden", !limit);
+      if (limit) {
+        countEl.classList.toggle("full", blockCount() >= limit);
+        setZy(countEl, "方[ㄈㄤ]塊[ㄎㄨㄞˋ] " + blockCount() + " / " + limit);
+      }
+      setZy(document.getElementById("loop-btn"),
+        openLoop ? "📦 蓋[ㄍㄞˋ]起[ㄑㄧˇ]來[ㄌㄞˊ]" : "🔁 重[ㄔㄨㄥˊ]複[ㄈㄨˋ]");
     }
 
     /* ===== 執行程式（一步一步做） =====
        故意不用 async/await（那是比 ES6 更晚才有的語法，有些舊瀏覽器
        解析不了），改用 setTimeout 一格一格接下去，效果一樣。 */
 
-    function clearRunningHighlight(chips) {
-      for (var i = 0; i < chips.length; i++) chips[i].classList.remove("running");
+    // 把盒子攤開成一步一步：{ cmd, chip（要亮起來的方塊）, times, badge }
+    function flatten() {
+      const steps = [];
+      queue.forEach(function (item, i) {
+        const el = queueEl.children[i];
+        if (!item.loop) {
+          steps.push({ cmd: item, chip: el });
+          return;
+        }
+        const badge = el.querySelector(".loop-times");
+        for (let n = 1; n <= item.times; n++) {
+          item.loop.forEach(function (cmd, j) {
+            steps.push({ cmd: cmd, chip: el.children[j], badge: badge, text: "🔁 " + n + "/" + item.times });
+          });
+        }
+      });
+      return steps;
+    }
+
+    function clearRunningHighlight() {
+      queueEl.querySelectorAll(".running").forEach(function (el) { el.classList.remove("running"); });
     }
 
     function runProgram() {
-      if (running || queue.length === 0) return;
+      if (!world || running) return;
+      if (openLoop) toggleLoop();          // 忘記蓋起來沒關係，幫他蓋
+      if (queue.length === 0) return;
       running = true;
-      messageEl.textContent = "";
+      setMessage("");
+      if (world.english) sayEnglish("Go!");
       resetRobot();
+      const steps = flatten();
+      const mine = ++runTicket;
+      const pace = steps.length > 12 ? 460 : 600;      // 很長的程式走快一點，不要等太久
+      const gone = function () { return mine !== runTicket; };   // 中途回選關了
 
-      setTimeout(function () {
-        var chips = queueEl.children;
-        var i = 0;
-
-        function step() {
-          if (i >= queue.length) {
-            // 指令做完了，但還沒走到寶物
-            clearRunningHighlight(chips);
-            playSound("wrong");
-            say("還沒拿到寶物，再加幾個指令試試看！");
-            messageEl.textContent = "還沒拿到寶物，再加幾個指令試試看！";
-            running = false;
-            return;
-          }
-
-          // 亮起現在執行到哪一個指令
-          clearRunningHighlight(chips);
-          chips[i].classList.add("running");
-
-          var ok = doCommand(queue[i]);
-
-          setTimeout(function () {
-            if (!ok) {
-              // 撞到東西了！回到起點，指令保留，讓小孩修改再試（這就是除錯！）
-              playSound("crash");
-              say("哎呀，撞到了！改一改指令再試一次！");
-              robotEl.classList.add("shake");
-              messageEl.textContent = "💥 撞到了！改一改指令再試一次！";
-              setTimeout(function () {
-                robotEl.classList.remove("shake");
-                resetRobot();
-                running = false;
-              }, 700);
-              return;
-            }
-
-            // 走到寶物就過關（不用等指令全部做完）
-            var goal = findTile("G");
-            if (robot.x === goal.x && robot.y === goal.y) {
-              clearRunningHighlight(chips);
-              running = false;
-              levelClear();
-              return;
-            }
-
-            i++;
-            step();
-          }, 600);
+      function step(i) {
+        if (gone()) return;
+        clearRunningHighlight();
+        if (i >= steps.length) {
+          // 指令做完了，但還沒走到寶物
+          fail("wrong", world.english
+            ? "還[ㄏㄞˊ]沒[ㄇㄟˊ]拼[ㄆㄧㄣ]完[ㄨㄢˊ]，再[ㄗㄞˋ]加[ㄐㄧㄚ]幾[ㄐㄧˇ]個[˙ㄍㄜ]指[ㄓˇ]令[ㄌㄧㄥˋ]！"
+            : "還[ㄏㄞˊ]沒[ㄇㄟˊ]拿[ㄋㄚˊ]到[ㄉㄠˋ]寶[ㄅㄠˇ]物[ㄨˋ]，再[ㄗㄞˋ]加[ㄐㄧㄚ]幾[ㄐㄧˇ]個[˙ㄍㄜ]指[ㄓˇ]令[ㄌㄧㄥˋ]試[ㄕˋ]試[ㄕˋ]看[ㄎㄢˋ]！", 0);
+          return;
         }
 
-        step();
-      }, 500);
+        const now = steps[i];
+        now.chip.classList.add("running");       // 亮起現在執行到哪一個指令
+        if (now.badge) now.badge.textContent = now.text;
+        const ok = doCommand(now.cmd);
+
+        setTimeout(function () {
+          if (gone()) return;
+          if (!ok) {
+            // 撞到東西了！回到起點，指令保留，讓小孩修改再試（這就是除錯！）
+            fail("crash", "哎[ㄞ]呀[ㄧㄚ]，撞[ㄓㄨㄤˋ]到[ㄉㄠˋ]了[˙ㄌㄜ]！改[ㄍㄞˇ]一[ㄧˋ]改[ㄍㄞˇ]指[ㄓˇ]令[ㄌㄧㄥˋ]再[ㄗㄞˋ]試[ㄕˋ]一[ㄧˊ]次[ㄘˋ]！", 700);
+            return;
+          }
+          const tile = tileAt(robot.x, robot.y);
+          if (/[a-z]/.test(tile)) {
+            pickLetter(tile, function () { step(i + 1); });
+            return;
+          }
+          // 走到寶物就過關（不用等指令全部做完）
+          if (tile === "G") {
+            levelClear();
+            return;
+          }
+          step(i + 1);
+        }, pace);
+      }
+
+      setTimeout(function () { step(0); }, 500);
+    }
+
+    // 沒成功：說原因、機器人回起點，排好的指令留著給他改
+    function fail(sound, markup, shakeMs) {
+      fails++;
+      clearRunningHighlight();
+      playSound(sound);
+      tell(markup);
+      if (shakeMs) robotEl.classList.add("shake");
+      const mine = runTicket;
+      setTimeout(function () {
+        if (mine !== runTicket) return;
+        robotEl.classList.remove("shake");
+        if (shakeMs) resetRobot();
+        running = false;
+        drawQueue();
+      }, shakeMs);
+    }
+
+    // 踩到字母：順序對就撿起來、唸出來；順序不對就重來
+    function pickLetter(letter, next) {
+      const level = currentLevel();
+      const tileEl = cellAt(robot.x, robot.y).querySelector(".tile");
+      if (!tileEl || tileEl.style.visibility === "hidden") { next(); return; }   // 已經撿過了
+      const need = level.word.charAt(spelled);
+      if (letter !== need) {
+        const known = !level.hide || fails + 1 >= HIDE_FAILS;
+        fail("crash", "順[ㄕㄨㄣˋ]序[ㄒㄩˋ]不[ㄅㄨˊ]對[ㄉㄨㄟˋ]喔[ㄛ]！再[ㄗㄞˋ]看[ㄎㄢˋ]看[ㄎㄢˋ]要[ㄧㄠˋ]先[ㄒㄧㄢ]撿[ㄐㄧㄢˇ]哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]。", 900);
+        if (known) setMessage("這[ㄓㄜˋ]是[ㄕˋ] " + letter + "，要[ㄧㄠˋ]先[ㄒㄧㄢ]撿[ㄐㄧㄢˇ] " + need + " 喔[ㄛ]！");
+        return;
+      }
+      spelled++;
+      playSound("pop");
+      tileEl.style.visibility = "hidden";
+      drawSpell();
+      if (spelled >= level.word.length) {
+        levelClear();
+        return;
+      }
+      sayEnglishClip(letter.toUpperCase(), null, "letter-" + letter);
+      setTimeout(next, 350);
     }
 
     // 做一個指令；回傳 false 表示撞到石頭或走出地圖外
@@ -564,27 +856,73 @@
     }
 
     function levelClear() {
-      const sticker = awardSticker();
-      if (levelIndex === LEVELS.length - 1) {
-        awardTrophy("robot-all");
-        say("全部破關！你是程式大師！還得到一張新貼紙！");
-        notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
-        celebrate(`🏆 全部破關！得到貼紙 ${sticker}`, "從頭再玩", () => loadLevel(0));
+      const level = currentLevel();
+      const w = world;
+      const i = levelIndex;
+      const mine = runTicket;
+      clearRunningHighlight();
+      markCleared(w, i);
+      if (level.word) {
+        // 英文、停一下、中文，聽完再慶祝
+        const id = "word:" + level.word;
+        if (level.hide && fails === 0) recordAnswer(id, true);
+        else recordSeen(id);
+        sayTargetWord(function () {
+          setTimeout(function () { if (mine === runTicket) say(zyPlain(level.zh), function () { finish(false); }); }, 300);
+        });
       } else {
-        say(`${randomFrom(CHEERS)}得到貼紙一張！`);
-        celebrate(`🎉 過關！得到貼紙 ${sticker}`, "下一關", () => loadLevel(levelIndex + 1));
+        finish(true);
+      }
+
+      function finish(talk) {
+        if (mine !== runTicket) return;
+        running = false;
+        const sticker = awardSticker();
+        if (i === w.levels.length - 1) {
+          awardTrophy(w.trophy);
+          say("全部破關！你是程式大師！還得到一張新貼紙！");
+          notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
+          celebrate(`🏆 全部破關！得到貼紙 ${sticker}`, "選別的世界", showWorlds);
+        } else {
+          if (talk) say(`${randomFrom(CHEERS)}得到貼紙一張！`);
+          celebrate(`🎉 過關！得到貼紙 ${sticker}`, "下一關", () => loadLevel(i + 1, w));
+        }
       }
     }
 
-    function loadLevel(index) {
+    function loadLevel(index, inWorld) {
+      world = inWorld || world || WORLDS[0];
       levelIndex = index;
       queue = [];
-      messageEl.textContent = "";
-      document.getElementById("title").textContent = "🤖 " + currentLevel().name;
-      say(currentLevel().name + "！帶機器人走到禮物那裡吧！");
+      openLoop = null;
+      runTicket++;
+      running = false;
+      fails = 0;
+      const level = currentLevel();
+
+      document.getElementById("worlds").classList.add("hidden");
+      document.getElementById("home-link").classList.add("hidden");
+      document.getElementById("play").classList.remove("hidden");
+      document.getElementById("loop-btn").classList.toggle("hidden", !world.loops);
+      document.querySelectorAll(".cmd-buttons .en").forEach(function (el) { el.classList.toggle("hidden", !world.english); });
+      setZy(document.getElementById("run-btn"), "▶️ " + (world.english ? "Go!" : "執[ㄓˊ]行[ㄒㄧㄥˊ]！"));
+      setZy(document.getElementById("undo-btn"), "⌫ 退[ㄊㄨㄟˋ]一[ㄧˊ]步[ㄅㄨˋ]");
+      setZy(document.getElementById("levels-btn"), "⬅ 選[ㄒㄩㄢˇ]關[ㄍㄨㄢ]卡[ㄎㄚˇ]");
+      setZy(document.getElementById("title"), world.icon + " " + (index + 1) + (level.name ? "　" + level.name : ""));
+
       drawGrid();
       resetRobot();
       drawQueue();
+
+      if (level.word) {
+        const mine = runTicket;
+        tell(world.goal + level.zh + "！", function () {
+          setTimeout(function () { if (mine === runTicket) sayTargetWord(); }, 300);
+        });
+      } else {
+        setMessage(world.goal);
+        say(`第 ${index + 1} 關：${zyPlain(level.name)}！${zyPlain(world.goal)}`);
+      }
     }
 
     /* ===== 用手玩（沒開鏡頭伺服器就自動跳過，按按鈕玩法完全不變） =====
@@ -599,10 +937,9 @@
         handBar.hidden = !connected;
       },
       onGesture: function (gesture) {
-        if (running) return;                    // 機器人正在走，先不要收新指令
+        if (!world || running) return;          // 在選關、或機器人正在走，先不要收新指令
         if (gesture.name === "swipe" && MOVES[gesture.dir]) {
           addCommand(gesture.dir);
-          messageEl.textContent = `排了一個 ${CMD_ICONS[gesture.dir]}`;
         } else if (gesture.name === "push") {
           runProgram();
         }
@@ -612,9 +949,9 @@
     // 轉直/轉橫的時候重新把機器人放到正確位置
     window.addEventListener("resize", function () { sizeGrid(); placeRobot(); });
 
-    refreshStickers();   // 開場先跟伺服器對一下貼紙，免得用到過期的本機資料
+    refreshStickers(function () { if (!world) showWorlds(); });   // 開場先跟伺服器對一下貼紙，免得用到過期的本機資料
     createSpeechToggle();
-    loadLevel(0);
+    showWorlds();
   </script>
 </body>
 </html>

@@ -5,7 +5,7 @@
    開關在攤位上方，可以關掉回到原本純玩的夜市。
 
    四攤的英文版：
-     打地鼠　看到 "B 🐦 bird 鳥"，打小寫 b 的地鼠
+     打地鼠　看到大寫 B，打小寫 b 的地鼠（還不認得的先看小寫、打小寫）
      射氣球　氣球上是單字，要找 dog 就射 dog；射錯的不會破
      撈金魚　魚身上有字母，照著上面的字一個一個撈
      套圈圈　三個圖片，聽到 "dog" 就套狗
@@ -114,10 +114,11 @@ function sayEnWord(item) { return function (done) { sayWord(item, done); }; }
 // "dog……狗"
 function sayWordAndMeaning(item) { sayInOrder([sayEnWord(item), sayZh(item)]); }
 
-// "B……bird……鳥"
-function sayLetterAndWord(item) {
-  sayInOrder([function (done) { sayLetter(item, done); }, sayEnWord(item), sayZh(item)]);
-}
+// "Big F" 或 "Little f"（shared/english-exam.js）
+function sayTheCase(item, isUpper) { return function (done) { sayCase(item, isUpper, done); }; }
+
+var MOLE_TASK = "打[ㄉㄚˇ]它[ㄊㄚ]的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]";
+function sayMoleTask(done) { say(zyPlain(MOLE_TASK), done); }
 
 /* ===== 小工具 ===== */
 
@@ -161,7 +162,10 @@ function nextAfterRight(newTarget) {
 
 var LEARN_SPECS = {
 
-  /* 打地鼠：看大寫、聽字母，打小寫 */
+  /* 打地鼠：大小寫配對。
+     還不熟的字母（精熟度 0～1）先打一樣的：看到小寫 f、聽到 "Little f"、打 f。
+     認得了才升級成配對：看到大寫 F、聽到 "Big F，打它的小寫"，打小寫 f。
+     聽到的、上面寫的、要打的，一定說清楚是大寫還是小寫。 */
   mole: function () {
     var target = null;
     var judge = null;
@@ -170,9 +174,13 @@ var LEARN_SPECS = {
       target = learnPick(EXAM_LETTERS, letterId);
       judge = makeJudge(letterId(target));
       var item = target;
-      showHud('<span class="big">' + item.upper + "</span>　" + item.emoji + " " + item.word + " " + hudZh(item),
-        item.lower, function () { sayLetterAndWord(item); });
-      sayLetterAndWord(item);
+      var match = boxOf(letterId(item)) >= 2;      // 認得了：看大寫、打小寫
+      var again = function () { sayInOrder(match ? [sayTheCase(item, true), sayMoleTask] : [sayTheCase(item, false), sayEnWord(item), sayZh(item)]); };
+      var hint = '<span class="zh zy">' + zy(match ? "大[ㄉㄚˋ]寫[ㄒㄧㄝˇ]" : "小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]") + "</span>";
+      showHud('<span class="big">' + (match ? item.upper : item.lower) + "</span> " + hint +
+        (match ? ' ➜ <span class="zh zy">' + zy(MOLE_TASK) + "</span>" : "　" + item.emoji + " " + item.word + " " + hudZh(item)),
+        item.lower, again);
+      again();
     }
 
     return {
@@ -199,6 +207,9 @@ var LEARN_SPECS = {
       isRight: function (key) { return !!target && key === target.lower; },
       onRight: function () {
         judge.right();
+        // 打對了：把這一對完整唸一次、寫出來
+        showHud('<span class="big">' + target.upper + " " + target.lower + "</span>　" + target.emoji + " " + target.word + " " + hudZh(target), "", function () {});
+        sayInOrder([sayTheCase(target, false)]);
         target = null;
         nextAfterRight(newTarget);
         return 1;
@@ -213,7 +224,7 @@ var LEARN_SPECS = {
     var judge = null;
 
     function newTarget() {
-      target = learnPick(EXAM_LETTERS, wordId);
+      target = learnPick(EXAM_WORDS, wordId);
       judge = makeJudge(wordId(target));
       var item = target;
       showHud(item.emoji + ' <span class="big">' + item.word + "</span> " + hudZh(item),
@@ -229,7 +240,7 @@ var LEARN_SPECS = {
       onStart: newTarget,
       make: function (needRight) {
         var item = target && needRight ? target
-          : randomFrom(EXAM_LETTERS.filter(function (l) { return l !== target; }));
+          : randomFrom(EXAM_WORDS.filter(function (l) { return l !== target; }));
         return { html: item.word, key: item.word, cls: "bubble abc c" + Math.floor(Math.random() * 5) };
       },
       isRight: function (key) { return !!target && key === target.word; },
@@ -245,7 +256,7 @@ var LEARN_SPECS = {
 
   /* 撈金魚：照著上面的字，一個一個字母撈 */
   fish: function () {
-    var shortWords = EXAM_LETTERS.filter(function (l) { return l.word.length <= LEARN_FISH_MAX_LETTERS; });
+    var shortWords = EXAM_WORDS.filter(function (l) { return l.word.length <= LEARN_FISH_MAX_LETTERS; });
     var target = null;
     var filled = 0;
     var judge = null;
@@ -317,11 +328,11 @@ var LEARN_SPECS = {
       goal: RING_TARGET,
       direct: true,          // 用點的時候直接點圖，不用抓時機
       round: function () {
-        target = learnPick(EXAM_LETTERS, wordId);
+        target = learnPick(EXAM_WORDS, wordId);
         judge = makeJudge(wordId(target));
         var item = target;
         var known = boxOf(wordId(item)) >= 3;    // 已經練熟了：不給中文，考他聽不聽得懂
-        var wrongs = shuffle(EXAM_LETTERS.filter(function (l) { return l !== item; })).slice(0, 2);
+        var wrongs = shuffle(EXAM_WORDS.filter(function (l) { return l !== item; })).slice(0, 2);
         var items = shuffle([item].concat(wrongs));
         var again = function () {
           sayInOrder(known ? [sayEnWord(item), sayEnWord(item)] : [sayEnWord(item), sayZh(item)]);

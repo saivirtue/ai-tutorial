@@ -213,6 +213,12 @@
       text-align: center;
     }
 
+    /* 配對題：f 小寫 ➜ ？ 大寫 */
+    .pair-cell { display: inline-flex; flex-direction: column; align-items: center; min-width: 1.3em; line-height: 1.1; }
+    .pair-cell.ask { color: var(--star); }
+    .pair-name { font-size: clamp(18px, 3vh, 26px); line-height: 1.7; font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+    .pair-arrow { font-size: 0.5em; margin: 0 0.4em; vertical-align: 0.9em; }
+
     .link-btn {
       background: none;
       border: none;
@@ -360,19 +366,24 @@
       var instr = {
         "hear-upper":  "聽[ㄊㄧㄥ]一[ㄧ]聽[ㄊㄧㄥ]，找[ㄓㄠˇ]大[ㄉㄚˋ]寫[ㄒㄧㄝˇ]",
         "hear-lower":  "聽[ㄊㄧㄥ]一[ㄧ]聽[ㄊㄧㄥ]，找[ㄓㄠˇ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]",
-        "upper-lower": "找[ㄓㄠˇ]出[ㄔㄨ]它[ㄊㄚ]的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]",
-        "lower-upper": "找[ㄓㄠˇ]出[ㄔㄨ]它[ㄊㄚ]的[˙ㄉㄜ]大[ㄉㄚˋ]寫[ㄒㄧㄝˇ]",
+        "upper-lower": "小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]是[ㄕˋ]哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]？",
+        "lower-upper": "大[ㄉㄚˋ]寫[ㄒㄧㄝˇ]是[ㄕˋ]哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]？",
       }[kind];
 
       return {
         id: letterId(target), item: target, kind: kind, instr: instr,
         prompt: hear ? "🔊" : target[promptCase],
-        say: function (done) { sayLetter(target, done); },
+        // 配對題：畫面上的字母標清楚是大寫還是小寫，後面留一格「？」，答對才填進去
+        pair: hear ? null : { from: promptCase, to: answerCase, answer: target[answerCase] },
+        // 看到大寫就說 Big F、看到小寫就說 Little f。只說「找大寫」而畫面上是小寫 f，他會搞混
+        say: function (done) { sayCase(target, (hear ? answerCase : promptCase) === "upper", done); },
+        sayAnswer: hear ? null : function (done) { sayCase(target, answerCase === "upper", done); },
         options: [option(target[answerCase], true)].concat(
           wrongs.map(function (x) { return option(x[answerCase], false); })
         ),
         letters: true,
         speakOnStart: hear,
+        sayFirst: !hear,       // 先說畫面上這個是什麼，再問另一個是哪一個
         answerText: target.upper + " " + target.lower,
       };
     }
@@ -404,9 +415,7 @@
     function makePhrase(forced) {
       var target = chooseTarget(EXAM_PHRASES, phraseId, forced);
       var toZh = randomFrom([true, false]);
-      // 錯誤選項不能跟答案「中文一樣」（Goodbye／Bye／See you 都是再見）
-      var pool = EXAM_PHRASES.filter(function (x) { return zyPlain(x.zh) !== zyPlain(target.zh); });
-      var wrongs = shuffle(pool).slice(0, CHOICE_COUNT - 1);
+      var wrongs = otherPhrases(target, CHOICE_COUNT - 1);
       return {
         id: phraseId(target), item: target, kind: toZh ? "en-zh" : "zh-en",
         instr: toZh
@@ -426,9 +435,10 @@
 
     // Part 4：單字（看圖選單字／聽單字選圖／選開頭字母）
     function makeWord(forced) {
-      var target = chooseTarget(EXAM_LETTERS, wordId, forced);
-      var kind = pickKind(["pic-word", "hear-pic", "word-letter"]);
-      var wrongs = others(EXAM_LETTERS, target, CHOICE_COUNT - 1);
+      var target = chooseTarget(EXAM_WORDS, wordId, forced);
+      var starts = target.word.charAt(0) === target.lower;     // fox 是拿來學 x 的，不問開頭
+      var kind = pickKind(starts ? ["pic-word", "hear-pic", "word-letter"] : ["pic-word", "hear-pic"]);
+      var wrongs = others(EXAM_WORDS, target, CHOICE_COUNT - 1);
       var base = {
         id: wordId(target), item: target, kind: kind,
         say: function (done) { sayWord(target, done); },
@@ -456,7 +466,7 @@
         instr: "它[ㄊㄚ]的[˙ㄉㄜ]開[ㄎㄞ]頭[ㄊㄡˊ]是[ㄕˋ]哪[ㄋㄚˇ]個[˙ㄍㄜ]字[ㄗˋ]母[ㄇㄨˇ]？",
         prompt: target.word,
         options: [option(target.upper + " " + target.lower, true)].concat(
-          wrongs.map(function (x) { return option(x.upper + " " + x.lower, false); })
+          others(EXAM_LETTERS.filter(function (x) { return x.lower !== target.lower; }), target, CHOICE_COUNT - 1).map(function (x) { return option(x.upper + " " + x.lower, false); })
         ),
         letters: true, speakOnStart: true,
         answerText: target.upper + " " + target.lower,
@@ -468,8 +478,8 @@
       letters:  { label: "字[ㄗˋ]母[ㄇㄨˇ]", icon: "🔤", make: makeLetter, idOf: letterId, items: EXAM_LETTERS, trophy: "exam-letters" },
       numbers:  { label: "數[ㄕㄨˋ]字[ㄗˋ]", icon: "🔢", make: makeNumber, idOf: numberId, items: EXAM_NUMBERS, trophy: "exam-numbers" },
       phrases:  { label: "對[ㄉㄨㄟˋ]話[ㄏㄨㄚˋ]", icon: "💬", make: makePhrase, idOf: phraseId, items: EXAM_PHRASES, trophy: "exam-phrases" },
-      words:    { label: "單[ㄉㄢ]字[ㄗˋ]", icon: "🐱", make: makeWord, idOf: wordId, items: EXAM_LETTERS, trophy: "exam-words" },
-      spelling: { label: "拼[ㄆㄧㄣ]拼[ㄆㄧㄣ]看[ㄎㄢˋ]", icon: "✏️", spelling: true, idOf: wordId, items: EXAM_LETTERS, trophy: "exam-spelling",
+      words:    { label: "單[ㄉㄢ]字[ㄗˋ]", icon: "🐱", make: makeWord, idOf: wordId, items: EXAM_WORDS, trophy: "exam-words" },
+      spelling: { label: "拼[ㄆㄧㄣ]拼[ㄆㄧㄣ]看[ㄎㄢˋ]", icon: "✏️", spelling: true, idOf: wordId, items: EXAM_WORDS, trophy: "exam-spelling",
                   round: 5, pass: 3 },   // 拼字比較累：一輪 5 個字就好，3 個第一次就對算過關
     };
 
@@ -485,6 +495,7 @@
     }
 
     function drawMenu() {
+      openWaves();      // 熟得夠多了，就打開下一批字母和單字（shared/english-exam.js）
       setZy(document.getElementById("title"), "📝 英[ㄧㄥ]語[ㄩˇ]小[ㄒㄧㄠˇ]考[ㄎㄠˇ]");
       menuEl.innerHTML = "";
       Object.keys(MODES).forEach(function (key) {
@@ -596,8 +607,17 @@
       speakQuestion();
     }
 
+    // 配對題的題目：f（小寫）➜ ？（大寫）
+    var CASE_NAME = { upper: "大[ㄉㄚˋ]寫[ㄒㄧㄝˇ]", lower: "小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]" };
+    function pairHtml(question, answer) {
+      function cell(text, which, cls) {
+        return '<span class="pair-cell ' + cls + '">' + escapeHtml(text) + '<span class="pair-name">' + zy(CASE_NAME[which]) + "</span></span>";
+      }
+      return cell(question.prompt, question.pair.from, "") + '<span class="pair-arrow">➜</span>' + cell(answer, question.pair.to, "ask");
+    }
+
     function showQuestion() {
-      promptEl.innerHTML = zy(q.prompt);
+      promptEl.innerHTML = q.pair ? pairHtml(q, "？") : zy(q.prompt);
       promptEl.className = "abc zy" + (q.promptSmall ? " small" : "");
       subEl.innerHTML = zy(q.instr);
       document.getElementById("card").dataset.answer = q.answerText;   // 測試用：正解放這裡
@@ -608,7 +628,10 @@
       var changed = q.kind !== session.lastKind;
       session.lastKind = q.kind;
       var cur = q;
-      if (changed) {
+      if (q.sayFirst) {
+        // "Little f……大寫是哪一個？"
+        q.say(pauseThen(function () { if (cur === q) sayInstruction(); }));
+      } else if (changed) {
         sayInstruction(pauseThen(function () { if (cur === q && q.speakOnStart) q.say(); }));
       } else if (q.speakOnStart) {
         q.say();
@@ -625,6 +648,10 @@
         btn.style.background = "var(--good)";
         btn.classList.remove("reveal");
         messageEl.textContent = q.answerText;
+        if (q.pair) {
+          promptEl.innerHTML = pairHtml(q, q.pair.answer);   // 把「？」換成答案
+          q.sayAnswer();
+        }
         finishQuestion(q.tries === 0);
       } else {
         q.tries++;
@@ -647,7 +674,7 @@
       if (right) right.classList.add("reveal");
       // 其他錯的選項這時候收起來，只剩正確的可以按
       choicesEl.querySelectorAll('button[data-correct="0"]').forEach(function (b) { b.disabled = true; });
-      say("是這個喔！", pauseThen(function () { q.say(); }));
+      say("是這個喔！", pauseThen(function () { (q.sayAnswer || q.say)(); }));
     }
 
     function finishQuestion(firstTry) {
@@ -733,6 +760,10 @@
       ["ant", "cat", "dog", "egg", "hat", "jet"],
       ["fish", "kite", "lion", "bird", "girl"],   // bird、girl 的 ir 不照字面念，放這組
       ["insect", "monkey"],
+      // 下面這些要等 shared/english-exam.js 打開第 2、3 批才會出現
+      ["pig", "sun", "van", "fox", "yam", "nose", "wolf"],
+      ["bat", "bed", "bus", "cup", "hen", "map", "pen", "box", "bee", "car", "key", "frog", "ship", "star"],
+      ["queen", "tiger", "zebra", "rabbit"],
     ];
     var SPELL_SKIP_LADDER_BOX = 2;   // 熟練度到這一格，就不用前兩個階梯了
     var VOWELS = "aeiou";
@@ -750,7 +781,7 @@
         var allKnown = SPELL_TIERS[t].every(function (w) { return boxOf("word:" + w) >= 3; });
         if (!allKnown) break;
       }
-      return EXAM_LETTERS.filter(function (item) { return words.indexOf(item.word) >= 0; });
+      return EXAM_WORDS.filter(function (item) { return words.indexOf(item.word) >= 0; });
     }
 
     // 第 2 步要他補哪一格：第一個「不是開頭」的母音，沒有就補第二個字母

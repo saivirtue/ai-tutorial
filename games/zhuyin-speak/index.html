@@ -70,6 +70,11 @@
       letter-spacing: 0.05em;
     }
 
+    @media (max-width: 500px) {
+      #symbol { font-size: 21vw; text-align: center; }   /* 三拼的三個注音要排在同一行 */
+      #card { padding: 20px 14px; }
+    }
+
     /* 短句模式：注音蓋在國字上面，跟課本一樣 */
     #symbol ruby {
       margin: 0 4px;
@@ -160,30 +165,31 @@
 <body>
   <!-- 開始畫面：選單字或短句 -->
   <div id="menu">
-    <h1>🦜 跟讀小鸚鵡</h1>
+    <h1 data-zy="🦜 跟[ㄍㄣ]讀[ㄉㄨˊ]小[ㄒㄧㄠˇ]鸚[ㄧㄥ]鵡[ㄨˇ]">🦜 跟讀小鸚鵡</h1>
     <p>小鸚鵡會慢慢唸兩次，唸完就換你說——不用按任何按鈕，慢慢拼注音沒關係！</p>
-    <button class="big-btn green" onclick="startGame('word')">🔤 單字（拼一個字）</button>
-    <button class="big-btn orange" onclick="startGame('three')">🧩 三拼（三個注音）</button>
-    <button class="big-btn blue" onclick="startGame('sentence')">📝 短句（拼一句話）</button>
+    <button class="big-btn green" onclick="startGame('word')" data-zy="🔤 一[ㄧˊ]個[˙ㄍㄜ]字[ㄗˋ]">🔤 一個字</button>
+    <button class="big-btn orange" onclick="startGame('three')" data-zy="🧩 三[ㄙㄢ]拼[ㄆㄧㄣ]">🧩 三拼</button>
+    <button class="big-btn blue" onclick="startGame('sentence')" data-zy="📝 一[ㄧˊ]句[ㄐㄩˋ]話[ㄏㄨㄚˋ]">📝 一句話</button>
     <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
   </div>
 
-  <div id="title">🦜 跟讀小鸚鵡</div>
+  <div id="title" data-zy="🦜 跟[ㄍㄣ]讀[ㄉㄨˊ]小[ㄒㄧㄠˇ]鸚[ㄧㄥ]鵡[ㄨˇ]">🦜 跟讀小鸚鵡</div>
   <div id="stars"></div>
 
   <div id="card">
     <div id="symbol"></div>
     <div id="breakdown"></div>
     <div id="hint"></div>
-    <button id="replay-btn" class="big-btn blue" onclick="playDemo()">🔁 再聽一次</button>
+    <button id="replay-btn" class="big-btn blue" onclick="playDemo()" data-zy="🔁 再[ㄗㄞˋ]聽[ㄊㄧㄥ]一[ㄧˊ]次[ㄘˋ]">🔁 再聽一次</button>
   </div>
 
-  <button id="mic-btn" class="big-btn green" onclick="startListening()">🎤 再說一次</button>
+  <button id="mic-btn" class="big-btn green" onclick="startListening()" data-zy="🎤 再[ㄗㄞˋ]說[ㄕㄨㄛ]一[ㄧˊ]次[ㄘˋ]">🎤 再說一次</button>
   <div id="message"></div>
   <button id="fallback-btn" class="big-btn" onclick="selfConfirm()" hidden>🙋 麥克風用不了？點這裡直接算過關</button>
 
   <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
 
+  <script src="../../shared/zhuyin.js"></script>
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
@@ -312,6 +318,9 @@
     var hintEl = document.getElementById("hint");
     var messageEl = document.getElementById("message");
     var micBtn = document.getElementById("mic-btn");
+
+    // 小孩自己要按的按鈕加上注音（寫在 HTML 的 data-zy）
+    document.querySelectorAll("[data-zy]").forEach(function (el) { setZy(el, el.dataset.zy); });
     var fallbackBtn = document.getElementById("fallback-btn");
     var setStars = () => {};
 
@@ -448,7 +457,7 @@
       stopFlow();          // 停掉還在唸的示範，免得錄到自己
       listening = true;
       micBtn.classList.add("listening");
-      micBtn.textContent = "🎧 聽你說…";
+      setZy(micBtn, "🎧 聽[ㄊㄧㄥ]你[ㄋㄧˇ]說[ㄕㄨㄛ]…");
       messageEl.textContent = `換你唸「${currentText()}」！可以一個一個拼，慢慢來`;
       playSound("click");
       record();
@@ -459,7 +468,7 @@
       listenForSpeech(({ text, error }) => {
         listening = false;
         micBtn.classList.remove("listening");
-        micBtn.textContent = "🎤 再說一次";
+        setZy(micBtn, micBtn.dataset.zy);
 
         if (error === "no_server" || error === "mic_disabled" || error === "server_error") {
           fallbackBtn.hidden = false;
@@ -537,7 +546,7 @@
       stopFlow();          // 回選單就別再自己唸下去了
       listening = false;
       micBtn.classList.remove("listening");
-      micBtn.textContent = "🎤 再說一次";
+      setZy(micBtn, micBtn.dataset.zy);
       menuEl.style.display = "flex";
     }
 

@@ -211,13 +211,14 @@
   <!-- 島 -->
   <div id="island-view" style="display:contents">
     <div id="summary" class="zy"></div>
+    <!-- 放在島的上面：朋友多了以後，放下面會被擠到畫面外 -->
+    <button id="adventure-btn" class="big-btn orange zy" onclick="startAdventure()"></button>
     <div id="island">
       <div class="band sky"><div class="friends" id="friends-sky"></div></div>
       <div class="band land"><div class="friends" id="friends-land"></div></div>
       <div class="band water"><div class="friends" id="friends-water"></div></div>
     </div>
     <div id="gate" class="zy"></div>
-    <button id="adventure-btn" class="big-btn orange zy" onclick="startAdventure()"></button>
     <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
   </div>
 
@@ -259,8 +260,8 @@
        這是間隔複習——但他看到的是「照顧朋友」，不是「複習」。
        朋友不會生氣也不會消失，最多是睡著，回來牠就很開心。
 
-       學校教到 N～Z，在 shared/english-exam.js 加字，島上就多一批
-       新朋友（剪影）。每個字要有 home：sky／land／water。
+       朋友分批上島（shared/english-exam.js）：這一批認識得夠多了，下一
+       批就自己搭船來。每個字要有 home：sky／land／water。
 
        最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
        「最外層 let/const」有相容性 bug（函式讀不到）。 */
@@ -288,6 +289,11 @@
     function stageOfWord(item) { return stageOf(wordId(item)); }
 
     function renderIsland(grewIds) {
+      if (openWaves()) {
+        playSound("win");
+        dropConfetti();
+        say("有新朋友來了！");
+      }
       setZy(document.getElementById("title"), "🏝️ 單[ㄉㄢ]字[ㄗˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]");
       ["sky", "land", "water"].forEach(function (home) {
         document.getElementById("friends-" + home).innerHTML = "";
@@ -295,7 +301,7 @@
 
       var sleepyCount = 0;
       var met = 0;
-      EXAM_LETTERS.forEach(function (item, i) {
+      EXAM_WORDS.forEach(function (item, i) {
         var id = wordId(item);
         var stage = stageOf(id);
         var sleepy = isSleepy(id);
@@ -315,7 +321,8 @@
       });
 
       document.getElementById("summary").innerHTML =
-        zy("認[ㄖㄣˋ]識[ㄕˋ]了[˙ㄌㄜ] ") + met + " / " + EXAM_LETTERS.length + zy(" 位[ㄨㄟˋ]朋[ㄆㄥˊ]友[ㄧㄡˇ]");
+        zy("認[ㄖㄣˋ]識[ㄕˋ]了[˙ㄌㄜ] ") + met + " / " + EXAM_WORDS.length + zy(" 位[ㄨㄟˋ]朋[ㄆㄥˊ]友[ㄧㄡˇ]");
+      document.getElementById("gate").style.display = examWave < 3 ? "" : "none";
       setZy(document.getElementById("gate"), "🚧 還[ㄏㄞˊ]有[ㄧㄡˇ]新[ㄒㄧㄣ]朋[ㄆㄥˊ]友[ㄧㄡˇ]在[ㄗㄞˋ]路[ㄌㄨˋ]上[ㄕㄤˋ]");
       setZy(
         document.getElementById("adventure-btn"),
@@ -329,7 +336,7 @@
     /* ===== 今天的冒險：先叫醒睡著的，再練容易錯的，最後認識新朋友 ===== */
 
     function planAdventure() {
-      var items = EXAM_LETTERS.slice();
+      var items = EXAM_WORDS.slice();
       var plan = [];
       function add(list, limit) {
         shuffle(list).slice(0, limit).forEach(function (item) {
@@ -412,7 +419,7 @@
       }
       var kind = friend.steps[friend.step];
       var item = friend.item;
-      var others = shuffle(EXAM_LETTERS.filter(function (x) { return x !== item; })).slice(0, 3);
+      var others = shuffle(EXAM_WORDS.filter(function (x) { return x !== item; })).slice(0, 3);
       wordEl.textContent = "";
 
       if (kind === "intro") {
@@ -522,7 +529,7 @@
 
     // 所有朋友都認識了／都很熟了，各一座獎盃
     function checkTrophies() {
-      var all = EXAM_LETTERS.map(wordId);
+      var all = EXAM_WORDS.map(wordId);
       if (all.every(function (id) { return stageOf(id) >= 1; })) awardTrophy("zoo-all-met");
       if (all.every(function (id) { return stageOf(id) >= 2; })) awardTrophy("zoo-all-grown");
     }
