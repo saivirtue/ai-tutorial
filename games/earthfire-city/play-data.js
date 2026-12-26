@@ -69,7 +69,7 @@ export const WISHES = {
   color: { need: ['tailor'], ask: ['這件穿好久了，想換個顏色。'], done: '像新的人一樣！' },
   dream: { need: ['bedroom'], ask: ['我昨天的夢忘記了，你可以幫我看嗎？'], done: '啊，就是這個！' },
 };
-export const EXTRA_HINTS = { tree: ['葉子的聲音，可是這裡沒有風', 'leaf'], lake: ['有水聲，很大一片', 'wave'], up: ['雪底下有舊的地基', 'house'], ember: ['石頭是溫的', 'fire'], wood: ['有木頭的味道', 'leaf'] };
+export const EXTRA_HINTS = { tree: ['葉子的聲音，可是這裡沒有風', 'leaf'], lake: ['有水聲，很大一片', 'wave'], up: ['雪底下有舊的地基', 'house'], ring: ['有人把行李放在這裡', 'house'], ember: ['石頭是溫的', 'fire'], wood: ['有木頭的味道', 'leaf'] };
 export const EXTRA_FIND = {
   tree: [['*', '一棵樹。在地底下，兩層樓高，葉子是太陽下山的顏色。'], ['xiaoman', '它怎麼長的？這裡又沒有太陽。'], ['laoshi', '根往下，心往上。……不要爬太高。'], ['*', '樹幹上刻了很多身高的記號。最高的那一條，在你的頭頂上面一點點。']],
   lake: [['*', '一整片湖，安安靜靜的，水自己在發光。岸邊綁著一艘船。'], ['xiaoman', '有魚！魚會亮！'], ['*', '船底刻著六個名字，都糊掉了。只看得出其中一個，畫了兩支角。']],
@@ -87,7 +87,7 @@ export const MORE_COMBOS = [
   { id: 'flowerlook', a: 'greenhouse', b: 'lookout', name: '雪地裡的一點顏色', lines: [['momo', '整片白的，只有這裡是彩色的。'], ['xiaoman', '我們好顯眼喔！']] },
 ];
 // 房間上面的小牌子：你在那裡可以動手做什麼
-export const VERBS = { kitchen: '煮東西', stage: '演戲', tea: '泡一壺茶', star: '連星星', tailor: '染衣服', forge: '打工具', library: '翻一頁', bath: '加點料', bedroom: '看夢', toys: '上發條', post: '寄信', lookout: '敲鐘', windmill: '推一把', tree: '搖一搖' };
+export const VERBS = { kitchen: '煮東西', stage: '演戲', tea: '泡一壺茶', star: '連星星', tailor: '染衣服', forge: '打工具', library: '翻一頁', bath: '加點料', bedroom: '看夢', toys: '上發條', post: '寄信', lookout: '敲鐘', windmill: '推一把', tree: '搖一搖', market: '換東西' };
 export const HOWTO = { wood: '點三下地面上的樹', dish: '去廚房煮一份', flower: '去花房摘一朵，再回來這裡送', tea: '去茶室，請這兩個人一起', play: '去戲台，排進主演', color: '去裁縫店染一染', dream: '去寢室看看夢' };
 export const STARNAMES = ['大湯勺', '睡著的山羊', '很長的樓梯', '沒織完的圍巾', '一隻鞋子', '六個人'];
 export const STARSAY = { xiaoman: '「{x}」！我看到了！我每天晚上都要跟它說晚安！', laoshi: '……像。真的像。', aqie: '看起來像沒洗的鍋子。……我是說，很美。', momo: '我把它畫進星圖了。這樣以後的人也找得到。', lingling: '「{x}」。這個名字，剛好可以唱。' };

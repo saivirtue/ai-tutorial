@@ -303,7 +303,34 @@ def door():
     box((.75, 0, 1.3), (1.48, .16, 2.6), B2, .04); [box((.75, -.06, z), (1.4, .1, .16), B, .03) for z in (.25, 1.3, 2.35)]; [box((x, -.06, 1.3), (.16, .1, 2.5), B, .03) for x in (.12, 1.38)]
     [ball((x, -.12, z), .05, G, n=10) for x in (.12, .75, 1.38) for z in (.25, 1.3, 2.35)]; torus((.3, -.17, 1.05), .13, .03, G, (90, 0, 0)); tube([(.75, -.1, 1.55), (.9, -.12, 1.8), (.72, -.12, 2.12)], .12, G, 3, [1, 1.1, .1]); light((.4, -1.5, 1.8), '#ffd9a8', 50); light((1.2, -1.6, .5), '#8fb0ff', 25)
 
-ROOMS = dict(kitchen=kitchen, forge=forge, library=library, bath=bath, garden=garden, bedroom=bedroom, stage=stage, tea=tea, star=star, tailor=tailor, cellar=cellar, coop=coop, toys=toys, post=post, greenhouse=greenhouse, lookout=lookout, windmill=windmill, lake=lake, tree=tree, ruin=ruin, hearth=hearth, gate=gate, shaft=shaft, door=door)
+# 家：結局以後，外面的人搬進來住的空房間，留給玩家佈置
+def homewood():
+    shell('#a8744a', '#7a4d30', '#6b4630'); planks('#a0693f', '#8f5b36')
+    for i in range(13): box((-2.04+i*.34, 1.37, 1.5), (.32, .04, 3), mat('#b98553' if i % 2 else '#ad7949'), .012)
+    box((0, 1.33, .12), (4.4, .05, .22), mat('#6b4428'), .01); box((0, 1.33, 1.0), (4.4, .05, .07), mat('#6b4428'), .01); box((.95, 1.33, 1.85), (1.1, .06, .9), mat('#6b4428'), .03); box((.95, 1.3, 1.85), (.94, .04, .74), mat('#ffdf9a', emit=2.2), .01); box((.95, 1.27, 1.85), (.05, .04, .74), mat('#6b4428'), .005); box((.95, 1.27, 1.85), (.94, .04, .05), mat('#6b4428'), .005); light((.95, .9, 1.8), '#ffdf9a', 22); lamp((-.3, -.1, 2.4), pw=85)
+def homebrick():
+    shell('#e6c9a0', '#8a5a44', '#7a5548'); tiles('#c9785a', '#b5674c')
+    for j in range(4):
+        for i in range(10): box((-2.1+i*.46+(j % 2)*.2, 1.37, .1+j*.2), (.43, .05, .17), mat(R.choice(['#c07a5c', '#b06a4e', '#cc8a68'])), .02)
+    box((0, 1.33, .92), (4.4, .07, .07), mat('#8a5a44'), .01); [ball((R.uniform(-2, 2), 1.38, R.uniform(1.2, 2.7)), .05, mat('#f0b86a'), (1, .2, 1), n=10) for _ in range(16)]
+    cyl((-1.05, 1.34, 1.9), .42, .06, mat('#8a5a44'), n=30, rot=(90, 0, 0)); cyl((-1.05, 1.31, 1.9), .34, .05, mat('#bfe0ff', emit=1.6), n=30, rot=(90, 0, 0)); box((-1.05, 1.27, 1.9), (.04, .04, .68), mat('#8a5a44'), .005); box((-1.05, 1.27, 1.9), (.68, .04, .04), mat('#8a5a44'), .005); light((-1.05, .9, 1.9), '#bfe0ff', 14); lamp((.3, -.1, 2.4), pw=85)
+def homeblue():
+    shell('#5f7fa8', '#6b5548', '#4d5a78'); planks('#c49a6a', '#b58a5c')
+    for i in range(12):
+        for j in range(5): (i+j) % 2 or box((-2.0+i*.365, 1.385, 1.25+j*.36), (.1, .02, .1), mat('#dfe9f5'), .004, (0, 45, 0))
+    for i in range(12): box((-2.03+i*.37, 1.35, .5), (.33, .05, .95), mat('#eef0ea'), .02)
+    box((0, 1.33, 1.02), (4.4, .09, .07), mat('#ffffff'), .015); box((1.1, 1.33, 1.95), (.8, .06, .95), mat('#ffffff'), .03); box((1.1, 1.3, 1.95), (.66, .04, .8), mat('#26345e', emit=.6), .01); [ball((1.1+R.uniform(-.28, .28), 1.27, 1.95+R.uniform(-.3, .3)), .014, mat('#ffffff', emit=4), n=6) for _ in range(9)]; box((1.1, 1.27, 1.95), (.04, .04, .8), mat('#ffffff'), .005); lamp((-.2, -.1, 2.4), '#ffd9a0', 90)
+def market():
+    shell('#8a5a5c', '#6b4a44', '#5a3f48'); tiles('#c9a27a', '#b58c66')
+    for sx, c1 in ((-1, '#d8574a'), (1, '#3f8f8a')):
+        x = sx*1.12; box((x, .75, .42), (1.7, .6, .84), mat('#8a5a34'), .03); [box((x-.72+i*.29, .44, .42), (.26, .03, .74), mat('#a06a3c' if i % 2 else '#94602f'), .01) for i in range(6)]
+        for i in range(7): box((x-.78+i*.26, .62, 2.12-.02), (.26, .95, .05), mat(c1 if i % 2 else '#fff3dc'), .01, (18, 0, 0)); ball((x-.78+i*.26, .17, 1.96), .13, mat(c1 if i % 2 else '#fff3dc'), (1, .25, .9), n=14)
+        [cyl((x+s*.8, .3, 1.35), .03, 1.3, mat('#6b4428'), n=10) for s in (-1, 1)]
+    for i in range(5): x = -1.75+i*.3; box((x, .7, .9), (.26, .5, .1), mat('#6b4428'), .01); [ball((x+R.uniform(-.06, .06), .55+k*.13, .99), .07, mat(['#e8574a', '#f2b632', '#6fae5a', '#e88a3a', '#8a5a9c'][i]), n=10) for k in range(4)]
+    cyl((.6, .7, 1.0), .13, .3, mat('#d0764a'), .09, n=18); cyl((.95, .7, .98), .1, .26, mat('#4f8fb0', .4), .14, n=18); ball((1.32, .7, 1.0), .16, mat('#e0b03c', .3, 0, .4), n=20); box((1.68, .7, 1.0), (.24, .2, .28), mat('#7a4a2c'), .02)
+    bunting(2.85, ['#f2b632', '#d8574a', '#3f8f8a', '#fff3dc']); barrel((-2.0+.05, -.3, .25), .2, .46); lamp((0, -.3, 2.3), pw=80); lamp((0, .9, 1.75), pw=30, r=.08)
+
+ROOMS = dict(homewood=homewood, homebrick=homebrick, homeblue=homeblue, market=market, kitchen=kitchen, forge=forge, library=library, bath=bath, garden=garden, bedroom=bedroom, stage=stage, tea=tea, star=star, tailor=tailor, cellar=cellar, coop=coop, toys=toys, post=post, greenhouse=greenhouse, lookout=lookout, windmill=windmill, lake=lake, tree=tree, ruin=ruin, hearth=hearth, gate=gate, shaft=shaft, door=door)
 
 def bake(name, out, size, samples):
     t = time.time(); reset(); R.seed(name); ROOMS[name]()

@@ -2,6 +2,8 @@
 import { ROOMS, FOLK, COLD } from './data.js';
 import { BASKET, DISHES, TASTE, PLAYS, ADLIB, TEA, TEACOLD, DREAMS, BOOKS, LETTERS, TOOLS, BATHS, COLORS, CHAT, FLOWER, WISHES, VERBS, HOWTO, STARNAMES, STARSAY, MOUSE } from './play-data.js';
 import { GUESTS } from './guests.js';
+import { DECOR, DIDS } from './story.js';
+import { pic } from './scene.js';
 import { cellX, cellY, toWorld } from './sim.js';
 
 export function makePlay(G) {
@@ -84,9 +86,12 @@ export function makePlay(G) {
     async windmill(k) { near(k, 1.4, 2); A.sfx('wind'); view.rooms[k].spin = 13; await wait(1.4); pay(k, 5); S().used('windmill', 40); if (S().trees.length) tip('風把火吹旺了一點', 4); },
     async tree(k) { const [x, y] = near(k, 1.25, 2.8); A.sfx('rustle'); view.leaves(x, y); await wait(.9); const g = [0, 1, 2].map(() => rnd(['mush', 'egg', 'jam', 'flower', 'fish'])); for (const i of g) { S().basket[i]++; } A.sfx('pop'); banner('掉下來了', g.map(i => BASKET[i].name).join('、'), 2.4); await wait(1.5); pay(k, 3); S().used('tree', 45); },
   };
+  V.market = async k => { // 三樣食材換一件擺飾
+    const all = Object.keys(BASKET).filter(i => i !== 'flour'), L = DIDS.slice().sort(() => Math.random() - .5).sort((a, b) => (S().own[a] || 0) - (S().own[b] || 0)).slice(0, 4), v = await ask(`<h2>換一樣擺飾</h2><p>三樣食材換一樣。籃子裡有 ${all.reduce((n, i) => n + S().basket[i], 0)} 樣。</p><div class="pp">${L.map(i => `<button data-v="${i}">${pic(i)}<span>${DECOR[i].name}</span></button>`).join('')}</div>`, true); if (!v) return;
+    for (let n = 0; n < 3; n++) S().basket[all.sort((a, b) => S().basket[b] - S().basket[a])[0]]--; const [x, y] = near(k); view.sparks(x, y + 1.2, 1, 12); S().gift(v); S().cool.market = S().t + 12; await wait(.9); };
   let mouse = null;
-  const can = r => VERBS[r] && S().ready(r) && (r !== 'forge' || S().tools.length < Object.keys(TOOLS).length) && (r !== 'post' || !S().mail && S().letters < LETTERS.reply.length) && (!/kitchen|bath/.test(r) || Object.keys(BASKET).some(i => i !== 'flour' && S().basket[i] > 0)) && (!/stage|tea/.test(r) || free().length > 1) && (!/kitchen|bath|bedroom|tailor|forge/.test(r) || free().length > 0);
-  const why = r => S().t < (S().cool[r] || 0) ? '大家還在回味，等一下再來' : /kitchen|bath/.test(r) ? '籃子是空的。先去採一點東西' : r === 'post' && S().mail ? '信寄出去了，在等回信' : '';
+  const can = r => VERBS[r] && (r !== 'market' || Object.keys(BASKET).reduce((n, i) => n + (i === 'flour' ? 0 : S().basket[i]), 0) > 2) && S().ready(r) && (r !== 'forge' || S().tools.length < Object.keys(TOOLS).length) && (r !== 'post' || !S().mail && S().letters < LETTERS.reply.length) && (!/kitchen|bath/.test(r) || Object.keys(BASKET).some(i => i !== 'flour' && S().basket[i] > 0)) && (!/stage|tea/.test(r) || free().length > 1) && (!/kitchen|bath|bedroom|tailor|forge/.test(r) || free().length > 0);
+  const why = r => S().t < (S().cool[r] || 0) ? '大家還在回味，等一下再來' : r === 'market' ? '籃子裡要有三樣食材才能換' : /kitchen|bath/.test(r) ? '籃子是空的。先去採一點東西' : r === 'post' && S().mail ? '信寄出去了，在等回信' : '';
   return {
     can, why, run: (r, k) => V[r](k), wishText, bring,
     async person(id, v) {

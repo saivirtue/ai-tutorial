@@ -43,7 +43,7 @@ const THINGS = {
 class Actor {
   constructor(view, kind, opt = {}) {
     this.v = view; this.kind = kind; this.g = new T.Group(); this.in = new T.Group(); this.g.add(this.in); this.p = {}; this.t = Math.random() * 9; this.pose = 'idle'; this.face = 'smile'; this.blink = rnd(1, 4); this.tint = new T.Color(1, 1, 1); this.dark = opt.dark ? 1 : 0; this.darkTo = this.dark;
-    this.m = new T.MeshLambertMaterial({ vertexColors: true, transparent: !!opt.dark });
+    this.m = new T.MeshLambertMaterial({ vertexColors: true, transparent: !!opt.dark || !!opt.ghost, opacity: opt.ghost ? .62 : 1 });
     this.em = opt.dark ? new T.MeshBasicMaterial({ color: '#bfe0ff' }) : null;
     for (const [k, src] of Object.entries(view.parts[kind])) {
       let geo = src.geometry; if (opt.color && /arm|body|head/.test(k)) geo = recolor(geo, opt.color);
@@ -114,7 +114,7 @@ function redye(geo, from, hex) {
 export class View {
   constructor(canvas) {
     this.low = !!new URLSearchParams(location.search).get('low'); this.tier = this.low ? 2 : 0; this.canvas = canvas; this.renderer();
-    this.scene = new T.Scene(); this.scene.background = new T.Color('#0b0d1c'); this.cam = new T.PerspectiveCamera(24, 1, 1, 220); this.c = { x: 0, y: 1, z: 1 }; this.to = { x: 0, y: 1, z: 1 }; this.rooms = {}; this.actors = {}; this.patches = {}; this.fx = []; this.time = 0; this.fireK = 1; this.dawn = 0;
+    this.scene = new T.Scene(); this.scene.background = new T.Color('#0b0d1c'); this.cam = new T.PerspectiveCamera(24, 1, 1, 220); this.c = { x: 0, y: 1, z: 1 }; this.to = { x: 0, y: 1, z: 1 }; this.rooms = {}; this.actors = {}; this.patches = {}; this.deco = {}; this.fx = []; this.time = 0; this.fireK = 1; this.dawn = 0;
     const d = new T.DirectionalLight('#ffe9cf', 1.9); d.position.set(-3, 6, 9); this.lights = [new T.HemisphereLight('#fff0dc', '#5a4a66', 2.1), d]; this.scene.add(...this.lights);
     this.shadowGeo = new T.PlaneGeometry(.95, .7).rotateX(-PI / 2); this.shadowMat = new T.MeshBasicMaterial({ map: glowTex('rgba(10,5,20,1)', 'rgba(10,5,20,0)'), transparent: true, opacity: .75, depthWrite: false }); this.glow = glowTex(); this.blue = glowTex('rgba(200,225,255,1)', 'rgba(110,150,255,0)');
   }
@@ -134,15 +134,15 @@ export class View {
   shrink(t) { if (t.small || !t.image) return; const m = t.image, c = document.createElement('canvas'); c.width = m.width / 2; c.height = m.height / 2; c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); t.dispose(); t.image = c; t.small = true; t.needsUpdate = true; }
   // 蓋一座新的城：場景全部重來，不用重新整理網頁
   reset() {
-    this.scene.traverse(o => { o.geometry?.dispose(); }); this.scene.clear(); for (const l of this.lights) this.scene.add(l); Object.assign(this, { rooms: {}, actors: {}, patches: {}, fx: [], dawn: 0, dim: undefined, fireMul: 1, touched: false, door: null, doors: null, stones: null, leaf: null }); this.world();
+    this.scene.traverse(o => { o.geometry?.dispose(); }); this.scene.clear(); for (const l of this.lights) this.scene.add(l); Object.assign(this, { rooms: {}, actors: {}, patches: {}, deco: {}, only: null, fx: [], dawn: 0, dim: undefined, fireMul: 1, touched: false, door: null, doors: null, stones: null, leaf: null }); this.world();
   }
   async load(progress) {
     this.L = new T.GLTFLoader(); const X = this.X = new T.TextureLoader(); this.src = {}; let n = 0; const first = ['hearth', 'shaft', 'ruin'], tick = () => progress(++n / 4);
-    const sort = g => { g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'item') this.items[b] = o; else if (a === 'prop') (this.props ||= {})[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } }; this.parts = {}; this.items = {}; const chars = this.model('chars').then(g => { sort(g); tick(); });
+    const sort = g => { g.scene.traverse(o => { if (!o.isMesh) return; const nm = o.userData.name || o.name, [a, b] = nm.includes('.') ? nm.split('.') : splitName(nm); if (a === 'decor') (this.decor ||= {})[b] = o; else if (a === 'item') this.items[b] = o; else if (a === 'prop') (this.props ||= {})[b] = o; else (this.parts[a] ||= {})[b] = o; }); for (const k in this.parts) { const { body, head, ...o } = this.parts[k]; this.parts[k] = { body, head, ...o }; } }; this.parts = {}; this.items = {}; const chars = this.model('chars').then(g => { sort(g); tick(); });
     await Promise.all([chars, ...first.map(f => this.room(f).then(tick))]);
     // 敲門的人晚一點才會來，先讓遊戲開始
     this.guests = new Promise(r => this.bringGuests = () => this.model('guests').then(g => { sort(g); r(true); }).catch(() => setTimeout(this.bringGuests, 4000)));
-    this.world(); this.bringGuests(); ['gate', 'door', 'kitchen', 'tea', 'garden', 'bedroom', 'library', 'star', 'bath', 'forge', 'stage', 'tailor', 'cellar', 'coop', 'toys', 'post', 'tree', 'lake', 'greenhouse', 'lookout', 'windmill'].reduce((p, k) => p.then(() => this.room(k)).catch(() => 0), Promise.resolve());
+    this.decoReady = new Promise(r => this.bringDeco = () => this.model('decor').then(g => { sort(g); r(true); }).catch(() => setTimeout(this.bringDeco, 4000))); this.world(); this.bringDeco(); this.bringGuests(); ['gate', 'door', 'kitchen', 'tea', 'garden', 'bedroom', 'library', 'star', 'bath', 'forge', 'stage', 'tailor', 'cellar', 'coop', 'toys', 'post', 'tree', 'lake', 'greenhouse', 'lookout', 'windmill', 'homewood', 'homebrick', 'homeblue', 'market'].reduce((p, k) => p.then(() => this.room(k)).catch(() => 0), Promise.resolve());
   }
   // 模型包在 .json 裡（見 tools/pack.py）；網路斷一下會自己再試兩次
   async model(k, tries = 3) {
@@ -206,7 +206,7 @@ export class View {
   async sync(sim) {
     await this.place('0:0', 'hearth', 0, 0, false); let deep = 0; const w = [];
     for (const [k, c] of Object.entries(sim.cells)) if (c.s || c.f === GATE) { if (c.state === 'built' || c.state === 'ruin') { deep = Math.max(deep, c.f); w.push(this.open(k, c, true)); if (c.up) w.push(this.shaft(-1, true)); } }
-    for (let f = 1; f <= Math.min(FLOORS, deep); f++) w.push(this.shaft(f, true)); await Promise.all(w); for (const o of Object.values(this.rooms)) o.v = 1; this.plug(sim); this.constellations(sim.stars); if (sim.hut) { await this.shaft(-1, true); this.porch(); } for (const [k, c] of Object.entries(sim.cells)) if (c.guest) this.prop(k, c.guest); for (const [id, h] of Object.entries(sim.cloth)) this.actors[id]?.dye(h);
+    for (let f = 1; f <= Math.min(FLOORS, deep); f++) w.push(this.shaft(f, true)); await Promise.all(w); for (const o of Object.values(this.rooms)) o.v = 1; this.plug(sim); this.constellations(sim.stars); if (sim.hut) { await this.shaft(-1, true); this.porch(); } for (const [k, c] of Object.entries(sim.cells)) { if (c.guest) this.prop(k, c.guest); if (c.deco?.length) this.decoReady.then(() => { for (const d of c.deco) if (this.rooms[k] && !this.deco[k]?.some(o => o.d === d)) this.addDeco(k, d); }); } for (const [id, h] of Object.entries(sim.cloth)) this.actors[id]?.dye(h);
   }
   async shaft(f, now) { if (this.rooms['shaft' + f]) return; if (f < 0) { this.ladder.visible = this.hat.visible = true; this.top = 1; this.chimney.position.y = 4 + FH + .4; } await this.place('shaft' + f, 'shaft', 0, -f * FH, false); this.crumble('shaft' + f, now); }
   // 地面上的門：平常開著，有人敲門的時候是關的
@@ -216,10 +216,17 @@ export class View {
     const d = [[B(1.1, 2.2, .07), '#8a5138', [.55, 1.1, 0]], [S(.05, 8, 6), '#e0b03c', [.95, 1.05, .08]], [Y(.17, .17, .09, 16), '#ffd98a', [.55, 1.62, 0], [1, 1, 1], [PI / 2, 0, 0]], [new T.TorusGeometry(.18, .03, 6, 18), '#5e3623', [.55, 1.62, .04]]]; for (const y of [.45, 1.15, 1.95]) d.push([B(1.1, .1, .1), '#5e3623', [.55, y, 0]]); this.door = new T.Mesh(fuse(d), this.vmat); this.door.position.set(-.55, FH, 1.5); this.door.rotation.y = this.doorTo = 1.5; this.scene.add(this.door);
   }
   async prop(k, id) { await this.guests; const o = this.rooms[k], p = this.props[id]; if (!o || !p || o.prop) return; o.prop = new T.Mesh(p.geometry, new T.MeshLambertMaterial({ vertexColors: true })); o.m.add(o.prop); o.pop = 0; }
+  // 擺飾：跟著房間的燈一起亮、一起暗
+  addDeco(k, d) { const m = new T.Mesh(this.decor[d[0]].geometry, new T.MeshLambertMaterial({ vertexColors: true })), o = { m, d, pop: 0 }; this.scene.add(m); (this.deco[k] ||= []).push(o); this.seat(k, o); return o; }
+  seat(k, o) { const r = this.rooms[k], [, x, y, z, a] = o.d; o.m.position.set(r.x + x, r.y + y, z); o.m.rotation.y = a * PI / 180; }
+  dropDeco(k, o) { this.scene.remove(o.m); o.m.material.dispose(); this.deco[k] = this.deco[k].filter(q => q !== o); }
+  rayAt(px, py) { const r = this.ray ||= new T.Raycaster(); r.setFromCamera(new T.Vector2(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), this.cam); return r.ray; }
+  // 山羊脖子上那圈金色的：以前還沒有的時候，換成羊毛的顏色
+  ring(a, on) { const src = this.parts.goat.body.geometry; a.p.body.geometry = on ? src : this.bare ||= redye(src, ['#f0c04a'], '#f5f0e6'); }
   // 還沒挖通的門洞，用木板蓋住
   plug(sim) {
     const on = k => sim.cells[k]?.state === 'built' || sim.cells[k]?.state === 'ruin';
-    for (const [k, c] of Object.entries(sim.cells)) { if (!on(k) || !c.s || c.up || c.room === 'lake' || c.room === 'tree') continue; const sg = Math.sign(c.s), n = `${c.f}:${sg * 2}`, need = !(Math.abs(c.s) === 1 && on(n)); if (need && !this.plugs[k]) { const m = this.plugs[k] = new T.Mesh(this.plugGeo, this.vmat); m.position.set(cellX(c) + sg * 2.24, cellY(c), 0); this.scene.add(m); } else if (!need && this.plugs[k]) { this.scene.remove(this.plugs[k]); delete this.plugs[k]; } }
+    for (const [k, c] of Object.entries(sim.cells)) { if (!on(k) || !c.s || c.up || c.room === 'lake' || c.room === 'tree') continue; const sg = Math.sign(c.s), n = `${c.f}:${c.s + sg}`, need = !on(n); if (need && !this.plugs[k]) { const m = this.plugs[k] = new T.Mesh(this.plugGeo, this.vmat); m.position.set(cellX(c) + sg * 2.24, cellY(c), 0); this.scene.add(m); } else if (!need && this.plugs[k]) { this.scene.remove(this.plugs[k]); delete this.plugs[k]; } }
   }
   thing(k) { return new T.Mesh((this.things ||= {})[k] ||= THINGS[k](), this.tmat ||= new T.MeshLambertMaterial({ vertexColors: true })); }
   // 風車的葉片、樹葉、湯色、星座：都是你動手以後才會有的變化
@@ -263,9 +270,10 @@ export class View {
     // 鏡頭不管發生什麼事，都要留在城裡
     { const g = this.good ||= { x: 0, y: 1.6, z: 1 }, q = this.to, c = this.c; for (const n of ['x', 'y', 'z']) { if (!Number.isFinite(q[n])) q[n] = g[n]; if (!Number.isFinite(c[n])) c[n] = q[n]; } q.x = clamp(q.x, -13, 13); q.y = clamp(q.y, -GATE * FH - 1, 13); q.z = clamp(q.z, .55, ZOOM); c.z = clamp(c.z, .4, ZOOM); Object.assign(g, q); }
     this.time += dt; const t = this.time, c = this.c, q = this.to, k = 1 - Math.exp(-(this.slow || 5) * dt); c.x += (q.x - c.x) * k; c.y += (q.y - c.y) * k; c.z += (q.z - c.z) * k; const D = this.base / c.z; this.cam.position.set(c.x, c.y + D * .045, D + 1.4); this.cam.lookAt(c.x, c.y, 1.4);
-    for (const o of Object.values(this.rooms)) { const to = o.lit === false ? .13 : 1; o.v = damp(o.v, to * (this.dim ?? 1), 2.6, dt); const f = o.v * (1 + Math.sin(t * 7 + o.x * 3 + o.y) * .012); o.m.material.color.setRGB(f * (o.v < .5 ? .75 : 1), f * (o.v < .5 ? .85 : 1), f * (o.v < .5 ? 1.25 : 1)); if (o.glow) o.glow.material.opacity = .13 * o.v * (1 + Math.sin(t * 5 + o.y) * .12); }
-    for (const o of Object.values(this.rooms)) { if (o.blades) { o.spin = damp(o.spin, .5, .35, dt); o.blades.rotation.z -= o.spin * dt; } if (o.items) o.items.forEach((q, i) => { const on = i < (o.stock ?? 0) && o.lit !== false; q.visible = on || q.scale.x > .1; const z = damp(q.scale.x, on ? 1.2 + Math.sin(t * 3 + i * 2) * .07 : .05, 8, dt); q.scale.setScalar(z); q.rotation.y = Math.sin(t * 1.3 + i) * .5; }); }
+    for (const o of Object.values(this.rooms)) { const to = this.only && o !== this.rooms[this.only] ? .03 : o.lit === false ? .13 : 1; o.v = damp(o.v, to * (this.dim ?? 1), 2.6, dt); const f = o.v * (1 + Math.sin(t * 7 + o.x * 3 + o.y) * .012); o.m.material.color.setRGB(f * (o.v < .5 ? .75 : 1), f * (o.v < .5 ? .85 : 1), f * (o.v < .5 ? 1.25 : 1)); if (o.glow) o.glow.material.opacity = .13 * o.v * (1 + Math.sin(t * 5 + o.y) * .12); }
+    for (const o of Object.values(this.rooms)) { if (o.blades) { o.spin = damp(o.spin, .5, .35, dt); o.blades.rotation.z -= o.spin * dt; } if (o.items) o.items.forEach((q, i) => { const on = i < (o.stock ?? 0) && o.lit !== false && !this.only; q.visible = on || q.scale.x > .1; const z = damp(q.scale.x, on ? 1.2 + Math.sin(t * 3 + i * 2) * .07 : .05, 8, dt); q.scale.setScalar(z); q.rotation.y = Math.sin(t * 1.3 + i) * .5; }); }
     if (this.door) this.door.rotation.y = damp(this.door.rotation.y, this.doorTo, 4, dt); for (const o of Object.values(this.rooms)) if (o.prop) { o.pop = Math.min(1, o.pop + dt * 1.6); const e = 1 - Math.pow(1 - o.pop, 3); o.prop.scale.y = e * (1 + Math.sin(o.pop * PI) * .18); o.prop.position.y = (1 - o.prop.scale.y) * 1.4; o.prop.material.color.setScalar(.2 + .8 * Math.min(1, o.v)); }
+    for (const k in this.deco) { const r = this.rooms[k]; if (r) for (const o of this.deco[k]) { o.pop = Math.min(1, o.pop + dt * 3); o.m.scale.setScalar(.5 + .5 * o.pop + Math.sin(o.pop * PI) * .22 + (o.on ? Math.sin(t * 7) * .035 : 0)); o.m.material.color.setScalar(.16 + .84 * Math.min(1, r.v)); o.m.material.emissive.setScalar(o.on ? .1 + Math.sin(t * 7) * .05 : 0); } }
     for (const e of this.trees) {
       if (e.gone) continue; e.sh = Math.max(0, e.sh - dt * 2.5); e.a.rotation.z = Math.sin(t * 34) * .13 * e.sh;
       if (e.fall) { const f = e.fall += dt; e.a.rotation.z = -1.5 * Math.pow(Math.min(1, f * 1.8), 2); if (f > .75) { e.a.visible = false; e.b.visible = f < 2.2; } if (f > 2.3) e.fall = 0; }
@@ -278,8 +286,9 @@ export class View {
     mv(this.snow, (a, i, n) => { a[i + 1] -= dt * (.5 + n % 5 * .13) * (1 - this.dawn * .7); a[i] += Math.sin(t + n) * dt * .25; if (a[i + 1] < 3.5) a[i + 1] = 15; }); mv(this.embers, (a, i, n) => { a[i + 1] += dt * (.6 + n % 4 * .2); a[i] += Math.sin(t * 2 + n) * dt * .2; if (a[i + 1] > 2.7) { a[i + 1] = .4; a[i] = rnd(-.45, .45); } }); mv(this.smoke, (a, i, n) => { a[i + 1] += dt * .5; a[i] = Math.sin(t * .4 + a[i + 1]) * (a[i + 1] - 4.4 - this.top * 3.6) * .25; if (a[i + 1] > 8.4 + this.top * 3.6 || (this.top && a[i + 1] < 8)) a[i + 1] = 4.5 + this.top * 3.6; });
     this.sky.material.uniforms.d.value = damp(this.sky.material.uniforms.d.value, this.dawn, .5, dt); this.stars.material.opacity = .9 * (1 - this.sky.material.uniforms.d.value);
     this.fx = this.fx.filter(e => { if (e.path) { e.t += dt; if (e.t < 0) return true; const u = clamp(e.t / e.dur, 0, 1), P = e.path, s = u * (P.length - 1), i = Math.min(P.length - 2, s | 0), w = s - i, W = w * w * (3 - 2 * w); e.o.position.set(...[0, 1, 2].map(j => lerp(P[i][j], P[i + 1][j], W))); e.o.position.x += Math.sin(e.t * 9) * .06; if (u >= 1) { e.o.visible = false; e.done && e.done(); return false; } return true; } e.life -= dt; e.v[1] += e.g * dt; e.o.position.x += e.v[0] * dt; e.o.position.y += e.v[1] * dt; e.o.position.z += e.v[2] * dt; if (e.spin) e.o.rotation.x += e.spin * dt; if (e.life <= 0) { e.o.visible = false; return false; } return true; });
-    const h = new T.Color(); for (const a of Object.values(this.actors)) { const r = this.roomAt(a.g.position.x, a.g.position.y); if (r) { h.set(ROOMS[r.k]?.tint || (r.k === 'ruin' ? '#a9b0d8' : '#ffd9b0')).multiplyScalar(.28 + .72 * r.v); a.tint.lerp(h, 1 - Math.exp(-4 * dt)); } a.update(dt, a.talk > t); }
+    // 看不到的人不用畫
+    const h = new T.Color(), vh = Math.tan(12 * PI / 180) * this.base / c.z + 3; for (const a of Object.values(this.actors)) { if (!a.g.visible) continue; a.in.visible = Math.abs(a.g.position.y - c.y) < vh && Math.abs(a.g.position.x - c.x) < vh * this.cam.aspect + 2; if (!a.in.visible) { a.t += dt; continue; } const r = this.roomAt(a.g.position.x, a.g.position.y); if (r) { h.set(ROOMS[r.k]?.tint || (r.k === 'ruin' ? '#a9b0d8' : '#ffd9b0')).multiplyScalar(.28 + .72 * r.v); a.tint.lerp(h, 1 - Math.exp(-4 * dt)); } a.update(dt, a.talk > t); }
     if (!this.lost) this.r.render(this.scene, this.cam);
   }
 }
-const splitName = n => { for (const k of ['hatter', 'mailer', 'sleepy', 'granny', 'clocky', 'snowy', 'prop', 'xiaoman', 'laoshi', 'aqie', 'momo', 'lingling', 'goat', 'cold', 'item']) if (n.startsWith(k)) return [k, n.slice(k.length)]; return [n, '']; };
+const splitName = n => { for (const k of ['hatter', 'mailer', 'sleepy', 'granny', 'clocky', 'snowy', 'prop', 'decor', 'xiaoman', 'laoshi', 'aqie', 'momo', 'lingling', 'goat', 'cold', 'item']) if (n.startsWith(k)) return [k, n.slice(k.length)]; return [n, '']; };

@@ -22,10 +22,15 @@ export const ROOMS = {
   windmill: { name: '風車', verb: '磨麵粉', desc: '風終於有事可以做了', tint: '#fff0d0', spots: [[-.9, .55, 175, 'weave'], [1.1, .0, 160, 'reach'], [.1, .8, 10, 'idle'], [1.6, .7, -30, 'eat']] },
   lake: { name: '地底湖', verb: '看湖', desc: '水自己在發光', tint: '#b8e4f8', spots: [[1.25, .7, -80, 'gaze', .22], [-1.9, .35, 60, 'sit', .32], [3.0, .8, -60, 'idle', .1], [-1.35, .35, -60, 'sit', .32], [2.3, .8, -70, 'feed', .2]] },
   tree: { name: '大樹', verb: '在樹下發呆', desc: '葉子是太陽下山的顏色', tint: '#ffe4b8', spots: [[1.15, .12, 0, 'sit', .4], [-1.2, .7, 30, 'sitfloor'], [.3, .7, 170, 'gaze'], [-.3, 1.0, 10, 'readfloor']] },
+  homewood: { name: '木頭小屋', verb: '待在家', desc: '木頭的味道，窗戶是黃昏色', tint: '#ffd9ac', home: 1, spots: [[.5, .3, -10, 'idle'], [-1.3, .5, 40, 'sitfloor'], [1.3, .8, -40, 'idle'], [-.4, .5, 10, 'idle']] },
+  homebrick: { name: '磚頭小屋', verb: '待在家', desc: '一塊一塊疊起來的，很牢', tint: '#ffdcbc', home: 1, spots: [[.5, .3, -10, 'idle'], [-1.3, .5, 40, 'sitfloor'], [1.3, .8, -40, 'idle'], [-.4, .5, 10, 'idle']] },
+  homeblue: { name: '藍色小屋', verb: '待在家', desc: '牆是晚上的顏色，窗外有星星', tint: '#dce6ff', home: 1, spots: [[.5, .3, -10, 'idle'], [-1.3, .5, 40, 'sitfloor'], [1.3, .8, -40, 'idle'], [-.4, .5, 10, 'idle']] },
+  market: { name: '小市集', verb: '逛市集', desc: '什麼都能換，就是不收錢', tint: '#ffe0c0', spots: [[-1.1, -.1, 170, 'reach'], [1.1, -.1, 190, 'idle'], [0, .8, 10, 'eat'], [1.7, .9, -40, 'cheer']] },
   gate: { name: '最底下的門', tint: '#c8d2f4', spots: [[-1.3, .5, 150, 'gaze'], [1.3, .5, -150, 'gaze'], [-2.4, .3, 120, 'gaze'], [2.4, .3, -120, 'gaze'], [-3.3, .7, 110, 'gaze'], [3.3, .7, -110, 'gaze'], [-4.2, .4, 100, 'gaze'], [4.2, .4, -100, 'gaze']] },
 };
 export const BUILDABLE = ['kitchen', 'forge', 'library', 'bath', 'garden', 'bedroom', 'stage', 'tea', 'star', 'tailor', 'cellar', 'coop', 'toys', 'post'];
 export const SURFACE = ['greenhouse', 'lookout', 'windmill'];
+export const HOMES = ['homewood', 'homebrick', 'homeblue'];
 export const LAND = ['tree', 'lake'];
 
 // likes：0 不去、1 還好、2 喜歡、3 最愛。brave：誰會先走進黑的地方
