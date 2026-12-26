@@ -196,6 +196,7 @@
   </div>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -310,7 +311,7 @@
         pipSays: function () { sayLetter(item, function () { sayLetter(claim); }); },
         answerText: item.upper + " = " + item.lower,
         teach: {
-          instr: "教[ㄐㄧㄠ]教[ㄐㄧㄠ] Pip，" + item.upper + " 的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]是[ㄕˋ]？",
+          instr: "教[ㄐㄧㄠ]教[ㄐㄧㄠ] Pip，哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]是[ㄕˋ] " + item.upper + " 的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]？",
           options: [{ text: item.lower, correct: true }].concat(
             distractors.map(function (x) { return { text: x.lower, correct: false }; })
           ),
@@ -402,7 +403,7 @@
     }
 
     function backToIntro() {
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      stopSpeaking();
       classView.style.display = "none";
       introView.style.display = "contents";
       lesson = null;

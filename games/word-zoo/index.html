@@ -239,6 +239,7 @@
   </div>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -361,7 +362,7 @@
     }
 
     function quitRun() {
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      stopSpeaking();
       run = null;
       friend = null;
       playEl.classList.add("hidden");

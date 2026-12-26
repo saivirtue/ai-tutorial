@@ -185,6 +185,7 @@
   <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -372,7 +373,7 @@
       flowTimer = null;
       demoing = false;
       try {
-        if (window.speechSynthesis) speechSynthesis.cancel();
+        stopSpeaking();
       } catch (e) {}
     }
 

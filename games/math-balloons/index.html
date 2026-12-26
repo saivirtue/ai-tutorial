@@ -132,6 +132,7 @@
 
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/vision-client.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script>
@@ -180,7 +181,7 @@
       if (mode === "add") {
         const a = randomInt(9);
         const b = randomInt(10 - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於幾？`, answer: a + b, max: 10 };
+        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max: 10 };
       }
       // addsub：一半機率加法、一半機率減法
       // 用鏡頭比手指時最多只能比到 10，所以答案上限跟著縮小
@@ -188,11 +189,11 @@
       if (Math.random() < 0.5) {
         const a = randomInt(max - 1);
         const b = randomInt(max - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於幾？`, answer: a + b, max };
+        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max };
       } else {
         const a = randomInt(max - 1) + 1;  // 2～max
         const b = randomInt(a - 1);        // 1～(a-1)，答案不會是負數
-        return { text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於幾？`, answer: a - b, max };
+        return { text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於多少？`, answer: a - b, max };
       }
     }
 

@@ -63,7 +63,7 @@ ROOT = Path(__file__).resolve().parent.parent  # repo 根目錄（遊戲網頁�
 
 PORT = 8000
 ANSWER_HOLD_SECONDS = 1.0   # 同一個手指數比多久才算「回答」
-BROADCAST_HZ = 10           # 每秒最多送幾次 fingers 事件
+BROADCAST_HZ = 20           # 每秒最多送幾次（夜市的鎚子要跟著手走，太少會一頓一頓的）
 
 # 視覺執行緒把最新結果放這裡，asyncio 這邊定時拿去廣播
 latest = {"count": None}
