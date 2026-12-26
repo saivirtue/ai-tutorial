@@ -6,10 +6,12 @@ export const ITEMS = {
   bread: { n: '麵包', on: '.' },
   plank: { n: '木板', on: '~' },
   fence: { n: '柵欄', on: '.' },
+  swap: { n: '換換菇', on: 'kid' }, // 點兩個小傢伙，這一晚交換個性
 };
 export const KIDS = {
   shy: { n: '小怯', d: '怕黑，只走有光的地方。', d2: '長大了一點：敢走到亮光旁邊的一格。', g: '也不敢走到大鵝旁邊。' },
   bun: { n: '饅頭', d: '看到麵包就先去吃。太重了，不敢走木板。', d2: '看到麵包就先去吃。長大了一點：敢走木板了。', g: '也不敢走到大鵝旁邊。' },
+  moth: { n: '螢螢', d: '？？？<br>不知道他會怎麼走。放東西看看吧！', d2: '喜歡光。會飛到三步內最近的光，再找下一個；三步內看不到光，就停在原地。不怕黑，也不怕大鵝。', g: '' },
   dash: { n: '衝衝', d: '只會往前衝，撞到東西（也包括別的小傢伙）才轉彎，挑離家近的那邊。不看路，會掉進水裡。', d2: '只會往前衝，撞到東西才轉彎。長大了一點：看到水會轉彎，不會再掉下去。', g: '也會衝到大鵝旁邊被嚇到。' },
 };
 export const GOOSE_D = '大鵝：誰走到牠旁邊，就把誰嚇回原地。看到三步內有麵包，會游過去吃。';
@@ -20,12 +22,14 @@ export function load(L) {
   return { L, R, C, at, home, posts, old, lights: L.lights || [], grow: L.grow || {}, fixed: L.fixed || {} };
 }
 
-// 開一局：place＝{ lamp:[{r,c}], bread:[...], plank:[...], fence:[...] }；L.fixed＝前一段留下來的東西（拿不走）
+// 開一局：place＝{ lamp:[{r,c}], bread:[...], plank:[...], fence:[...], swap:[i,j] }；L.fixed＝前一段留下來的東西（拿不走）
+// swap：吃了換換菇的兩個小傢伙，這一晚交換個性（樣子不變，t 換掉；who 是樣子）
 export function start(M, place) {
   const S = { M, t: 0, items: { lamp: [], bread: [], plank: [], fence: [] }, kids: [], geese: [], done: null, ev: [] };
-  for (const k in place) S.items[k] = place[k].map(p => ({ r: p.r, c: p.c }));
+  for (const k in place) if (k !== 'swap') S.items[k] = place[k].map(p => ({ r: p.r, c: p.c }));
   for (const k in M.fixed) S.items[k] = [...S.items[k], ...M.fixed[k].map(p => ({ r: p.r, c: p.c, fixed: true }))];
-  S.kids = M.L.kids.map((k, i) => ({ i, t: k.t, r: k.r, c: k.c, r0: k.r, c0: k.c, dir: k.dir ?? 0, home: false, fail: null, stuck: false, ate: 0, moved: false }));
+  S.kids = M.L.kids.map((k, i) => ({ i, t: k.t, who: k.t, r: k.r, c: k.c, r0: k.r, c0: k.c, dir: k.dir ?? 0, home: false, fail: null, stuck: false, ate: 0, moved: false }));
+  if (place.swap && place.swap.length === 2) { const [a, b] = place.swap.map(i => S.kids[i]); [a.t, b.t] = [b.t, a.t]; S.swap = place.swap.slice(); }
   S.geese = (M.L.geese || []).map(g => ({ r: g.r, c: g.c, eat: 0 }));
   return S;
 }
@@ -55,6 +59,7 @@ export function tick(S) {
     else if (tgt) { const n = firstStep(B, tgt); if (n) { g.r = n.r; g.c = n.c; S.ev.push(['gooseMove', g]); } } }
   for (const k of S.kids) { k.moved = false; if (k.home || k.fail) continue;
     if (k.t === 'dash') { dash(S, k); continue; }
+    if (k.t === 'moth') { moth(S, k); continue; }
     const okBase = (r, c) => ground(S, r, c) && !nearGoose(S, r, c) && (k.t !== 'shy' || shyOk(S, r, c)) && (k.t !== 'bun' || M.grow.bun || !has(S.items.plank, r, c));
     const B = bfs(S, k, okBase);
     if (k.t === 'bun') { // 先吃麵包
@@ -69,7 +74,7 @@ export function tick(S) {
   else if (!S.kids.some(k => k.moved) && !S.ev.some(e => e[0] === 'gooseMove' || e[0] === 'gooseEat' || e[0] === 'turn' || e[0] === 'eat')) S.done = 'stuck';
   else if (S.t > 80) { S.done = 'stuck'; S.ev.push(['loop']); }
   if (!S.done) { // 同一個樣子又出現一次＝會一直繞下去，馬上停（衝衝來回跑的時候）
-    const key = S.kids.map(k => `${k.r},${k.c},${k.dir},${k.home ? 1 : 0}`).join('|') + '/' + S.geese.map(q => `${q.r},${q.c},${q.eat}`).join('|') + '/' + S.items.bread.length;
+    const key = S.kids.map(k => `${k.r},${k.c},${k.dir},${k.home ? 1 : 0},${k.seen ? k.seen.size : 0}`).join('|') + '/' + S.geese.map(q => `${q.r},${q.c},${q.eat}`).join('|') + '/' + S.items.bread.length;
     S.seen = S.seen || new Map(); if (S.seen.has(key)) { S.done = 'stuck'; S.loopFrom = S.seen.get(key); S.ev.push(['loop']); } else S.seen.set(key, S.t); }
 }
 function step(S, k, n, why) { if (!n) return; k.r = n.r; k.c = n.c; k.moved = true; k.stuck = false; S.ev.push(['move', k, why]); if (S.M.at(n.r, n.c) === 'H') { k.home = true; S.ev.push(['home', k]); } }
@@ -83,6 +88,18 @@ function dash(S, k) { const M = S.M, fwd = (d) => ({ r: k.r + D4[d][0], c: k.c +
   if (M.at(n.r, n.c) === '~' && !has(S.items.plank, n.r, n.c)) { k.fail = 'water'; S.ev.push(['splash', k]); return; }
   if (M.at(n.r, n.c) === 'H') { k.home = true; S.ev.push(['home', k]); return; }
   if (nearGoose(S, n.r, n.c)) { k.fail = 'goose'; S.ev.push(['honk', k]); } }
+
+// 螢螢：飛到三步內最近、還沒去過的光（家也算光，而且一樣近的話先回家）；三步內沒有光就停下來
+export const lightsOf = (S) => { const M = S.M; return [M.home, ...M.posts, ...M.old, ...M.lights, ...S.items.lamp]; };
+function moth(S, k) { const M = S.M; k.seen = k.seen || new Set(); const near = s => Math.abs(s.r - k.r) <= 1 && Math.abs(s.c - k.c) <= 1, key = s => s.r * 16 + s.c;
+  const mark = () => { for (const s of lightsOf(S)) if (s !== M.home && near(s)) k.seen.add(key(s)); }; mark();
+  const B = bfs(S, k, (r, c) => ground(S, r, c)); let best = null;
+  for (const s of lightsOf(S)) { if (s !== M.home && k.seen.has(key(s))) continue; let d = Infinity, tgt = null;
+    if (s === M.home) { const dd = B.d(s.r, s.c); if (dd !== undefined) { d = dd; tgt = s; } }
+    else for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const r = s.r + a, c = s.c + b, dd = B.d(r, c); if (dd !== undefined && M.at(r, c) !== 'H' && dd < d) { d = dd; tgt = { r, c }; } }
+    if (!tgt || d > 3) continue; const rank = d * 2 + (s === M.home ? 0 : 1); if (!best || rank < best.rank) best = { rank, tgt }; }
+  if (!best) { if (!k.stuck) S.ev.push(['stuck', k]); k.stuck = true; return; }
+  step(S, k, firstStep(B, best.tgt), 'light'); mark(); }
 
 // 整局跑完（背景模擬、解題用）
 export function run(M, place) { const S = start(M, place); while (!S.done) tick(S); return S; }
