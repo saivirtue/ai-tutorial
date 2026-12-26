@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.2';
+const $ = id => document.getElementById(id), VERSION = '0.3';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -23,14 +23,23 @@ const rec = t => { hist.push(mmss(S.t) + ' ' + t); if (hist.length > 400) hist.s
 
 // ---------- 開局、存檔 ----------
 function start(saved) {
-  ui.sel.clear(); bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
+  fightT = -9; outro = null; document.body.classList.remove('over', 'told'); ui.sel.clear(); bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
   if (saved) { S = saved.S; hist = saved.hist || []; seen = saved.seen || {}; S.ev = []; S.shots = []; } else { S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, pref.diff, { map: pref.map, fac: [pref.me, pref.foe] }); hist = []; seen = {}; rec(`開始：${R.FACTION[pref.me].n}對${foeN()}，${R.MAPS[S.map].n}，${['輕鬆', '普通', '困難'][S.diff]}`); }
-  V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
+  sound.begin(S.fac[0], S.fac[1], !saved); V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
   mind = newMind('smart'); mind.t = S.t; mind.next = S.t + 1; mind.wait = S.t + (saved ? 15 : [130, 85, 55][S.diff]);
-  V.at.set(0, 0, saved ? 28 : 31); V.zoom = 1.22; playing = true; document.body.classList.remove('menu'); for (const k of ['title', 'menu', 'end', 'pick']) $(k).classList.remove('on'); setPause(false); shown = ''; refresh(true);
+  V.at.set(0, 0, saved ? 28 : 31); V.zoom = 1.22; playing = true; document.body.classList.remove('menu'); for (const k of ['title', 'menu', 'end', 'pick']) $(k).classList.remove('on'); setPause(false); shown = ''; refresh(true); if (!saved) opening();
 }
 const save = () => { if (playing && S && !S.over) store.set(KEY, { S: { ...S, ev: [], shots: [] }, hist, seen }); };
-function toTitle() { playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
+function toTitle() { sound.title(); endCine(); outro = null; document.body.classList.remove('over', 'told'); playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
+// 片頭：鏡頭從敵方的大篝火一路掃回自己的火，碰一下就跳過
+let cine = null, outro = null;
+function opening() { cine = { t: 0 }; const h = R.site(S, 'H'); V.at.set(h.x, 0, h.z + 3); V.zoom = .9; document.body.classList.add('cine'); $('card').innerHTML = `<b>${R.MAPS[S.map].n}</b><span><i style="color:${color(0, 0)}">${R.FACTION[S.fac[0]].n}</i>　對　<i style="color:var(--foe)">${foeN()}</i></span>`; }
+function endCine() { if (!cine) return; cine = null; document.body.classList.remove('cine'); V.at.set(0, 0, 31); V.zoom = 1.22; }
+function film(dt) {
+  if (cine) { cine.t += dt; const h = R.site(S, 'H'), k = Math.max(0, Math.min(1, (cine.t - 1.3) / 4.6)), e = k * k * (3 - 2 * k); V.at.set(h.x * (1 - e), 0, (h.z + 3) * (1 - e) + 31 * e); V.zoom = .9 + .32 * e; if (cine.t > 6.4) endCine(); }
+  if (outro) { outro.t += dt; const k = Math.min(1, outro.t / 11), e = 1 - (1 - k) ** 3; V.zoom = outro.z + (1.7 - outro.z) * e; V.at.z = outro.at + (outro.to - outro.at) * e; // 片尾：鏡頭慢慢拉遠，贏家的火一座座噴出火星
+    if ((outro.n += dt) > .45 && outro.t < 14) { outro.n = 0; const L = R.lit(S, S.over.win), s = L[Math.random() * L.length | 0]; if (s) V.burst(s.x, 2.5, s.z, 16, FIRE[S.fac[S.over.win]][S.side[S.over.win].age], 6, 1); } }
+}
 function demo() { S = R.newGame(4, 1, { fac: [pref.me, pref.foe], map: pref.map }); for (const [id, t] of [['a', 'lumber'], ['b', 'forge'], ['c', 'barracks']]) Object.assign(R.site(S, id), { own: 0, type: t, linked: true, fire: 110 }); V.reset(); V.at.set(0, 0, 24); V.zoom = .86; ui.glow = []; ui.sel.clear(); }
 function setPause(p) { paused = p; $('bPause').innerHTML = ic(p ? 'play' : 'pause'); $('bPause').setAttribute('aria-label', p ? '繼續' : '暫停'); }
 
@@ -44,25 +53,25 @@ function events() {
     const s = e.id && S.idx[e.id] !== undefined ? R.site(S, e.id) : null, q = typeof e.id === 'number' ? R.squad(S, e.id) : null, mine = e.own === 0;
     switch (e.t) {
       case 'send': if (mine) { sound.play('chop0', .5); rec(`派人去點 ${s.id}（${R.POST[e.type].n}）`); } break;
-      case 'lit': if (mine) { sound.play('power0', .5); toast(`${place(s)}點起來了`, 'good', s); rec(`${s.id} 點亮：${place(s)}`); } else if (!seen.foeLit) { seen.foeLit = 1; toast(`遠處亮起${foeN()}的火`, '', s); } break;
+      case 'lit': if (mine) { sound.play('ignite', .6); sound.jing('lit', .6); toast(`${place(s)}點起來了`, 'good', s); rec(`${s.id} 點亮：${place(s)}`); } else if (!seen.foeLit) { seen.foeLit = 1; toast(`遠處亮起${foeN()}的火`, '', s); } break;
       case 'loot': if (mine) toast(`遺跡裡找到 ${e.n} 餘燼`, 'good', s); break;
       case 'convert': if (mine) { sound.play('chop0', .5); rec(`${s.id} 改成 ${R.POST[e.type].n}`); } break;
       case 'train': if (mine) { sound.play('anvil0', .35); rec('練 ' + R.UNIT[e.k].n); } break;
-      case 'born': if (mine && q) { sound.play('sword1', .3); toast(`${q.name}帶${R.UNIT[q.k].n}報到，個性${R.TRAIT[q.trait].n}`, 'good', q); } break;
-      case 'quench': if (mine) { sound.play('bad0', .55, 1, 4); toast(`${place(s)}的火被潑水了！`, 'bad', s); } break;
+      case 'born': if (mine && q) { sound.jing('born', .6); toast(`${q.name}帶${R.UNIT[q.k].n}報到，個性${R.TRAIT[q.trait].n}`, 'good', q); } break;
+      case 'quench': if (mine) { sound.play('hiss', .55, 1, 3); sound.jing('alarm', .7, 14); toast(`${place(s)}的火被潑水了！`, 'bad', s); } break;
       case 'gnaw': if (mine) { sound.play('whisper0', .5, 1, 3); toast(`黑影在啃${place(s)}的火`, 'night', s); } break;
-      case 'out': { const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); if (mine) { sound.play('doom0', .7); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
+      case 'out': { const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
       case 'cut': if (!seen['c' + e.id + Math.floor(S.t / 8)]) { seen['c' + e.id + Math.floor(S.t / 8)] = 1; if (mine) toast(`${place(s)}斷線了，火會慢慢熄`, 'bad', s); else toast(`${foeN()}的${place(s)}斷線了`, 'good', s); rec(`${mine ? '我方' : foeN()} ${s.id} 斷線`); } break;
       case 'relink': if (mine) toast(`${place(s)}接回來了`, 'good', s); break;
       case 'wdie': if (mine) toast('點火人在路上被殺了', 'bad', s); break;
       case 'giveup': if (mine) toast('那裡接不過去了，點火人回來了', '', s); break;
-      case 'dusk': sound.play('belld0', .5); toast('天快黑了，把人叫回火邊', 'night'); break;
+      case 'dusk': sound.jing('dusk', .85); toast('天快黑了，把人叫回火邊', 'night'); break;
       case 'night': sound.play('doom0', .6, .8); toast(`第 ${e.n} 個長夜`, 'night'); rec(`第 ${e.n} 個長夜`); break;
-      case 'dawn': sound.play('bell0', .4); toast('天亮了', 'good'); break;
+      case 'dawn': sound.jing('dawn', .8); toast('天亮了', 'good'); break;
       case 'grow': sound.play('power1', .5); if (mine) { rec('開始升級：' + R.AGE[e.age].opts[e.opt][0]); toast('火暗下來了，守住這一段', 'night'); } else { toast(`${foeN()}的火變暗了，現在正好打過去！`, 'good', R.site(S, 'H')); rec(foeN() + '開始升級'); } break;
-      case 'age': sound.play('win0', .45); if (mine) { toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, 37, 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
+      case 'age': if (mine) { sound.jing('age', .9); toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, 37, 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else sound.play('power1', .5), toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
       case 'carry': if (mine && q) toast(`${q.name}扛起古老火種，正往家裡搬`, 'good', q); else toast(`${foeN()}搬走了一顆古老火種`, 'bad', q); rec((mine ? '我方' : foeN()) + '扛起火種'); break;
-      case 'relic': sound.play('power1', .5); toast(mine ? '古老火種到家了，會一直產出餘燼' : `${foeN()}把古老火種搬回家了`, mine ? 'good' : 'bad'); rec((mine ? '我方' : foeN()) + '火種到家'); break;
+      case 'relic': mine ? sound.jing('relic', .85) : sound.play('power1', .5); toast(mine ? '古老火種到家了，會一直產出餘燼' : `${foeN()}把古老火種搬回家了`, mine ? 'good' : 'bad'); rec((mine ? '我方' : foeN()) + '火種到家'); break;
       case 'drop': toast('古老火種掉在地上了', ''); break;
       case 'pick': if (mine) { sound.play('coins0', .3); bubbles.push({ x: e.x, z: e.z, txt: `+${e.n} 餘燼`, t: 1.6, up: 1 }); } break;
       case 'chat': if (q && (e.own === 0 || R.visible(S, q))) bubbles = bubbles.filter(b => b.id !== q.id).concat({ id: q.id, txt: any(talk(q)[e.k]), t: 2.8 }); if (mine && q) rec(`${q.name}（${R.TRAIT[q.trait].n}）自己決定：${{ retreat: '撤退', back: '歸隊', chase: '追擊', help: '去幫忙', greed: '去撿餘燼' }[e.k]}`); break;
@@ -70,11 +79,11 @@ function events() {
       case 'raise': V.burst(e.x, .5, e.z, 14, 0x54e07a, 3, .4); if (!seen.raise) { seen.raise = 1; toast(`${S.fac[0] === 'bone' ? '你的骷髏' : '骷髏'}把倒下的人補進隊伍了`, '', e); } break;
       case 'fade': toast('燒太久了，兩邊的大篝火都會越來越弱，黑影也會來啃', 'night'); rec('大篝火開始變弱'); break;
       case 'loot2': if (mine) toast('獸人搶到一批木柴、鐵和餘燼', 'good', s); break;
-      case 'raiseb': sound.play('power1', .6); toast(mine ? '大燈塔動工了' : `${foeN()}在蓋大燈塔！去滅掉它`, mine ? 'good' : 'bad', s); rec((mine ? '我方' : foeN()) + `在 ${s.id} 蓋大燈塔`); break;
-      case 'shine': sound.play('win0', .6); toast(mine ? '大燈塔亮了，守住它就贏' : `${foeN()}的大燈塔亮了，快帶熄火隊去`, mine ? 'good' : 'bad', s); rec((mine ? '我方' : foeN()) + '大燈塔點亮'); break;
+      case 'raiseb': mine ? sound.play('power1', .6) : sound.jing('alarm', .85); toast(mine ? '大燈塔動工了' : `${foeN()}在蓋大燈塔！去滅掉它`, mine ? 'good' : 'bad', s); rec((mine ? '我方' : foeN()) + `在 ${s.id} 蓋大燈塔`); break;
+      case 'shine': sound.jing(mine ? 'age' : 'alarm', .9); toast(mine ? '大燈塔亮了，守住它就贏' : `${foeN()}的大燈塔亮了，快帶熄火隊去`, mine ? 'good' : 'bad', s); rec((mine ? '我方' : foeN()) + '大燈塔點亮'); break;
       case 'kneel': toast(mine ? `${e.name}還活著，快派人去接他` : `${e.name}跪下了，可以去勸降`, mine ? 'bad' : 'good', e); break;
       case 'leave': if (mine) toast(`沒等到人，${e.name}走了`, 'bad'); break;
-      case 'turn': if (mine) { sound.play('good0', .5); toast(e.same ? `${q.name}歸隊了` : `${q.name}願意跟你走了`, 'good', q); rec(`${e.same ? '接回' : '勸降'} ${q.name}`); } else { toast(e.same ? `${foeN()}救回了${q.name}` : `${q.name}被${foeN()}帶走了`, 'bad', q); rec(`${foeN()}${e.same ? '救回' : '帶走'} ${q.name}`); } break;
+      case 'turn': if (mine) { sound.jing('join', .8); toast(e.same ? `${q.name}歸隊了` : `${q.name}願意跟你走了`, 'good', q); rec(`${e.same ? '接回' : '勸降'} ${q.name}`); } else { toast(e.same ? `${foeN()}救回了${q.name}` : `${q.name}被${foeN()}帶走了`, 'bad', q); rec(`${foeN()}${e.same ? '救回' : '帶走'} ${q.name}`); } break;
       case 'free': if (mine) toast(`隊伍滿了或餘燼不夠，放${e.name}走，他留下 8 餘燼`, '', e); break;
       case 'over': finish(); break;
     }
@@ -82,11 +91,11 @@ function events() {
   S.ev.length = 0;
 }
 function finish() {
-  const w = S.over.win === 0, a = S.side[0].stat, b = S.side[1].stat; rec(w ? '獲勝' : '落敗'); store.del(KEY); sound.play(w ? 'win0' : 'lose0', .8); V.shake = .8; const h = S.over.by && R.beacon(S, S.over.win) || R.site(S, w ? 'H' : 'h'); V.at.set(h.x, 0, h.z + (w ? 6 : 0)); close();
+  const w = S.over.win === 0, a = S.side[0].stat, b = S.side[1].stat; rec(w ? '獲勝' : '落敗'); store.del(KEY); sound.end(w); V.shake = .8; const h = S.over.by && R.beacon(S, S.over.win) || R.site(S, w ? 'H' : 'h'); V.at.set(h.x, 0, h.z + (w ? 6 : 0)); close(); const head = S.over.by ? w ? '大燈塔照亮了整片大地' : '他們的大燈塔照亮了一切' : w ? '他們的火熄了' : '大篝火熄了'; document.body.classList.add('over'); $('card').innerHTML = `<b>${head}</b>`; outro = { t: 0, n: 0, z: V.zoom = 1, at: V.at.z, to: w ? 14 : -10 };
   if (w) { pref.taught = true; savePref(); }
-  setTimeout(() => { if (!S.over) return; const row = (n, x, y) => `<dt>${n}</dt><dd>${x}</dd><dd style="color:var(--foe)">${y}</dd>`;
-    $('end').firstElementChild.innerHTML = `<h2>${S.over.by ? w ? '大燈塔照亮了整片大地' : '他們的大燈塔照亮了一切' : w ? '他們的火熄了' : '大篝火熄了'}</h2><p>${w ? `花了 ${mmss(S.t)}，撐過 ${S.cyc.n} 個長夜。` : `撐了 ${mmss(S.t)}。${a.cut > b.cut ? '你切得不錯，' : '試試先滅掉他們中間的據點，'}${b.cut ? '也記得派人守住自己連線的地方。' : '下次可以早一點帶熄火隊出門。'}`}</p><dl>${row('', '你', foeN())}${row('點亮據點', a.lit, b.lit)}${row('讓對方斷線', a.cut, b.cut)}${row('打倒隊伍', a.kill, b.kill)}${row('火被滅掉', a.out, b.out)}${row('勸降隊長', a.turn || 0, b.turn || 0)}</dl><button class="go" id="eAgain">再來一場</button><button class="sec" id="eLog">複製遊玩紀錄</button><button class="sec" id="eHome">回標題</button>`;
-    $('end').classList.add('on'); $('eAgain').onclick = () => start(); $('eHome').onclick = toTitle; $('eLog').onclick = e => copyLog(e.target); }, 2600);
+  const mine = S; setTimeout(() => { if (S !== mine || !playing) return; const row = (n, x, y) => `<dt>${n}</dt><dd>${x}</dd><dd style="color:var(--foe)">${y}</dd>`;
+    $('end').firstElementChild.innerHTML = `<h2>${head}</h2><p>${w ? `花了 ${mmss(S.t)}，撐過 ${S.cyc.n} 個長夜。` : `撐了 ${mmss(S.t)}。${a.cut > b.cut ? '你切得不錯，' : '試試先滅掉他們中間的據點，'}${b.cut ? '也記得派人守住自己連線的地方。' : '下次可以早一點帶熄火隊出門。'}`}</p><dl>${row('', '你', foeN())}${row('點亮據點', a.lit, b.lit)}${row('讓對方斷線', a.cut, b.cut)}${row('打倒隊伍', a.kill, b.kill)}${row('火被滅掉', a.out, b.out)}${row('勸降隊長', a.turn || 0, b.turn || 0)}</dl><button class="go" id="eAgain">再來一場</button><button class="sec" id="eLog">複製遊玩紀錄</button><button class="sec" id="eHome">回標題</button>`;
+    document.body.classList.add('told'); $('end').classList.add('on'); $('eAgain').onclick = () => start(); $('eHome').onclick = toTitle; $('eLog').onclick = e => copyLog(e.target); }, 4600);
 }
 async function copyLog(b) {
   const txt = `餘燼帝國 v${VERSION}\n` + hist.join('\n') + `\n現在 ${mmss(S.t)}：` + [0, 1].map(o => `${o ? foeN() : '我方'} 據點 ${R.lit(S, o).length}、隊伍 ${S.squads.filter(q => q.own === o).length}、第 ${S.side[o].age + 1} 階、打倒 ${S.side[o].stat.kill}`).join('；'); let ok = false;
@@ -171,7 +180,7 @@ $('act').lastElementChild.onclick = () => { ui.sel.clear(); refresh(); };
 // ---------- 地圖上的手指：點、拖、捏 ----------
 const ptr = new Map(); let drag = null, vel = { x: 0, z: 0 };
 const cv = $('cv');
-cv.addEventListener('pointerdown', e => { sound.init(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }; else if (drag) { drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
+cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }; else if (drag) { drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
 cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p || !drag || !playing) return; p.x = e.clientX; p.y = e.clientY;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) V.zoom = Math.min(1.7, Math.max(.6, drag.z * drag.d / d)); return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return; if (!drag.moved) { drag.moved = true; drag.g = V.pick(e.clientX, e.clientY); return; }
@@ -222,13 +231,22 @@ function overlay(dt) {
 // ---------- 主迴圈 ----------
 let lastT = 0, acc = 0, slow = 0, frames = 0;
 function advance(dt) { acc += dt; while (acc >= .05) { acc -= .05; think(S, 1, mind, .05); R.step(S, .05); if (S.over) break; } events(); }
+// 配樂跟著戰況疊：據點越多弦樂越滿，打起來加鼓和對手的樂器，入夜換長夜，我方大燈塔亮著就是大合奏
+let fightT = -9, mixT = 0;
+function music() {
+  if (S.over) return sound.mix({ amb_fire: .08 }); const n = S.sites.filter(s => s.own === 0 && s.linked && s.busy <= 0).length, war = S.t < fightT, foe = 's_war_' + S.fac[1], day = 's_day_' + S.fac[0], more = 's_grow_' + S.fac[0], quiet = paused ? .5 : 1;
+  const m = S.cyc.night ? { s_night: .8, s_drum: war ? .5 : 0, amb_night: .2, amb_fire: .06 } : R.shining(S, 0) ? { s_beacon: .7, amb_fire: .06 }
+    : war || R.shining(S, 1) ? { [foe]: .75, amb_fire: .06 } : { [day]: .95, [more]: .8 * Math.max(0, Math.min(1, (n - 2) / 4)), amb_fire: .1 };
+  for (const k in m) m[k] *= quiet; sound.mix(m, war ? .5 : 1.6);
+}
 function frame(dt) {
-  if (playing && !paused && !S.over) { advance(dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } }
+  if (!playing && (mixT += dt) > .3) { mixT = 0; sound.mix({ s_title: .9, amb_fire: .1 }); }
+  film(dt); if (playing && !paused && !S.over && !cine) { advance(dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } }
   if (!playing) V.at.x = Math.sin(performance.now() / 9000) * 3;
   if (!drag && playing) { V.at.x += vel.x * dt; V.at.z += vel.z * dt; const k = Math.exp(-dt * 5); vel.x *= k; vel.z *= k; if (pan) { const f = Math.min(1, dt * 7); V.at.z += pan.z * f; pan.z *= 1 - f; if (Math.abs(pan.z) < .05) pan = null; } }
   if (playing && keys.size) { const v = dt * 26 * V.zoom; V.at.x += (keys.has('arrowright') - keys.has('arrowleft')) * v; V.at.z += (keys.has('arrowdown') - keys.has('arrowup')) * v; }
   ui.marks = ui.marks.filter(m => (m.t += dt) < .6);
-  V.frame(S, paused && playing ? 0 : dt, ui); if (playing) { overlay(paused ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); sound.mix(S.cyc.night ? { amb_night: .5, m_gate: .3, amb_fire: .15 } : f.length > 1 ? { amb_fire: .25, m_descent: .3 } : { amb_fire: .3, m_camp: .26 }); } }
+  V.frame(S, paused && playing ? 0 : dt, ui); if (playing) { if (!cine && !outro) overlay(paused ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); if (f.length > 1) fightT = S.t + 5; music(); } }
   toasts = toasts.filter(t => { t.t -= dt; if (t.t < .5) t.b.style.opacity = 0; if (t.t <= 0) { t.b.remove(); return false; } return true; });
 }
 function loop(t) { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; if (raw > 1 || raw <= 0) return; frame(Math.min(.1, raw)); // 跑不動就自動降畫質
@@ -239,12 +257,13 @@ $('bPause').onclick = () => { setPause(!paused); if (paused) toast('暫停中，
 const labels = () => { $('bSnd').textContent = '聲音：' + (pref.snd ? '開' : '關'); $('bQual').textContent = '畫質：' + ['省電', '一般', '細緻'][pref.q]; $('ver').textContent = 'v' + VERSION; for (const b of $('diff').children) b.classList.toggle('on', +b.dataset.d === pref.diff);
   const seg = (id, L, now) => { $(id).innerHTML = L.map(([k, n, off]) => `<button data-v="${k}" class="${k == now ? 'on' : ''}" ${off ? 'disabled' : ''}>${n}</button>`).join(''); }, F = Object.entries(R.FACTION);
   seg('me', F.map(([k, f]) => [k, f.n]), pref.me); seg('foe', F.map(([k, f]) => [k, f.n, k === pref.me]), pref.foe); seg('map', R.MAPS.map((m, i) => [i, m.n]), pref.map); $('about').textContent = `${R.FACTION[pref.me].d}。${R.MAPS[pref.map].n}：${R.MAPS[pref.map].d}。`; };
-for (const id of ['me', 'foe', 'map']) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.disabled) return; pref[id] = id === 'map' ? +b.dataset.v : b.dataset.v; if (id === 'me' && pref.me === pref.foe) pref.foe = Object.keys(R.FACTION).find(k => k !== pref.me); savePref(); labels(); demo(); };
+for (const id of ['me', 'foe', 'map']) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.disabled) return; pref[id] = id === 'map' ? +b.dataset.v : b.dataset.v; if (id === 'me' && pref.me === pref.foe) pref.foe = Object.keys(R.FACTION).find(k => k !== pref.me); savePref(); labels(); demo(); if (id === 'me') sound.pick(pref.me); };
 $('bSnd').onclick = () => { pref.snd = !pref.snd; sound.set(pref.snd); savePref(); labels(); }; $('bQual').onclick = () => { pref.q = (pref.q + 2) % 3; savePref(); resize(); labels(); }; $('bLog').onclick = e => copyLog(e.target); $('bQuit').onclick = () => { store.del(KEY); toTitle(); };
-$('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref.diff = +b.dataset.d; savePref(); labels(); } }; $('bNew').onclick = () => { sound.init(); start(); $('bNew').blur(); }; $('bCont').onclick = () => { sound.init(); const s = store.get(KEY); if (!s || !R.restore(s.S)) { store.del(KEY); toTitle(); return; } start(s); setPause(true); toast('接回上一場，按右上角繼續'); }; $('grow').onclick = () => { if (!me().grow) growPick(); };
+$('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref.diff = +b.dataset.d; savePref(); labels(); } }; $('bNew').onclick = () => { sound.init(pref.me); start(); $('bNew').blur(); }; $('bCont').onclick = () => { sound.init(); const s = store.get(KEY); if (!s || !R.restore(s.S)) { store.del(KEY); toTitle(); return; } start(s); setPause(true); toast('接回上一場，按右上角繼續'); }; $('grow').onclick = () => { if (!me().grow) growPick(); };
 // 電腦鍵盤：方向鍵移動、1～8 選隊伍、A 全選、H 回家、空白鍵暫停、Esc 取消
-const keys = new Set(); addEventListener('keydown', e => { if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(), blocked = ['menu', 'pick', 'end'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
+const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) { e.preventDefault(); return endCine(); } if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(), blocked = ['menu', 'pick', 'end'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
   if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); ui.sel.clear(); refresh(); } else $('bMenu').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, 31); } else if (+k >= 1 && +k <= 8) { const q = mySq()[+k - 1]; if (q) $('chips').querySelector(`[data-q="${q.id}"]`)?.click(); } });
+$('title').addEventListener('pointerdown', () => sound.init(pref.me));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (playing && !S.over) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', save); addEventListener('resize', () => V && resize());
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
