@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0c0a10">
 <title>餘燼帝國</title>
-<meta name="claude:search" content="餘燼帝國是在黑暗大地上點火蓋據點的 3D 即時策略遊戲。火光照到的地方就是領土，玩家選據點用途、練兵、派隊伍，切斷骷髏的火線並滅掉大篝火。手機直式單手操作，一場約十五分鐘。">
+<meta name="claude:search" content="餘燼帝國是在黑暗大地上點火蓋據點的 3D 即時策略遊戲。火光照到的地方就是領土，三個陣營、三張地圖，玩家選據點用途、練兵、派隊伍、勸降敵方隊長，滅掉對方的大篝火或守住大燈塔獲勝。手機和電腦瀏覽器都能玩，一場約十五分鐘。">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{color-scheme:dark;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);
@@ -49,15 +49,21 @@ svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.9;st
 .cost{color:var(--ink)!important;margin-top:2px;font-variant-numeric:tabular-nums}.cost.no{color:var(--bad)!important}.wide{width:100%;padding:11px;font-weight:700;margin-top:8px;background:#7c3516;border-color:var(--fire)}
 .qrow{display:flex;gap:5px;margin-bottom:7px;font-size:13px;color:var(--dim);align-items:center}
 .full{position:fixed;inset:0;display:none;overflow-y:auto;touch-action:pan-y;padding:calc(20px + var(--st)) 20px calc(20px + var(--sb));z-index:5}.full.on{display:flex}.full>div{margin:auto;width:min(400px,100%)}
-#title{background:linear-gradient(#0c0a1070,#0c0a1000 30%,#0c0a1000 45%,#0c0a10ee 76%)}#title>div{margin-bottom:0}
+#title{background:linear-gradient(#0c0a1060,#0c0a1000 22%,#0c0a10b8 46%,#0c0a10f4 66%)}#title>div{margin-bottom:0}
 h1{font:900 clamp(46px,15vw,66px)/1.05 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.04em;color:#ffe3b5;text-shadow:0 0 34px #ff6a1cb0,0 2px 0 #7a2e10}
 .sub{margin:8px 0 18px;font-size:16px;color:var(--ink)}.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}.seg button{padding:10px 4px;font-weight:600}.seg .on{background:#f0c078;color:#2b170b;border-color:#fff0cf}
+.pickrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;align-items:center}.pickrow>span{color:var(--dim);font-size:14px}.pickrow .seg{margin:0}.pickrow .seg button{padding:9px 2px}#about{font-size:13.5px;color:var(--dim);margin:8px 0 12px;min-height:3em}
+#bcn{position:fixed;top:calc(58px + var(--st));left:calc(124px + var(--sl));display:grid;gap:4px}#bcn button{font-size:13px;padding:5px 9px;display:flex;gap:5px;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}#bcn .good{border-color:var(--gold)}#bcn .bad{background:#6b2217f0;border-color:var(--bad)}
+.opt.beacon{width:100%;margin:8px 0 0;border-color:var(--gold)}
 .go{width:100%;padding:14px;font-size:18px;font-weight:800;background:#c4511c;border-color:#ffb070;margin-bottom:8px}.sec{width:100%;padding:12px;margin-bottom:8px;font-weight:600}
 #menu,#pick,#end{background:#0c0a10d8}#menu h2,#pick h2,#end h2{font:900 30px/1.2 "Noto Serif TC","Songti TC",serif;color:#ffe3b5;margin-bottom:8px}
 #menu li{margin:0 0 7px 1.1em;font-size:14.5px}#menu ul{margin-bottom:14px}#pick p,#end p{margin-bottom:12px;color:var(--ink)}#pick .opt{width:100%;margin-bottom:8px;padding:13px}#pick .opt span{font-size:14px}
 #end dl{display:grid;grid-template-columns:1fr auto auto;gap:4px 18px;margin-bottom:16px;font-variant-numeric:tabular-nums}#end dt{color:var(--dim)}#end dd{text-align:right;font-weight:700}
 #load{position:fixed;inset:0;background:#0c0a10;z-index:9;display:grid;place-content:center;text-align:center;gap:14px}#load i{display:block;height:5px;border-radius:3px;width:220px;background:#33262a}#load i b{display:block;height:100%;width:0;border-radius:3px;background:var(--fire)}
-body.menu #top,body.menu #right,body.menu #sky,body.menu #log,body.menu #dock,body.menu #ov{display:none}
+body.menu #top,body.menu #right,body.menu #sky,body.menu #bcn,body.menu #log,body.menu #dock,body.menu #ov{display:none}
+@media(min-width:760px){#dock{right:auto;width:470px;background:none;padding-left:calc(14px + var(--sl))}#top{right:auto;width:520px}#mini{width:112px;height:170px}#grow{width:112px}#title>div{margin:auto auto 0 6vw}.keys{display:block!important}#log{width:300px}}
+.keys{display:none;color:var(--dim);font-size:13.5px;margin-bottom:12px}
+@media(max-height:480px){h1{font-size:40px}#mini{width:62px;height:94px}#sheet p,#about{margin-bottom:4px}.sub{display:none}}
 @media(max-width:350px){.opts{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -65,14 +71,14 @@ body.menu #top,body.menu #right,body.menu #sky,body.menu #log,body.menu #dock,bo
 <body class="menu">
 <canvas id="cv"></canvas><canvas id="ov"></canvas>
 <div id="top"><div class="res" id="rw"></div><div class="res" id="ri"></div><div class="res" id="re"></div><button class="ic" id="bPause" aria-label="暫停"></button><button class="ic" id="bMenu" aria-label="選單"></button></div>
-<div id="sky"></div><div id="log"></div>
+<div id="sky"></div><div id="bcn"></div><div id="log"></div>
 <div id="right"><canvas id="mini" width="148" height="224"></canvas><button id="grow"><i></i><b></b><span></span></button></div>
 <div id="dock"><div id="hint"><span></span><button>不用教了</button></div><div id="sheet"></div><div id="act"><span></span><button>取消</button></div><div id="chips"></div></div>
-<div class="full" id="title"><div><h1>餘燼帝國</h1><p class="sub">火光照得到的地方，就是你的領土。<br>點火蓋據點，切斷骷髏的火線，滅掉他們的大篝火。</p>
-<div class="seg" id="diff"><button data-d="0">輕鬆</button><button data-d="1">普通</button><button data-d="2">困難</button></div>
+<div class="full" id="title"><div><h1>餘燼帝國</h1><p class="sub">火光照得到的地方，就是你的領土。<br>點火蓋據點，切斷對方的火線，滅掉他們的大篝火。</p>
+<div class="pickrow"><span>你是</span><div class="seg" id="me"></div><span>對手</span><div class="seg" id="foe"></div><span>地圖</span><div class="seg" id="map"></div><span>難度</span><div class="seg" id="diff"><button data-d="0">輕鬆</button><button data-d="1">普通</button><button data-d="2">困難</button></div></div><p id="about"></p>
 <button class="sec" id="bCont" hidden>繼續上一場</button><button class="go" id="bNew">點火開始</button></div></div>
-<div class="full" id="menu"><div><h2>暫停中</h2><ul><li>據點要一座接一座連回大篝火。中間那座熄了，後面會跟著慢慢熄滅。</li><li>只有熄火隊能滅火，派他們出去時記得帶人保護。</li><li>盾兵擋弩手，弩手射巨斧，巨斧劈盾兵。</li><li>外面的據點越少，大篝火越容易被滅。</li><li>升級時火會變暗一陣子，對手會趁機打過來。</li><li>長夜裡黑影會啃落單的據點，派一隊去守著，或蓋瞭望塔。</li></ul>
-<button class="go" id="bBack">回到遊戲</button><button class="sec" id="bSnd"></button><button class="sec" id="bQual"></button><button class="sec" id="bLog">複製遊玩紀錄</button><button class="sec" id="bQuit">放棄這場，回標題</button><p id="ver" style="color:var(--dim);font-size:13px;text-align:center"></p></div></div>
+<div class="full" id="menu"><div><h2>暫停中</h2><ul><li>據點要一座接一座連回大篝火。中間那座熄了，後面會跟著慢慢熄滅。</li><li>只有熄火隊能滅火，派他們出去時記得帶人保護。</li><li>盾兵擋弩手，弩手射巨斧，巨斧劈盾兵。</li><li>外面的據點越少，大篝火越容易被滅。</li><li>升級時火會變暗一陣子，對手會趁機打過來。</li><li>打倒的隊長有時會跪在原地，派人去勸降，他就會帶著原本的個性加入你。</li><li>白焰之後，地圖中段的瞭望塔可以改建成大燈塔，守住就贏。</li><li>長夜裡黑影會啃落單的據點，派一隊去守著，或蓋瞭望塔。</li></ul>
+<p class="keys">鍵盤：方向鍵移動，滾輪縮放，1 到 8 選隊伍，A 全選，H 回家，空白鍵暫停，Esc 取消。</p><button class="go" id="bBack">回到遊戲</button><button class="sec" id="bSnd"></button><button class="sec" id="bQual"></button><button class="sec" id="bLog">複製遊玩紀錄</button><button class="sec" id="bQuit">放棄這場，回標題</button><p id="ver" style="color:var(--dim);font-size:13px;text-align:center"></p></div></div>
 <div class="full" id="pick"><div></div></div><div class="full" id="end"><div></div></div>
 <div id="load"><span>正在生火</span><i><b></b></i></div>
 <script type="module" src="main.js"></script>

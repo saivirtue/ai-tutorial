@@ -7,7 +7,8 @@ const rr = (a, b) => a + R() * (b - a);
 const PAL = [
   { wood: 0x8a5a34, dark: 0x5c3a24, light: 0xb98550, stone: 0x8d857c, stone2: 0x6c665f, roof: 0x9a4a30, roof2: 0x8a4029, cloth: 0xe08a2e, cloth2: 0xf4c869, metal: 0x9aa0a8, trim: 0xd9b36a },
   { wood: 0x574a58, dark: 0x3a3140, light: 0x80707e, stone: 0x6f7378, stone2: 0x4c5056, roof: 0x3d4a48, roof2: 0x364240, cloth: 0x4fae6d, cloth2: 0xa8e0a0, metal: 0x707a78, trim: 0xe3dcc4 },
-];
+  { wood: 0x7a4a3a, dark: 0x4a2c2a, light: 0xa8705a, stone: 0x7d6a68, stone2: 0x5a4a4c, roof: 0x7c3050, roof2: 0x6a2946, cloth: 0xc83c78, cloth2: 0xf0a0c0, metal: 0x80787c, trim: 0xe8d4b8 },
+]; // 0 守火人、1 骷髏、2 獸人
 class B { // 建模用的積木箱
   constructor() { this.p = []; this.n = []; this.c = []; this.g = []; }
   add(geo, col, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, o = {}) {
@@ -51,16 +52,19 @@ function gable(b, P, w, h, d, x, y, z, ry = 0) { // 斜屋頂：兩片板＋一�
 }
 const bones = (b, P, n, r) => { for (let i = 0; i < n; i++) { const a = rr(0, 6.28); b.cyl(.06, .16, rr(1.2, 2.2), 5, P.trim, Math.cos(a) * r, .7, Math.sin(a) * r, Math.sin(a) * .5, 0, -Math.cos(a) * .5); } };
 
+const stakes = (b, P, n, r) => { for (let i = 0; i < n; i++) { const a = i / n * 6.283 + .22; if (Math.abs(a - 1.57) < .5) continue; b.cyl(0, .17, 1.9, 5, P.wood, Math.cos(a) * r, .8, Math.sin(a) * r, Math.sin(a) * .35, 0, -Math.cos(a) * .35); } };
+
 const make = {
   home(b, P, own) { // 大篝火：三層石台、四根柱子、旗子
     b.cyl(4.1, 4.4, .4, 12, P.stone2, 0, .2, 0, 0, 0, 0, { j: .08 }).cyl(3.1, 3.35, .4, 12, P.stone, 0, .58, 0, 0, .2, 0, { j: .07 }).cyl(2.1, 2.3, .4, 10, P.stone2, 0, .95, 0, 0, 0, 0, { j: .06 });
     for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; b.rock(.42, P.stone, Math.cos(a) * 1.75, 1.3, Math.sin(a) * 1.75); }
     for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; b.log(.2, 2.3, P, Math.cos(a) * .62, 2, Math.sin(a) * .62, Math.sin(a) * -.55, 0, Math.cos(a) * .55); }
     for (const [x, z] of [[-3.5, -1.9], [3.5, -1.9], [-3.5, 2.1], [3.5, 2.1]]) {
-      if (own) { for (let k = 0; k < 4; k++) b.cyl(.2 - k * .04, .26 - k * .04, 1, 6, P.trim, x * (1 - k * .05), .5 + k * .85, z * (1 - k * .05), z * -.03 * k, 0, x * .03 * k, { j: .05 }); b.cyl(0, .16, .8, 5, P.trim, x * .8, 4.1, z * .8, -z * .1, 0, x * .1); }
+      if (own === 2) { b.log(.36, 3.2, P, x, 1.6, z).box(.95, .8, .8, P.cloth, x, 2.5, z, 0, x * .1, 0, { j: .06 }).box(.2, .16, .1, 0xffd0a0, x - .2, 2.6, z + .42, 0, 0, 0, { glow: 1 }).box(.2, .16, .1, 0xffd0a0, x + .2, 2.6, z + .42, 0, 0, 0, { glow: 1 }); for (const s of [-1, 1]) b.cyl(0, .15, .9, 5, P.trim, x + s * .55, 3.1, z, 0, 0, -s * .5).cyl(0, .09, .4, 5, P.trim, x + s * .2, 2.3, z + .5, .3); } // 圖騰柱
+      else if (own) { for (let k = 0; k < 4; k++) b.cyl(.2 - k * .04, .26 - k * .04, 1, 6, P.trim, x * (1 - k * .05), .5 + k * .85, z * (1 - k * .05), z * -.03 * k, 0, x * .03 * k, { j: .05 }); b.cyl(0, .16, .8, 5, P.trim, x * .8, 4.1, z * .8, -z * .1, 0, x * .1); }
       else { b.box(.75, .5, .75, P.stone2, x, .3, z, 0, .1, 0, { j: .05 }).cyl(.27, .33, 2.6, 8, P.stone, x, 1.7, z, 0, 0, 0, { j: .04 }).box(.72, .26, .72, P.trim, x, 3.1, z).cyl(.34, .2, .3, 7, P.metal, x, 3.38, z).rock(.24, 0xffb45a, x, 3.6, z, { glow: 1 }); }
     }
-    flag(b, P, -2.5, -3.2, 5, .3); flag(b, P, 2.2, -3.4, 5, .1); if (own) bones(b, P, 7, 4.7);
+    flag(b, P, -2.5, -3.2, 5, .3); flag(b, P, 2.2, -3.4, 5, .1); if (own === 1) bones(b, P, 7, 4.7); if (own === 2) stakes(b, P, 14, 5);
     for (let i = 0; i < 4; i++) b.box(1.5 - i * .1, .22, .5, P.stone, 0, .12 + i * .24, 4.6 - i * .5, 0, 0, 0, { j: .03 }); // 台階
   },
   lumber(b, P) { // 伐木場：小木屋、鋸木架、木柴堆
@@ -105,7 +109,17 @@ const make = {
     b.box(3, .2, 3, P.light, 0, 5.5, cz, 0, 0, 0, { j: .03 }); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) { b.box(.42, .85, .12, i % 2 ? P.wood : P.dark, -1.2 + i * .6, 6, cz + s * 1.42).box(.12, .85, .42, i % 2 ? P.wood : P.dark, s * 1.42, 6, cz - 1.2 + i * .6); }
     b.cyl(.75, .4, .6, 8, P.metal, 0, 6, cz); for (let i = 0; i < 4; i++) b.box(.09, 1.3, .09, P.dark, i % 2 ? .3 : -.3, 5.1, cz + 1.05 + (i > 1 ? .02 : 0), .08);
     b.cyl(.52, .52, .12, 9, P.cloth, 0, 4.6, cz + 1.12, 1.5).cyl(.2, .2, .16, 8, P.trim, 0, 4.6, cz + 1.15, 1.5);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * 2.6 + .3; b.cyl(0, .16, 1.5, 5, P.light, Math.cos(a) * 3.2, .7, Math.sin(a) * 2.6 - 1, .3, 0, -Math.cos(a) * .4); } if (own) bones(b, P, 4, 3);
+    for (let i = 0; i < 5; i++) { const a = i / 5 * 2.6 + .3; b.cyl(0, .16, 1.5, 5, P.light, Math.cos(a) * 3.2, .7, Math.sin(a) * 2.6 - 1, .3, 0, -Math.cos(a) * .4); } if (own === 1) bones(b, P, 4, 3);
+  },
+  beacon(b, P, own) { // 大燈塔：石砌高塔、繞塔的階梯、頂上的大火盆
+    hearth(b, P, .9, 4); const cz = -2.9;
+    b.cyl(2.3, 2.6, .7, 10, P.stone2, 0, .35, cz, 0, 0, 0, { j: .1 });
+    for (let k = 0; k < 7; k++) b.cyl(1.55 - k * .12, 1.68 - k * .12, 1.05, 9, k % 2 ? P.stone : P.stone2, 0, 1.2 + k * 1.03, cz, 0, k * .2, 0, { j: .05 });
+    for (let i = 0; i < 20; i++) { const a = i * .42 + .6, y = .8 + i * .33, rad = 1.95 - i * .04; b.box(.75, .14, .5, P.wood, Math.cos(a) * rad, y, cz + Math.sin(a) * rad, 0, -a, 0, { j: .02 }); }
+    for (const y of [2.6, 4.7, 6.8]) b.box(.4, .62, .14, 0xffd890, 0, y, cz + 1.62 - y * .115, -.1, 0, 0, { glow: 1.1 });
+    b.cyl(1.5, .9, .5, 9, P.trim, 0, 8.35, cz).cyl(1.75, 1.35, .7, 9, P.metal, 0, 8.9, cz, 0, .2);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; b.cyl(0, .14, .9, 5, P.trim, Math.cos(a) * 1.65, 9.5, cz + Math.sin(a) * 1.65, Math.sin(a) * .3, 0, -Math.cos(a) * .3); }
+    flag(b, P, -2.4, -4.2, 4, .2); flag(b, P, 2.1, -4.2, 4, .1); if (own === 1) bones(b, P, 5, 3.4); if (own === 2) stakes(b, P, 6, 3.8);
   },
   cold(b, P) { // 還沒點燃的火堆
     for (let i = 0; i < 9; i++) { if (i === 3) continue; const a = i / 9 * 6.283; b.rock(rr(.3, .44), i % 2 ? 0x77726c : 0x5a5650, Math.cos(a) * 1.15, .14, Math.sin(a) * 1.15); }
@@ -135,6 +149,7 @@ export function prop(kind, i = 0) {
   if (kind === 'grass') for (let q = 0; q < 6; q++) { const a = q / 6 * 6.28; b.cyl(0, .05, rr(.35, .6), 3, 0x7d8452, Math.cos(a) * .16, .2, Math.sin(a) * .16, Math.sin(a) * .35, 0, -Math.cos(a) * .35); }
   if (kind === 'relic') { b.cyl(.55, .4, .3, 7, 0xb48a48, 0, .15, 0).cyl(.12, .12, .5, 6, 0xb48a48, 0, .5, 0).cyl(.55, .22, .4, 8, 0xd9b36a, 0, .9, 0).rock(.34, 0xffd890, 0, 1.25, 0, { glow: 1.6, d: 1 }); }
   if (kind === 'ember') { for (let q = 0; q < 5; q++) b.rock(rr(.12, .22), 0xff7a2a, rr(-.35, .35), .14, rr(-.35, .35), { glow: 1.3 }); }
+  if (kind === 'white') { b.cyl(.05, .06, 2.4, 5, 0x6a4a30, 0, 1.2, 0).box(.95, .7, .05, 0xf4ecdc, .5, 2, 0, 0, .15, .06, { j: .04 }); }
   if (kind === 'torch') b.cyl(.05, .07, 1.1, 5, 0x6a4a30, 0, .55, 0).cyl(.12, .08, .2, 6, 0x3a2c24, 0, 1.1, 0);
   return cache[k] = b.geo();
 }
