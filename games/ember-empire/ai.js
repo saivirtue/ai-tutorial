@@ -1,7 +1,7 @@
 // 電腦怎麼想：每隔一小段時間看一次局面，用跟玩家一樣的指令下令。
-// style：'smart'＝骷髏對手；模擬時也拿來代打玩家（'casual' 是比較散漫的打法，'mash' 是亂按）
+// style：'smart'＝電腦對手；模擬時也拿來代打玩家（'casual' 是比較散漫的打法，'mash' 是亂按）
 import * as R from './rules.js';
-const { dist, site, NEI } = R;
+const { dist, site } = R;
 const rand = Math.random;
 export function newMind(style = 'smart') { return { style, t: 0, next: 0, plan: null, wait: 45 }; }
 
@@ -23,17 +23,22 @@ export function think(S, own, M, dt) {
   const maxPosts = M.style === 'smart' ? [6, 8, 10][hard] : 8;
   if (mine.length - 1 + S.workers.filter(w => w.own === own).length < maxPosts && p.wood >= R.buildCost(S, own) && S.workers.filter(w => w.own === own).length < 2) {
     const c = S.sites.filter(s => R.canLight(S, own, s) && !S.workers.some(w => w.own === own && w.to === s.id) && !en.some(e => dist(e, s) < 8))
-      .map(s => ({ s, v: (s.land === 'ruin' ? 9 : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + NEI[s.id].filter(x => site(S, x).own === own).length * 1.5 + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
+      .map(s => ({ s, v: (s.land === 'ruin' ? 9 : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + R.NEI[s.id].filter(x => site(S, x).own === own).length * 1.5 + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
     if (c) { const s = c.s; let t = s.land === 'wood' ? 'lumber' : s.land === 'iron' ? 'forge' : null;
-      const front = his.some(h => NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < 45;
+      const front = his.some(h => R.NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < 45;
       if (!t) t = n('barracks') < 1 ? 'barracks' : front && n('tower') < 3 ? 'tower' : inc.wood < 1.2 ? 'lumber' : inc.iron < 1.6 ? 'forge' : n('barracks') < 3 ? 'barracks' : 'tower';
       R.light(S, own, s.id, t); }
+  }
+  // 大燈塔：白焰、資源夠、局面穩就把最靠後的瞭望塔改建
+  if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > 570 && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
+    const hm = site(S, R.homeId(own)), t = mine.filter(s => R.canBeacon(S, own, s)).sort((x, y) => dist(x, hm) - dist(y, hm))[0];
+    if (t) R.raiseBeacon(S, own, t.id); else if (p.wood > 190 && !mine.some(s => s.type === 'tower' && R.midland(s))) { const s = mine.filter(s => s.linked && R.midland(s) && s.type !== 'home' && s.busy <= 0).sort((x, y) => dist(x, hm) - dist(y, hm))[0]; if (s) R.convert(S, own, s.id, 'tower'); }
   }
   // 練兵：看到對方什麼就練剋他的；要進攻時保持一隊（後期兩隊）熄火隊
   if (R.army(S, own) < R.cap(S, own) && (mine.length > 2 || S.t > 60)) {
     const at = mine.filter(s => s.linked && ['barracks', 'home'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];
     const sn = sq.filter(q => q.k === 'snuff').length + mine.reduce((k, s) => k + s.queue.filter(j => j.k === 'snuff').length, 0);
-    let k; if (sq.length >= 3 && sn < (S.t > 420 || sq.length >= 6 ? 2 : 1)) k = 'snuff';
+    let k; if (sq.length >= 3 && sn < (R.beacon(S, foe) || S.t > 420 || sq.length >= 6 ? 2 : 1)) k = 'snuff';
     else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
     if (at) R.train(S, own, at.id, k);
   }
@@ -54,16 +59,19 @@ export function think(S, own, M, dt) {
   for (const q of hurt) go([q], { site: mine.sort((x, y) => dist(x, q) - dist(y, q))[0].id });
   const r = S.relics.filter(r => r.home < 0 && !r.by && dist(r, site(S, R.homeId(own))) < 62 && !en.some(e => dist(e, r) < 9)).sort((x, y) => dist(x, core[0] || sq[0]) - dist(y, core[0] || sq[0]))[0];
   if (r && S.t > 100 && core.length > 1 && !S.cyc.night && !sq.some(q => q.to.relic || q.carry)) { const q = core.filter(q => q.hp > q.max * 0.7).sort((x, y) => dist(x, r) - dist(y, r))[0]; if (q) { R.order(S, own, [q.id], { relic: r.id }); return; } }
+  // 跪在地上的隊長：近的話派最近的一隊去談
+  const cp = S.caps.filter(c => (c.own === own || p.ember >= R.TALK_COST) && !en.some(e => dist(e, c) < 9) && !sq.some(q => q.to.cap === c.id)).map(c => ({ c, q: core.filter(q => dist(q, c) < c.t * 2.2).sort((x, y) => dist(x, c) - dist(y, c))[0] })).find(x => x.q);
+  if (cp && R.army(S, own) < R.cap(S, own)) { R.order(S, own, [cp.q.id], { cap: cp.c.id }); return; }
   // 進攻：挑「滅掉它，後面斷最多」而且守得最少的那一座；對方升級火變暗時特別想打
-  const fit = free.filter(q => q.hp > q.max * 0.65 && !q.to.relic), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff');
-  if (sn && fit.length >= (dim ? 3 : [5, 4, 4][hard]) && (M.t > M.wait || dim) && !(S.cyc.warned && own === 0)) {
+  const fit = free.filter(q => q.hp > q.max * (R.beacon(S, foe) ? 0.4 : 0.65) && !q.to.relic && !q.to.cap), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff'), bc = R.beacon(S, foe);
+  if (sn && fit.length >= (bc ? 2 : dim ? 3 : [5, 4, 4][hard] - (S.fac[own] === 'orc' ? 1 : 0)) && (M.t > M.wait || dim || bc) && !(S.cyc.warned && own === 0)) {
     const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) : true).map(h => {
       const g = en.filter(e => dist(e, h) < 12), d = Math.min(...mine.map(m => dist(m, h)));
-      return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) - power(g) * 1.6 - d * 0.14 - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
+      return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) + (h.type === 'beacon' ? 25 : bc && R.behind(S, h.id).includes(bc.id) ? 18 : 0) - power(g) * 1.6 - d * 0.14 - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
     }).sort((x, y) => y.v - x.v)[0];
-    if (reach && power(fit) > power(reach.g) * 0.9) { M.plan = { id: reach.h.id, ids: fit.map(q => q.id), t: M.t }; R.order(S, own, M.plan.ids, { site: reach.h.id }); return; }
+    if (reach && power(fit) > power(reach.g) * (bc ? 0.3 : 0.9)) { M.plan = { id: reach.h.id, ids: fit.map(q => q.id), t: M.t }; R.order(S, own, M.plan.ids, { site: reach.h.id }); return; }
   }
-  if (M.t > (M.idle || 0)) { M.idle = M.t + 12; const b = rally(S, own, mine, his); go(free.filter(q => !q.to.relic), { site: b.id }); }
+  if (M.t > (M.idle || 0)) { M.idle = M.t + 12; const b = rally(S, own, mine, his); go(free.filter(q => !q.to.relic && !q.to.cap), { site: b.id }); }
 }
 function rally(S, own, mine, his) { const f = site(S, R.homeId(1 - own)); return mine.filter(s => s.linked).sort((a, b) => dist(a, f) - dist(b, f))[S.cyc.night ? 0 : Math.min(1, mine.length - 1)] || site(S, R.homeId(own)); }
 function mash(S, own) { // 亂按：隨機蓋、隨機練、隨機派
