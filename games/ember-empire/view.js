@@ -7,8 +7,11 @@ import { model, prop } from './models.js';
 import * as R from './rules.js';
 const { GLTFLoader, cloneSkinned } = THREE;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
-// 火的顏色：守火人 橙→藍→白；骷髏一直是鬼火綠，只是越來越亮，才不會認錯
-export const FIRE = [[0xff8a34, 0x5fa8ff, 0xf3ecff], [0x54e07a, 0x8cf05a, 0xd2ff9a]];
+// 火的顏色：守火人 橙→藍→白；骷髏一直是鬼火綠、獸人一直是洋紅，只是越來越亮，才不會認錯
+export const FIRE = { keep: [0xff8a34, 0x5fa8ff, 0xf3ecff], bone: [0x54e07a, 0x8cf05a, 0xd2ff9a], orc: [0xff4a9c, 0xff70c8, 0xffb4ee] };
+export const RING = { keep: 0xffa63e, bone: 0x46d873, orc: 0xff5aa6 }, FI = { keep: 0, bone: 1, orc: 2 };
+const fire = (S, own) => FIRE[S.fac[own]][S.side[own].age];
+const w0 = i => A_KEY.get(i); const A_KEY = new WeakMap(); // 貼圖是不是同一張（同一套素材的武器和身體共用一張圖）
 const LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
 
 export class View {
@@ -25,8 +28,10 @@ export class View {
     this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 } };
     this.mat = this.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
     this.squads = new Map(); this.sites = {}; this.parts = []; this.shotL = []; this.dead = []; this.dirt = 0; this.night = 0;
-    this.ground(); this.scatter(); this.initFx();
+    this.initFx(); this.land();
   }
+  // 換地圖：地面、路、樹、地景重做
+  land() { if (this.map === R.MAP) return; this.map = R.MAP; if (this.world) { this.world.removeFromParent(); this.world.traverse(o => { if (o === this.gm) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } this.world = new THREE.Group(); this.scene.add(this.world); this.edges = null; this.ground(); this.scatter(); this.r.shadowMap.needsUpdate = true; }
   // 讓材質會查光圖：亮度的坡度＝光從哪個方向來，所以火邊的東西有受光面和背光面
   patch(m, glow = false, ground = false) {
     m.onBeforeCompile = s => {
@@ -54,15 +59,15 @@ export class View {
       c.setHex(y > .8 ? 0x4c4650 : 0x5e5149); if (y <= .8) c.lerp(this._g ||= new THREE.Color(0x686a4c), cl(k * .8 + .3, 0, .9)); if (y < .8) { const d = near(x, z), w = road(x, z); if (d < 5.5) c.lerp(new THREE.Color(0x8a7460), .75 - d * .1); else if (w < 1.3) c.lerp(new THREE.Color(0x8a7460), .55); }
       const v = 1 + (Math.sin(x * 12.9 + z * 78.2) * 43758.5 % 1) * .06; for (let q = 0; q < 3; q++) C.push(c.r * v, c.g * v, c.b * v); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, this.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true)); m.receiveShadow = true; this.scene.add(m); this.near = near; this.road = road;
+    const m = new THREE.Mesh(g, this.gmat ||= this.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true)); m.receiveShadow = true; this.gm = m; this.world.add(m); this.near = near; this.road = road;
   }
   scatter() { // 樹、石頭、草：避開據點和道路
     let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0);
     for (const [k, i, n, dn, dr, a, b] of [['pine', 0, 70, 8, 2.6, .8, 1.5], ['pine', 1, 60, 8, 2.6, .7, 1.3], ['dead', 0, 34, 6.5, 2.4, .8, 1.3], ['rock', 0, 46, 6, 2.2, .5, 1.4], ['grass', 0, 260, 4.5, 1.2, .8, 1.6]]) {
       const im = new THREE.InstancedMesh(prop(k, i), this.mat, n); let c = 0, g = 0; while (c < n && g++ < 6000) { const e = k === 'pine' && r() < .55, x = (r() * 2 - 1) * (R.W + (e ? 9 : 3)), z = (r() * 2 - 1) * (R.H + (e ? 9 : 3)); if (this.near(x, z) < dn || this.road(x, z) < dr || (k === 'pine' && !e && r() < .5)) continue; const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0), w = a + r() * (b - a); im.setMatrixAt(c++, M.compose(V(x, o * .85 - .05, z), Q.setFromAxisAngle(Y, r() * 6.28), V(w, w * (.85 + r() * .3), w))); }
-      im.count = c; im.castShadow = k !== 'grass'; im.frustumCulled = false; this.scene.add(im);
+      im.count = c; im.castShadow = k !== 'grass'; im.frustumCulled = false; this.world.add(im);
     }
-    for (const t of R.SITES) if (t.land !== 'home') { const m = new THREE.Mesh(model(t.land), this.mat); m.position.set(t.x, 0, t.z); m.castShadow = true; this.scene.add(m); }
+    for (const t of R.SITES) if (t.land !== 'home') { const m = new THREE.Mesh(model(t.land), this.mat); m.position.set(t.x, 0, t.z); m.castShadow = true; this.world.add(m); }
   }
   // ---------- 特效用的實例網格 ----------
   inst(geo, mat, n, attrs) { const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); const o = { n, i: 0, a: {} }; for (const k in attrs) { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * attrs[k]), attrs[k]); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); o.a[k] = b; } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; this.scene.add(m); o.m = m; o.g = g; o.put = (...v) => { if (o.i >= n) return; let j = 0; for (const k in attrs) { o.a[k].array.set(v[j++], o.i * attrs[k]); } o.i++; }; o.end = () => { g.instanceCount = o.i; for (const k in attrs) o.a[k].needsUpdate = true; o.i = 0; }; return o; }
@@ -80,7 +85,7 @@ export class View {
     this.dc = this.inst(q.clone().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.U, polygonOffset: true, polygonOffsetFactor: -2, vertexShader: `attribute vec4 iP; attribute vec4 iC; attribute vec4 iS; varying vec2 u; varying vec4 c, s; void main(){ u = uv; c = iC; s = iS; float a = iS.y, C = cos(a), S = sin(a); vec3 q = position * vec3(iP.w, 1., iS.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(iP.xyz + vec3(q.x * C + q.z * S, 0., -q.x * S + q.z * C), 1.); }`,
       fragmentShader: `uniform float uT; varying vec2 u; varying vec4 c, s; void main(){ float d = length(u - .5) * 2., a = 0.; if (s.x < .5) a = smoothstep(1., .3, d); else if (s.x < 1.5) a = smoothstep(.8, .87, d) * smoothstep(1., .94, d); else if (s.x < 2.5) { float w = abs(u.y - .5) * 2., f = fract(u.x * s.w - uT * .8); a = (smoothstep(1., .5, w) * .28 + smoothstep(.75, .2, w) * smoothstep(0., .5, f) * smoothstep(1., .75, f)) * smoothstep(0., .06, u.x) * smoothstep(1., .94, u.x); } else a = smoothstep(1., .9, d); gl_FragColor = vec4(c.rgb, a * c.a); }` }), 420, { iP: 4, iC: 4, iS: 4 });
     this.dc.m.renderOrder = 1; this.sp.m.renderOrder = 4; this.fl.m.renderOrder = 3;
-    this.pile = this.pool(prop('ember'), 24); this.torch = this.pool(prop('torch'), 10); this.rel = [0, 1].map(() => { const m = new THREE.Mesh(prop('relic'), this.mat); this.scene.add(m); return m; });
+    this.pile = this.pool(prop('ember'), 24); this.torch = this.pool(prop('torch'), 10); this.white = this.pool(prop('white'), 6); this.rel = [0, 1].map(() => { const m = new THREE.Mesh(prop('relic'), this.mat); this.scene.add(m); return m; });
     this.arrow = this.pool(new THREE.BoxGeometry(.07, .07, .9), 40, new THREE.MeshBasicMaterial({ color: 0xffe6b8 }));
   }
   pool(g, n, m = this.mat) { const im = new THREE.InstancedMesh(g, m, n); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; }
@@ -89,35 +94,38 @@ export class View {
 
   // ---------- 載入角色 ----------
   async load(onP) {
-    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'skel_warrior', 'skel_rogue', 'skel_minion', 'skel_mage', 'm_bluedemon', 'w_blade', 'w_axe', 'w_staff', 'w_crossbow', 'w_shield_large_a', 'h_axe_1handed', 'h_crossbow', 'h_staff'], A = {}; let n = 0;
+    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'skel_warrior', 'skel_rogue', 'skel_minion', 'skel_mage', 'm_bluedemon', 'm_orc', 'm_demon', 'w_blade', 'w_axe', 'w_staff', 'w_crossbow', 'w_shield_large_a', 'h_axe_1handed', 'h_crossbow', 'h_staff'], A = {}; let n = 0;
     const cib = self.createImageBitmap; self.createImageBitmap = undefined; // 讓貼圖走 <img>：有些網頁環境不准用 fetch 讀 blob
-    await Promise.all(names.map(k => L.loadAsync(`assets/${k}.glb`).then(g => { A[k] = g; onP(++n / names.length); }))); self.createImageBitmap = cib;
-    const clip = g => Object.fromEntries(g.animations.map(c => [c.name, c])), H = clip(A.knight), S = clip(A.skel_warrior), D = clip(A.m_bluedemon);
+    await Promise.all(names.map(k => L.loadAsync(`assets/${k}.glb`).then(g => { A[k] = g; const at = /^m_/.test(k) ? 'mon' : /^(w_|skel)/.test(k) ? 'skel' : /barb|axe/.test(k) ? 'barb' : /mage|staff/.test(k) ? 'mage' : /rogue|npc|crossbow/.test(k) ? 'rogue' : k; g.scene.traverse(m => { if (m.material?.map?.image) A_KEY.set(m.material.map.image, at); }); onP(++n / names.length); }))); self.createImageBitmap = cib;
+    const clip = g => Object.fromEntries(g.animations.map(c => [c.name, c])), H = clip(A.knight), S = clip(A.skel_warrior), D = clip(A.m_bluedemon), O = clip(A.m_orc), E = clip(A.m_demon);
     const T = (m, clips, hide, hold, o = {}) => ({ root: this.bake(A, m, hide, hold, o), clips, ...o });
     const hr = 'handslot.r', hl = 'handslot.l';
     this.kinds = {
-      shield0: T('knight', H, [], [], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bow0: T('h_rogue', H, [], [['h_crossbow', hr]], { hit: ['1H_Ranged_Shoot'] }),
-      axe0: T('h_barb', H, ['Barbarian_Round_Shield'], [['h_axe_1handed', hr, 1.5]], { hit: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'] }), snuff0: T('h_mage', H, [], [['h_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Raise', tint: 0xb8dcff }),
-      work0: T('npc', H, [], [], { hit: ['1H_Melee_Attack_Chop'] }),
-      shield1: T('skel_warrior', S, [], [['w_blade', hr], ['w_shield_large_a', hl]], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bow1: T('skel_rogue', S, [], [['w_crossbow', hr]], { hit: ['2H_Ranged_Shoot'] }),
-      axe1: T('skel_minion', S, [], [['w_axe', hr, 1.35]], { hit: ['1H_Melee_Attack_Jump_Chop', '1H_Melee_Attack_Chop'] }), snuff1: T('skel_mage', S, [], [['w_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Summon', tint: 0xb8dcff }),
-      work1: T('skel_minion', S, [], [], { hit: ['1H_Melee_Attack_Chop'], s: .85 }), dark2: T('m_bluedemon', D, [], [], { hit: ['Punch', 'Weapon'], tint: 0x3a2c58, s: .72 }),
+      shieldkeep: T('knight', H, [], [], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowkeep: T('h_rogue', H, [], [['h_crossbow', hr]], { hit: ['1H_Ranged_Shoot'] }),
+      axekeep: T('h_barb', H, ['Barbarian_Round_Shield'], [['h_axe_1handed', hr, 1.5]], { hit: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'] }), snuffkeep: T('h_mage', H, [], [['h_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Raise', tint: 0xb8dcff }),
+      workkeep: T('npc', H, [], [], { hit: ['1H_Melee_Attack_Chop'] }),
+      shieldbone: T('skel_warrior', S, [], [['w_blade', hr], ['w_shield_large_a', hl]], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowbone: T('skel_rogue', S, [], [['w_crossbow', hr]], { hit: ['2H_Ranged_Shoot'] }),
+      axebone: T('skel_minion', S, [], [['w_axe', hr, 1.35]], { hit: ['1H_Melee_Attack_Jump_Chop', '1H_Melee_Attack_Chop'] }), snuffbone: T('skel_mage', S, [], [['w_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Summon', tint: 0xb8dcff }),
+      workbone: T('skel_minion', S, [], [], { hit: ['1H_Melee_Attack_Chop'], s: .85 }), shieldorc: T('m_orc', O, ['Orc_Weapon'], [['w_shield_large_a', 'LowerArm.L', 2.3]], { hit: ['Punch'], s: .62 }), boworc: T('m_demon', E, [], [], { hit: ['Weapon'], tint: 0xffb0a8, s: .56 }),
+      axeorc: T('m_orc', O, [], [], { hit: ['Weapon'], tint: 0xffc890, s: .7 }), snufforc: T('m_bluedemon', D, [], [], { hit: ['Punch'], cast: 'Yes', s: .56 }), workorc: T('m_orc', O, ['Orc_Weapon'], [], { hit: ['Punch'], s: .5 }),
+      dark2: T('m_bluedemon', D, [], [], { hit: ['Punch', 'Weapon'], tint: 0x3a2c58, s: .72 }),
     };
   }
   bake(A, name, hide, hold, o) { // 身體＋帽子＋武器 → 一個有骨架的網格
     const src = cloneSkinned(A[name].scene); src.updateMatrixWorld(true); let sk = null; const list = []; src.traverse(m => { if (m.isMesh && !hide.includes(m.name)) list.push(m); if (m.isSkinnedMesh) sk ||= m.skeleton; });
     for (const [w, bone, s = 1] of hold) { const b = src.getObjectByName(bone.replace('.', '')) || src.getObjectByName(bone), c = A[w].scene.clone(); c.scale.setScalar(s); b.add(c); c.updateMatrixWorld(true); c.traverse(m => { if (m.isMesh) list.push(m); }); }
-    src.updateMatrixWorld(true); const P = [], N = [], U = [], J = [], K = [], G = [], I = []; let map = null; const v = V(), nm = new THREE.Matrix3();
+    src.updateMatrixWorld(true); const P = [], N = [], U = [], J = [], K = [], G = [], I = []; let map = list.find(m => m.material.map)?.material.map || null; const gr = [], maps = []; const v = V(), nm = new THREE.Matrix3();
     for (const m of list) {
-      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, off = P.length / 3; if (m.material.map) map ||= m.material.map; const gl = !m.material.map ? 1 : 0; let M = null, bi = 0;
+      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, off = P.length / 3; if (m.material.map) map ||= m.material.map; const gl = !m.material.map ? 1 : 0, im = m.material.map?.image, st = I.length; let M = null, bi = 0;
       if (!m.isSkinnedMesh) { let b = m.parent; while (b && (bi = sk.bones.indexOf(b)) < 0) b = b.parent; if (!b) continue; M = sk.boneInverses[bi].clone().invert().multiply(b.matrixWorld.clone().invert().multiply(m.matrixWorld)); nm.getNormalMatrix(M); }
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (M) v.applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i); if (M) v.applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); G.push(gl);
         if (M) { J.push(bi, 0, 0, 0); K.push(1, 0, 0, 0); } else { const a = g.attributes.skinIndex, w = g.attributes.skinWeight, t = sk === m.skeleton ? null : m.skeleton.bones; for (const f of ['getX', 'getY', 'getZ', 'getW']) { const j = a[f](i); J.push(t ? Math.max(0, sk.bones.indexOf(t[j])) : j); K.push(w[f](i)); } } }
       const ix = g.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) I.push(off + (ix ? ix.getX(i) : i));
+      const same = !im || w0(im) === w0(map.image) ? map : m.material.map; let mi = maps.indexOf(same); if (mi < 0) mi = maps.push(same) - 1; gr.push([st, I.length - st, mi]);
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(G, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(G, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I); if (maps.length > 1) for (const a of gr) g.addGroup(...a);
     for (const m of list) m.removeFromParent();
-    const mat = this.patch(new THREE.MeshLambertMaterial({ map, color: o.tint || 0xffffff }), true), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; src.add(mesh); mesh.bind(sk, new THREE.Matrix4()); return src;
+    const mats = maps.map(map => this.patch(new THREE.MeshLambertMaterial({ map, color: o.tint || 0xffffff }), true)), mesh = new THREE.SkinnedMesh(g, mats.length > 1 ? mats : mats[0]); mesh.frustumCulled = false; src.add(mesh); mesh.bind(sk, new THREE.Matrix4()); return src;
   }
   char(kind) { const K = this.kinds[kind], root = cloneSkinned(K.root), c = { root, K, mx: new THREE.AnimationMixer(root), acts: {}, cur: '', x: 0, z: 0, face: 0, lock: 0, ph: Math.random() }; root.scale.setScalar((K.s || 1) * .95); this.scene.add(root); this.play(c, 'Idle'); c.mx.update(Math.random() * 2); return c; }
   play(c, n, once = false, ts = 1) { if (!c.K.clips[n]) n = { Running_A: 'Run', Death_A: 'Death' }[n] || 'Idle'; if (!once && c.cur === n) return; const a = c.acts[n] ||= c.mx.clipAction(c.K.clips[n]); a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.timeScale = ts; a.fadeIn(.14).play(); if (c.act && c.act !== a) c.act.fadeOut(.14); c.act = a; c.cur = n; if (once) c.lock = c.K.clips[n].duration / ts * .92; }
@@ -129,7 +137,7 @@ export class View {
     const cx = x + LX / 2, cz = z + LZ / 2, x0 = Math.max(0, cx - r | 0), x1 = Math.min(LX - 1, Math.ceil(cx + r)), z0 = Math.max(0, cz - r | 0), z1 = Math.min(LZ - 1, Math.ceil(cz + r)), a = this.lm, ir = 1 / (r * r);
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const d = ((i + .5 - cx) ** 2 + (j + .5 - cz) ** 2) * ir; if (d >= 1) continue; const f = (1 - d) * (1 - d) * k, o = (j * LX + i) * 4; a[o] += col.r * f; a[o + 1] += col.g * f; a[o + 2] += col.b * f; a[o + 3] = Math.max(a[o + 3], f); }
   }
-  reset() { for (const v of this.squads.values()) v.m.forEach(c => this.drop(c)); this.squads.clear(); this.dead.forEach(c => this.drop(c)); this.dead = []; this.parts = []; this.shotL = []; for (const k in this.sites) { this.sites[k].m?.removeFromParent(); } this.sites = {}; }
+  reset() { this.land(); for (const v of this.squads.values()) v.m.forEach(c => this.drop(c)); this.squads.clear(); this.dead.forEach(c => this.drop(c)); this.dead = []; this.parts = []; this.shotL = []; for (const k in this.sites) { this.sites[k].m?.removeFromParent(); } this.sites = {}; }
   frame(S, dt, ui) {
     const T = this.U.uT.value += dt, c1 = this._c ||= new THREE.Color(), M = this._m ||= new THREE.Matrix4(), Q = this._q ||= new THREE.Quaternion(), Y = V(0, 1, 0);
     this.night = lerp(this.night, S.cyc.night ? 1 : 0, 1 - Math.exp(-dt * 1.4)); const N = this.night, du = S.cyc.warned ? .35 : 0;
@@ -137,13 +145,14 @@ export class View {
     this.lm.fill(0);
     // 據點
     for (const s of S.sites) {
-      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + s.own; const g = s.own >= 0 ? FIRE[s.own][S.side[s.own].age] : 0;
-      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.type, Math.max(0, s.own)), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
+      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + s.own; const g = s.own >= 0 ? fire(S, s.own) : 0;
+      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.type, s.own < 0 ? 0 : FI[S.fac[s.own]]), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
       if (v.pop < 1) { v.pop = Math.min(1, v.pop + dt * 1.6); const k = 1 - (1 - v.pop) ** 3; v.m.scale.set(1, k * (1 + Math.sin(k * 3.14) * .15), 1); if (v.pop === 1) this.r.shadowMap.needsUpdate = true; }
       const mx = s.own >= 0 ? R.fireMax(S, s) : 1; v.f = lerp(v.f, s.own < 0 ? 0 : cl(s.fire / mx, .08, 1), 1 - Math.exp(-dt * 4)); v.r = lerp(v.r || 0, R.radius(S, s), 1 - Math.exp(-dt * 2.5));
       if (s.own < 0) { if (v.f > .02) this.light(s.x, s.z, 3, c1.setHex(0x553322), v.f); continue; }
-      const dim = S.side[s.own].grow > 0 ? .5 : 1, home = s.type === 'home'; c1.setHex(g); this.light(s.x, s.z, Math.max(2, v.r), c1.lerp(this._w ||= new THREE.Color(0xffe8d0), s.own ? .3 : .12), (s.own ? .72 : 1) * (home ? 1 : .85) * (.45 + .55 * v.f) * (dim < 1 ? .7 : 1) * (1 + Math.sin(T * 9 + s.x) * .03)); c1.setHex(g);
+      const dim = S.side[s.own].grow > 0 ? .5 : 1, home = s.type === 'home'; c1.setHex(g); this.light(s.x, s.z, Math.max(2, v.r), c1.lerp(this._w ||= new THREE.Color(0xffe8d0), S.fac[s.own] === 'keep' ? .12 : .3), (S.fac[s.own] === 'keep' ? 1 : .72) * (home ? 1 : .85) * (.45 + .55 * v.f) * (dim < 1 ? .7 : 1) * (1 + Math.sin(T * 9 + s.x) * .03)); c1.setHex(g);
       const sz = (home ? 4.4 : 2.3) * (.4 + .6 * v.f) * (dim < 1 ? .62 : 1), ph = (s.x * .37 + s.z * .13) % 1; this.fl.put([s.x, home ? 1.4 : .25, s.z, sz], [c1.r, c1.g, c1.b, Math.abs(ph)]); if (home) this.fl.put([s.x + .5, 1.4, s.z + .2, sz * .66], [c1.r, c1.g, c1.b, .37]);
+      if (s.type === 'beacon' && s.busy <= 0) { this.fl.put([s.x, 9, s.z - 2.9, 4.6 * (.5 + .5 * v.f)], [c1.r, c1.g, c1.b, .7]); this.fl.put([s.x + .3, 9, s.z - 2.7, 3], [c1.r, c1.g, c1.b, .2]); this.sp.put([s.x, 11, s.z - 2.9, 22], [c1.r, c1.g, c1.b, .45 + Math.sin(T * 3) * .06]); if (s.linked) this.light(s.x, s.z, 80, c1, .13); for (let k = 0; k < 2; k++) { const r = 6 + (T * 7 + k * 14) % 28; this.dc.put([s.x, .1, s.z, r * 2], [c1.r, c1.g, c1.b, .5 * (1 - r / 34)], [1, 0, r * 2, 0]); } }
       if (s.type === 'tower') this.fl.put([s.x, 6.2, s.z - 2.7, 1.5 * (.4 + .6 * v.f)], [c1.r, c1.g, c1.b, .7]);
       this.sp.put([s.x, home ? 3 : 1.2, s.z, home ? 11 : 6], [c1.r, c1.g, c1.b, .3 * v.f * dim]);
       if (Math.random() < dt * (home ? 9 : 3) * v.f) this.dot(s.x + Math.random() - .5, home ? 3 : 1, s.z + Math.random() - .5, (Math.random() - .5) * .8, 1.6 + Math.random() * 1.6, (Math.random() - .5) * .8, 1.6, .16, g);
@@ -152,7 +161,7 @@ export class View {
     }
     // 據點連線
     for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), both = a.own >= 0 && a.own === b.own, L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
-      if (both) { const on = a.linked && b.linked; c1.setHex(on ? FIRE[a.own][S.side[a.own].age] : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
+      if (both) { const on = a.linked && b.linked; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
       const flip = both && R.dist(a, R.site(S, R.homeId(a.own))) > R.dist(b, R.site(S, R.homeId(a.own))) ? Math.PI : 0; this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
     // 隊伍、點火人、黑影
     const live = new Set(), upd = (e, kind, n) => { live.add(e.id); let v = this.squads.get(e.id); if (!v) { v = { m: [], kind, x: e.x, z: e.z }; this.squads.set(e.id, v); }
@@ -166,19 +175,21 @@ export class View {
         if (c.lock <= 0) { if (e.act === 'hit' || e.act === 'work') { this.play(c, K.hit[Math.random() * K.hit.length | 0], true, .95 + Math.random() * .25); } else if (e.act === 'cast') this.play(c, K.cast, true, 1); else this.play(c, run ? 'Running_A' : 'Idle'); } else if (run && !mel && e.act === 'run') c.lock = Math.min(c.lock, .1);
         c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.face; if (this.on(c.x, c.z)) c.mx.update(dt);
         this.dc.put([c.x, .07, c.z, 1.5], [0, 0, 0, .42], [0, 0, 1.5, 0]); }); };
-    for (const q of S.squads) { const n = R.members(q), v = upd(q, q.k + q.own, n); walk(q, v, n); if (!v.vis) continue; const sel = ui.sel.has(q.id); c1.setHex(q.own ? 0x46d873 : 0xffa63e);
+    for (const q of S.squads) { const n = R.members(q), v = upd(q, q.k + q.fac, n); walk(q, v, n); if (!v.vis) continue; const sel = ui.sel.has(q.id); c1.setHex(RING[S.fac[q.own]]);
       this.dc.put([q.x, .08, q.z, 4.4], [c1.r, c1.g, c1.b, sel ? .28 : .1], [3, 0, 4.4, 0]); this.dc.put([q.x, .09, q.z, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4], sel ? [1, .97, .85, 1] : [c1.r, c1.g, c1.b, .75], [1, 0, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4, 0]);
-      this.light(q.x, q.z, 5.5, c1.setHex(q.own ? 0x3c9a5c : 0xd07a38), q.own ? .16 : .42);
+      this.light(q.x, q.z, 5.5, c1.setHex(RING[S.fac[q.own]]), q.own ? .14 : .36);
       if (q.act === 'cast' && Math.random() < dt * 26) { const s = R.site(S, q.to.site || 'o'), a = v.m[Math.random() * v.m.length | 0]; if (a) { const k = 1.7; this.dot(a.x, 1.7, a.z, (s.x - a.x) * k, 1.6, (s.z - a.z) * k, .62, .6, 0x4aa8e8, 4); } }
-      if (sel) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to, L = R.dist(q, t); if (L > 5) this.dc.put([(q.x + t.x) / 2, .12, (q.z + t.z) / 2, L - 2], [1, .95, .8, .55], [2, -Math.atan2(t.z - q.z, t.x - q.x), .5, L / 2]); } }
-    let tn = 0; for (const w of S.workers) { const v = upd(w, 'work' + w.own, 1); walk({ ...w, foe: 0 }, v, 1); if (!v.vis) continue; const c = v.m[0]; c1.setHex(FIRE[w.own][S.side[w.own].age]); this.torch.setMatrixAt(tn++, M.makeTranslation(c.x + .45, .9, c.z + .2)); this.fl.put([c.x + .45, 1.95, c.z + .2, .75], [c1.r, c1.g, c1.b, .3]); this.light(c.x, c.z, 5, c1, .5); if (w.prog) { this.fl.put([R.site(S, w.to).x, .2, R.site(S, w.to).z, 1.7 * w.prog / R.BUILD_T], [c1.r, c1.g, c1.b, .5]); } }
+      if (sel) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to.cap ? S.caps.find(c => c.id === q.to.cap) || q : q.to, L = R.dist(q, t); if (L > 5) this.dc.put([(q.x + t.x) / 2, .12, (q.z + t.z) / 2, L - 2], [1, .95, .8, .55], [2, -Math.atan2(t.z - q.z, t.x - q.x), .5, L / 2]); } }
+    let tn = 0; for (const w of S.workers) { const v = upd(w, 'work' + S.fac[w.own], 1); walk({ ...w, foe: 0 }, v, 1); if (!v.vis) continue; const c = v.m[0]; c1.setHex(fire(S, w.own)); this.torch.setMatrixAt(tn++, M.makeTranslation(c.x + .45, .9, c.z + .2)); this.fl.put([c.x + .45, 1.95, c.z + .2, .75], [c1.r, c1.g, c1.b, .3]); this.light(c.x, c.z, 5, c1, .5); if (w.prog) { this.fl.put([R.site(S, w.to).x, .2, R.site(S, w.to).z, 1.7 * w.prog / R.BUILD_T], [c1.r, c1.g, c1.b, .5]); } }
     this.torch.count = tn; this.torch.instanceMatrix.needsUpdate = true;
+    let wn = 0; for (const c of S.caps) { const v = upd({ ...c, own: 2 }, c.k + c.fac, 1); walk({ ...c, foe: 0, act: 'idle', face: .3 }, v, 1); v.m[0].root.rotation.x = .3; v.m[0].root.position.y = -.25; this.white.setMatrixAt(wn++, M.makeTranslation(c.x + .9, 0, c.z - .2)); this.dc.put([c.x, .09, c.z, 3.4], [1, .96, .84, .6 + .3 * Math.sin(T * 4)], [1, 0, 3.4, 0]); this.light(c.x, c.z, 4, c1.setHex(0xfff0d8), .35); }
+    this.white.count = wn; this.white.instanceMatrix.needsUpdate = true;
     for (const m of S.shadows) { const v = upd(m, 'dark2', 1); walk({ ...m, foe: 0 }, v, 1); if (Math.random() < dt * 9) this.dot(m.x + Math.random() - .5, .6 + Math.random() * 1.5, m.z + Math.random() - .5, 0, .9, 0, 1, .9, 0x3a1c66); this.sp.put([m.x, 1.6, m.z + .3, 3.2], [.35, .12, .6, .5]); }
     for (const [id, v] of this.squads) if (!live.has(id)) { v.m.forEach(c => v.vis ? this.kill(c) : this.drop(c)); this.squads.delete(id); }
     this.dead = this.dead.filter(c => { c.gone += dt; c.mx.update(dt); c.root.position.set(c.x, -Math.max(0, c.gone - 1.6) * .8, c.z); if (c.gone > 3.4) { this.drop(c); return false; } return true; });
     // 飛箭與火球
     for (const s of S.shots) { const t = foe(s.id); if (!t) continue; const v = s.from && this.squads.get(s.from), n = v ? v.m.length : 1; if (v && !v.vis) continue; for (let i = 0; i < n; i++) { const a = v ? v.m[i] : s; this.shotL.push({ x: a.x, y: s.y, z: a.z, tx: t.x + (Math.random() - .5) * 1.2, tz: t.z + (Math.random() - .5) * 1.2, t: -i * .07, d: s.from ? .3 : .45, own: s.own, ball: !s.from }); } } S.shots.length = 0;
-    let an = 0; this.shotL = this.shotL.filter(s => { s.t += dt; if (s.t < 0) return true; const k = s.t / s.d; if (k >= 1) { this.burst(s.tx, 1, s.tz, s.ball ? 7 : 2, s.ball ? FIRE[s.own][S.side[s.own].age] : 0xffd090, 2.5, .22); return false; } const y = lerp(s.y, 1, k) + Math.sin(k * 3.14) * (s.ball ? 1.6 : .5), x = lerp(s.x, s.tx, k), z = lerp(s.z, s.tz, k); if (s.ball) { c1.setHex(FIRE[s.own][S.side[s.own].age]); this.sp.put([x, y, z, 1.5], [c1.r, c1.g, c1.b, 1.4]); } else if (an < 40) this.arrow.setMatrixAt(an++, M.compose(V(x, y, z), Q.setFromAxisAngle(Y, Math.atan2(s.tx - s.x, s.tz - s.z)), V(1, 1, 1))); return true; });
+    let an = 0; this.shotL = this.shotL.filter(s => { s.t += dt; if (s.t < 0) return true; const k = s.t / s.d; if (k >= 1) { this.burst(s.tx, 1, s.tz, s.ball ? 7 : 2, s.ball ? fire(S, s.own) : 0xffd090, 2.5, .22); return false; } const y = lerp(s.y, 1, k) + Math.sin(k * 3.14) * (s.ball ? 1.6 : .5), x = lerp(s.x, s.tx, k), z = lerp(s.z, s.tz, k); if (s.ball) { c1.setHex(fire(S, s.own)); this.sp.put([x, y, z, 1.5], [c1.r, c1.g, c1.b, 1.4]); } else if (an < 40) this.arrow.setMatrixAt(an++, M.compose(V(x, y, z), Q.setFromAxisAngle(Y, Math.atan2(s.tx - s.x, s.tz - s.z)), V(1, 1, 1))); return true; });
     this.arrow.count = an; this.arrow.instanceMatrix.needsUpdate = true;
     let pn = 0; for (const p of S.piles) { if (pn < 24) this.pile.setMatrixAt(pn++, M.makeTranslation(p.x, 0, p.z)); this.sp.put([p.x, .5, p.z, 2.2 + Math.sin(T * 3 + p.x) * .3], [1, .42, .12, .55]); if (Math.random() < dt * 2) this.dot(p.x, .3, p.z, 0, 1.2, 0, 1.2, .14, 0xff8a3a); } this.pile.count = pn; this.pile.instanceMatrix.needsUpdate = true;
     S.relics.forEach((r, i) => { const m = this.rel[i]; let x = r.x, y = 0, z = r.z; if (r.home >= 0) { const h = R.site(S, R.homeId(r.home)); x = h.x + (i ? 4.9 : -4.9); z = h.z; } else if (r.by) y = 2.6; m.position.set(x, y + .12 + Math.sin(T * 2 + i) * .1, z); m.rotation.y = T * .6; this.sp.put([x, y + 1.4, z, 4], [1, .72, .32, .6]); this.light(x, z, 6, c1.setHex(0xffc060), .5); });
