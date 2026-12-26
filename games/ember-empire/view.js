@@ -1,0 +1,198 @@
+// 畫面。重點：
+// 1. 火光不是用燈，是一張跟地圖一樣大的「光圖」，每一格記有多亮、什麼顏色，所有材質都去查它。
+//    所以幾十座火堆同時亮著，成本跟一座一樣；光圖照到哪裡，領土就到哪裡。
+// 2. 角色的身體、帽子、武器先合成一個網格，一個人只畫一次。
+import * as THREE from './vendor/three.bundle.js';
+import { model, prop } from './models.js';
+import * as R from './rules.js';
+const { GLTFLoader, cloneSkinned } = THREE;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
+// 火的顏色：守火人 橙→藍→白；骷髏一直是鬼火綠，只是越來越亮，才不會認錯
+export const FIRE = [[0xff8a34, 0x5fa8ff, 0xf3ecff], [0x54e07a, 0x8cf05a, 0xd2ff9a]];
+const LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
+
+export class View {
+  constructor(cv) {
+    this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+    this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.2;
+    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
+    this.scene = new THREE.Scene(); this.bg = new THREE.Color(0x15121f); this.scene.background = this.bg; this.scene.fog = new THREE.Fog(0x15121f, 60, 130);
+    this.cam = new THREE.PerspectiveCamera(38, 1, 1, 240); this.at = V(0, 0, 30); this.zoom = 1; this.q = 2; this.shake = 0;
+    this.hemi = new THREE.HemisphereLight(0x9aa6d8, 0x4a3a3c, 1.0); this.moon = new THREE.DirectionalLight(0xb9c4ff, 1.35); this.moon.position.set(-34, 60, 18); this.moon.castShadow = true;
+    const sc = this.moon.shadow.camera; sc.left = -46; sc.right = 46; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 160; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.002; this.moon.shadow.normalBias = 0.05;
+    this.scene.add(this.hemi, this.moon, this.moon.target);
+    this.lm = new Float32Array(LX * LZ * 4); this.lb = new Uint8Array(LX * LZ * 4); this.lt = new THREE.DataTexture(this.lb, LX, LZ); this.lt.minFilter = this.lt.magFilter = THREE.LinearFilter; this.lt.needsUpdate = true;
+    this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 } };
+    this.mat = this.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
+    this.squads = new Map(); this.sites = {}; this.parts = []; this.shotL = []; this.dead = []; this.dirt = 0; this.night = 0;
+    this.ground(); this.scatter(); this.initFx();
+  }
+  // 讓材質會查光圖：亮度的坡度＝光從哪個方向來，所以火邊的東西有受光面和背光面
+  patch(m, glow = false, ground = false) {
+    m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, this.U);
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;\n${glow ? 'attribute float aGlow; varying float vGl;' : ''}`)
+        .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvWP = (modelMatrix * wq).xyz;\n${glow ? 'vGl = aGlow;' : ''}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform sampler2D uLM; uniform float uFl, uT; ${glow ? 'varying float vGl;' : ''}
+        vec4 lmAt(vec2 p){ return texture2D(uLM, (p + vec2(${LX / 2}.0, ${LZ / 2}.0)) / vec2(${LX}.0, ${LZ}.0)); }`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { vec4 L = lmAt(vWP.xz); float gx = lmAt(vWP.xz + vec2(1.2,0.)).a - lmAt(vWP.xz - vec2(1.2,0.)).a, gz = lmAt(vWP.xz + vec2(0.,1.2)).a - lmAt(vWP.xz - vec2(0.,1.2)).a;
+          vec3 wn = inverseTransformDirection(normal, viewMatrix), ld = normalize(vec3(gx * 5.0, 0.55, gz * 5.0));
+          float nd = 0.3 + 0.85 * max(dot(wn, ld), 0.0);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * L.rgb * nd * 2.7 * uFl;
+          ${ground ? `float e = smoothstep(0.035, 0.06, L.a) * (1.0 - smoothstep(0.06, 0.115, L.a)); reflectedLight.indirectDiffuse += normalize(L.rgb + 0.001) * e * 0.20 * (0.75 + 0.25 * sin(uT * 1.5 + (vWP.x + vWP.z) * 0.7));` : ''} }`);
+      if (glow) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vGl * (1.15 + 0.2 * sin(uT * 5.0 + vWP.x * 3.0));`);
+    };
+    m.customProgramCacheKey = () => 'lm' + glow + ground; return m;
+  }
+  ground() {
+    const g = new THREE.PlaneGeometry(150, 190, 100, 126).toNonIndexed(); g.rotateX(-Math.PI / 2); const P = g.attributes.position, C = [], c = new THREE.Color(), n = (x, z) => Math.sin(x * .31 + z * .17) * .5 + Math.sin(x * .13 - z * .29 + 2) * .5 + Math.sin(x * .71 + z * .53) * .22;
+    const near = (x, z) => { let d = 99; for (const s of R.SITES) d = Math.min(d, Math.hypot(s.x - x, s.z - z)); return d; };
+    const road = (x, z) => { let d = 9; for (const [a, b] of this.edges ||= R.EDGES.map(e => e.map(i => R.SITES.find(s => s.id === i)))) { const vx = b.x - a.x, vz = b.z - a.z, t = cl(((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz), 0, 1); d = Math.min(d, Math.hypot(a.x + vx * t - x, a.z + vz * t - z)); } return d; };
+    for (let i = 0; i < P.count; i++) { let x = P.getX(i), z = P.getZ(i); const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0); P.setXYZ(i, x + n(z, x) * .5, o > 0 ? Math.min(13, o * .9 + n(x * 2, z * 2) * Math.min(3, o * .5)) : n(x, z) * .12 * cl(near(x, z) - 4, 0, 1), z + n(x, z) * .4); }
+    for (let i = 0; i < P.count; i += 3) { const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3, y = P.getY(i), k = n(x * 1.7, z * 1.7);
+      c.setHex(y > .8 ? 0x4c4650 : 0x5e5149); if (y <= .8) c.lerp(this._g ||= new THREE.Color(0x686a4c), cl(k * .8 + .3, 0, .9)); if (y < .8) { const d = near(x, z), w = road(x, z); if (d < 5.5) c.lerp(new THREE.Color(0x8a7460), .75 - d * .1); else if (w < 1.3) c.lerp(new THREE.Color(0x8a7460), .55); }
+      const v = 1 + (Math.sin(x * 12.9 + z * 78.2) * 43758.5 % 1) * .06; for (let q = 0; q < 3; q++) C.push(c.r * v, c.g * v, c.b * v); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, this.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true)); m.receiveShadow = true; this.scene.add(m); this.near = near; this.road = road;
+  }
+  scatter() { // 樹、石頭、草：避開據點和道路
+    let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0);
+    for (const [k, i, n, dn, dr, a, b] of [['pine', 0, 70, 8, 2.6, .8, 1.5], ['pine', 1, 60, 8, 2.6, .7, 1.3], ['dead', 0, 34, 6.5, 2.4, .8, 1.3], ['rock', 0, 46, 6, 2.2, .5, 1.4], ['grass', 0, 260, 4.5, 1.2, .8, 1.6]]) {
+      const im = new THREE.InstancedMesh(prop(k, i), this.mat, n); let c = 0, g = 0; while (c < n && g++ < 6000) { const e = k === 'pine' && r() < .55, x = (r() * 2 - 1) * (R.W + (e ? 9 : 3)), z = (r() * 2 - 1) * (R.H + (e ? 9 : 3)); if (this.near(x, z) < dn || this.road(x, z) < dr || (k === 'pine' && !e && r() < .5)) continue; const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0), w = a + r() * (b - a); im.setMatrixAt(c++, M.compose(V(x, o * .85 - .05, z), Q.setFromAxisAngle(Y, r() * 6.28), V(w, w * (.85 + r() * .3), w))); }
+      im.count = c; im.castShadow = k !== 'grass'; im.frustumCulled = false; this.scene.add(im);
+    }
+    for (const t of R.SITES) if (t.land !== 'home') { const m = new THREE.Mesh(model(t.land), this.mat); m.position.set(t.x, 0, t.z); m.castShadow = true; this.scene.add(m); }
+  }
+  // ---------- 特效用的實例網格 ----------
+  inst(geo, mat, n, attrs) { const g = new THREE.InstancedBufferGeometry(); g.index = geo.index; for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); const o = { n, i: 0, a: {} }; for (const k in attrs) { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * attrs[k]), attrs[k]); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); o.a[k] = b; } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; this.scene.add(m); o.m = m; o.g = g; o.put = (...v) => { if (o.i >= n) return; let j = 0; for (const k in attrs) { o.a[k].array.set(v[j++], o.i * attrs[k]); } o.i++; }; o.end = () => { g.instanceCount = o.i; for (const k in attrs) o.a[k].needsUpdate = true; o.i = 0; }; return o; }
+  initFx() {
+    const q = new THREE.PlaneGeometry(1, 1);
+    // 火焰：永遠面向鏡頭的一張紙，形狀用雜訊算
+    this.fl = this.inst(q, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: this.U, vertexShader: `attribute vec4 iP; attribute vec4 iC; varying vec2 u; varying vec4 c; void main(){ u = uv; c = iC; vec4 p = modelViewMatrix * vec4(iP.xyz, 1.); p.xy += vec2(position.x * iP.w * .95, (position.y + .5) * iP.w * 1.5); p.z += .8; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform float uT; varying vec2 u; varying vec4 c; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      void main(){ float t = uT * 1.6 + c.a * 17.; vec2 p = vec2((u.x - .5) * 2., u.y); float w = n(vec2(p.x * 2.4 + c.a * 9., p.y * 2.6 - t * 1.7)) * .65 + n(vec2(p.x * 5., p.y * 5. - t * 2.9)) * .35; p.x += (w - .5) * .75 * p.y;
+        float body = (1. - pow(p.y, .8)) * (.55 + .5 * smoothstep(0., .2, p.y)); float d = body - abs(p.x) + (w - .55) * .5 * (.3 + p.y); float a = smoothstep(0., .1, d) * smoothstep(0., .06, p.y), k = smoothstep(.12, .55, d + .2 * (1. - p.y));
+        vec3 col = mix(c.rgb * .85, mix(c.rgb, vec3(1., .95, .8), .75) * 1.5, k); gl_FragColor = vec4(col * a, a); }` }), 90, { iP: 4, iC: 4 });
+    // 光暈、火星、煙
+    this.sp = this.inst(q, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 iP; attribute vec4 iC; varying vec2 u; varying vec4 c; void main(){ u = uv - .5; c = iC; vec4 p = modelViewMatrix * vec4(iP.xyz, 1.); p.xy += position.xy * iP.w; gl_Position = projectionMatrix * p; }`, fragmentShader: `varying vec2 u; varying vec4 c; void main(){ float d = length(u) * 2.; gl_FragColor = vec4(c.rgb * pow(max(0., 1. - d), 1.6) * c.a, 1.); }` }), 700, { iP: 4, iC: 4 });
+    // 貼地的圖案：0 影子 1 圈 2 光點線（據點連線）3 實心淡圓
+    this.dc = this.inst(q.clone().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.U, polygonOffset: true, polygonOffsetFactor: -2, vertexShader: `attribute vec4 iP; attribute vec4 iC; attribute vec4 iS; varying vec2 u; varying vec4 c, s; void main(){ u = uv; c = iC; s = iS; float a = iS.y, C = cos(a), S = sin(a); vec3 q = position * vec3(iP.w, 1., iS.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(iP.xyz + vec3(q.x * C + q.z * S, 0., -q.x * S + q.z * C), 1.); }`,
+      fragmentShader: `uniform float uT; varying vec2 u; varying vec4 c, s; void main(){ float d = length(u - .5) * 2., a = 0.; if (s.x < .5) a = smoothstep(1., .3, d); else if (s.x < 1.5) a = smoothstep(.8, .87, d) * smoothstep(1., .94, d); else if (s.x < 2.5) { float w = abs(u.y - .5) * 2., f = fract(u.x * s.w - uT * .8); a = (smoothstep(1., .5, w) * .28 + smoothstep(.75, .2, w) * smoothstep(0., .5, f) * smoothstep(1., .75, f)) * smoothstep(0., .06, u.x) * smoothstep(1., .94, u.x); } else a = smoothstep(1., .9, d); gl_FragColor = vec4(c.rgb, a * c.a); }` }), 420, { iP: 4, iC: 4, iS: 4 });
+    this.dc.m.renderOrder = 1; this.sp.m.renderOrder = 4; this.fl.m.renderOrder = 3;
+    this.pile = this.pool(prop('ember'), 24); this.torch = this.pool(prop('torch'), 10); this.rel = [0, 1].map(() => { const m = new THREE.Mesh(prop('relic'), this.mat); this.scene.add(m); return m; });
+    this.arrow = this.pool(new THREE.BoxGeometry(.07, .07, .9), 40, new THREE.MeshBasicMaterial({ color: 0xffe6b8 }));
+  }
+  pool(g, n, m = this.mat) { const im = new THREE.InstancedMesh(g, m, n); im.count = 0; im.frustumCulled = false; this.scene.add(im); return im; }
+  dot(x, y, z, vx, vy, vz, life, size, col, g = 0) { if (this.parts.length < 520) this.parts.push({ x, y, z, vx, vy, vz, t: life, life, size, c: new THREE.Color(col), g }); }
+  burst(x, y, z, n, col, sp = 4, size = .3) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, k = Math.random() * sp; this.dot(x, y, z, Math.cos(a) * k, 1 + Math.random() * sp, Math.sin(a) * k, .5 + Math.random() * .7, size * (.5 + Math.random()), col, 7); } }
+
+  // ---------- 載入角色 ----------
+  async load(onP) {
+    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'skel_warrior', 'skel_rogue', 'skel_minion', 'skel_mage', 'm_bluedemon', 'w_blade', 'w_axe', 'w_staff', 'w_crossbow', 'w_shield_large_a', 'h_axe_1handed', 'h_crossbow', 'h_staff'], A = {}; let n = 0;
+    const cib = self.createImageBitmap; self.createImageBitmap = undefined; // 讓貼圖走 <img>：有些網頁環境不准用 fetch 讀 blob
+    await Promise.all(names.map(k => L.loadAsync(`assets/${k}.glb`).then(g => { A[k] = g; onP(++n / names.length); }))); self.createImageBitmap = cib;
+    const clip = g => Object.fromEntries(g.animations.map(c => [c.name, c])), H = clip(A.knight), S = clip(A.skel_warrior), D = clip(A.m_bluedemon);
+    const T = (m, clips, hide, hold, o = {}) => ({ root: this.bake(A, m, hide, hold, o), clips, ...o });
+    const hr = 'handslot.r', hl = 'handslot.l';
+    this.kinds = {
+      shield0: T('knight', H, [], [], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bow0: T('h_rogue', H, [], [['h_crossbow', hr]], { hit: ['1H_Ranged_Shoot'] }),
+      axe0: T('h_barb', H, ['Barbarian_Round_Shield'], [['h_axe_1handed', hr, 1.5]], { hit: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'] }), snuff0: T('h_mage', H, [], [['h_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Raise', tint: 0xb8dcff }),
+      work0: T('npc', H, [], [], { hit: ['1H_Melee_Attack_Chop'] }),
+      shield1: T('skel_warrior', S, [], [['w_blade', hr], ['w_shield_large_a', hl]], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bow1: T('skel_rogue', S, [], [['w_crossbow', hr]], { hit: ['2H_Ranged_Shoot'] }),
+      axe1: T('skel_minion', S, [], [['w_axe', hr, 1.35]], { hit: ['1H_Melee_Attack_Jump_Chop', '1H_Melee_Attack_Chop'] }), snuff1: T('skel_mage', S, [], [['w_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Summon', tint: 0xb8dcff }),
+      work1: T('skel_minion', S, [], [], { hit: ['1H_Melee_Attack_Chop'], s: .85 }), dark2: T('m_bluedemon', D, [], [], { hit: ['Punch', 'Weapon'], tint: 0x3a2c58, s: .72 }),
+    };
+  }
+  bake(A, name, hide, hold, o) { // 身體＋帽子＋武器 → 一個有骨架的網格
+    const src = cloneSkinned(A[name].scene); src.updateMatrixWorld(true); let sk = null; const list = []; src.traverse(m => { if (m.isMesh && !hide.includes(m.name)) list.push(m); if (m.isSkinnedMesh) sk ||= m.skeleton; });
+    for (const [w, bone, s = 1] of hold) { const b = src.getObjectByName(bone.replace('.', '')) || src.getObjectByName(bone), c = A[w].scene.clone(); c.scale.setScalar(s); b.add(c); c.updateMatrixWorld(true); c.traverse(m => { if (m.isMesh) list.push(m); }); }
+    src.updateMatrixWorld(true); const P = [], N = [], U = [], J = [], K = [], G = [], I = []; let map = null; const v = V(), nm = new THREE.Matrix3();
+    for (const m of list) {
+      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, off = P.length / 3; if (m.material.map) map ||= m.material.map; const gl = !m.material.map ? 1 : 0; let M = null, bi = 0;
+      if (!m.isSkinnedMesh) { let b = m.parent; while (b && (bi = sk.bones.indexOf(b)) < 0) b = b.parent; if (!b) continue; M = sk.boneInverses[bi].clone().invert().multiply(b.matrixWorld.clone().invert().multiply(m.matrixWorld)); nm.getNormalMatrix(M); }
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (M) v.applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i); if (M) v.applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); G.push(gl);
+        if (M) { J.push(bi, 0, 0, 0); K.push(1, 0, 0, 0); } else { const a = g.attributes.skinIndex, w = g.attributes.skinWeight, t = sk === m.skeleton ? null : m.skeleton.bones; for (const f of ['getX', 'getY', 'getZ', 'getW']) { const j = a[f](i); J.push(t ? Math.max(0, sk.bones.indexOf(t[j])) : j); K.push(w[f](i)); } } }
+      const ix = g.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) I.push(off + (ix ? ix.getX(i) : i));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(G, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I);
+    for (const m of list) m.removeFromParent();
+    const mat = this.patch(new THREE.MeshLambertMaterial({ map, color: o.tint || 0xffffff }), true), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; src.add(mesh); mesh.bind(sk, new THREE.Matrix4()); return src;
+  }
+  char(kind) { const K = this.kinds[kind], root = cloneSkinned(K.root), c = { root, K, mx: new THREE.AnimationMixer(root), acts: {}, cur: '', x: 0, z: 0, face: 0, lock: 0, ph: Math.random() }; root.scale.setScalar((K.s || 1) * .95); this.scene.add(root); this.play(c, 'Idle'); c.mx.update(Math.random() * 2); return c; }
+  play(c, n, once = false, ts = 1) { if (!c.K.clips[n]) n = { Running_A: 'Run', Death_A: 'Death' }[n] || 'Idle'; if (!once && c.cur === n) return; const a = c.acts[n] ||= c.mx.clipAction(c.K.clips[n]); a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.timeScale = ts; a.fadeIn(.14).play(); if (c.act && c.act !== a) c.act.fadeOut(.14); c.act = a; c.cur = n; if (once) c.lock = c.K.clips[n].duration / ts * .92; }
+  kill(c) { c.gone = 0; c.lock = 0; this.play(c, 'Death_A', true); this.dead.push(c); }
+  drop(c) { c.mx.stopAllAction(); c.root.removeFromParent(); c.root.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
+
+  // ---------- 每一幀 ----------
+  light(x, z, r, col, k) { // 往光圖上蓋一圈光
+    const cx = x + LX / 2, cz = z + LZ / 2, x0 = Math.max(0, cx - r | 0), x1 = Math.min(LX - 1, Math.ceil(cx + r)), z0 = Math.max(0, cz - r | 0), z1 = Math.min(LZ - 1, Math.ceil(cz + r)), a = this.lm, ir = 1 / (r * r);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const d = ((i + .5 - cx) ** 2 + (j + .5 - cz) ** 2) * ir; if (d >= 1) continue; const f = (1 - d) * (1 - d) * k, o = (j * LX + i) * 4; a[o] += col.r * f; a[o + 1] += col.g * f; a[o + 2] += col.b * f; a[o + 3] = Math.max(a[o + 3], f); }
+  }
+  reset() { for (const v of this.squads.values()) v.m.forEach(c => this.drop(c)); this.squads.clear(); this.dead.forEach(c => this.drop(c)); this.dead = []; this.parts = []; this.shotL = []; for (const k in this.sites) { this.sites[k].m?.removeFromParent(); } this.sites = {}; }
+  frame(S, dt, ui) {
+    const T = this.U.uT.value += dt, c1 = this._c ||= new THREE.Color(), M = this._m ||= new THREE.Matrix4(), Q = this._q ||= new THREE.Quaternion(), Y = V(0, 1, 0);
+    this.night = lerp(this.night, S.cyc.night ? 1 : 0, 1 - Math.exp(-dt * 1.4)); const N = this.night, du = S.cyc.warned ? .35 : 0;
+    this.hemi.intensity = 1.0 - .62 * N - du * .3; this.moon.intensity = 1.35 - 1.0 * N - du * .4; this.bg.setHex(0x15121f).lerp(c1.setHex(0x050409), N); this.scene.fog.color.copy(this.bg); this.U.uFl.value = 1 + Math.sin(T * 7.3) * .025 + Math.sin(T * 12.7) * .02;
+    this.lm.fill(0);
+    // 據點
+    for (const s of S.sites) {
+      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + s.own; const g = s.own >= 0 ? FIRE[s.own][S.side[s.own].age] : 0;
+      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.type, Math.max(0, s.own)), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
+      if (v.pop < 1) { v.pop = Math.min(1, v.pop + dt * 1.6); const k = 1 - (1 - v.pop) ** 3; v.m.scale.set(1, k * (1 + Math.sin(k * 3.14) * .15), 1); if (v.pop === 1) this.r.shadowMap.needsUpdate = true; }
+      const mx = s.own >= 0 ? R.fireMax(S, s) : 1; v.f = lerp(v.f, s.own < 0 ? 0 : cl(s.fire / mx, .08, 1), 1 - Math.exp(-dt * 4)); v.r = lerp(v.r || 0, R.radius(S, s), 1 - Math.exp(-dt * 2.5));
+      if (s.own < 0) { if (v.f > .02) this.light(s.x, s.z, 3, c1.setHex(0x553322), v.f); continue; }
+      const dim = S.side[s.own].grow > 0 ? .5 : 1, home = s.type === 'home'; c1.setHex(g); this.light(s.x, s.z, Math.max(2, v.r), c1.lerp(this._w ||= new THREE.Color(0xffe8d0), s.own ? .3 : .12), (s.own ? .72 : 1) * (home ? 1 : .85) * (.45 + .55 * v.f) * (dim < 1 ? .7 : 1) * (1 + Math.sin(T * 9 + s.x) * .03)); c1.setHex(g);
+      const sz = (home ? 4.4 : 2.3) * (.4 + .6 * v.f) * (dim < 1 ? .62 : 1), ph = (s.x * .37 + s.z * .13) % 1; this.fl.put([s.x, home ? 1.4 : .25, s.z, sz], [c1.r, c1.g, c1.b, Math.abs(ph)]); if (home) this.fl.put([s.x + .5, 1.4, s.z + .2, sz * .66], [c1.r, c1.g, c1.b, .37]);
+      if (s.type === 'tower') this.fl.put([s.x, 6.2, s.z - 2.7, 1.5 * (.4 + .6 * v.f)], [c1.r, c1.g, c1.b, .7]);
+      this.sp.put([s.x, home ? 3 : 1.2, s.z, home ? 11 : 6], [c1.r, c1.g, c1.b, .3 * v.f * dim]);
+      if (Math.random() < dt * (home ? 9 : 3) * v.f) this.dot(s.x + Math.random() - .5, home ? 3 : 1, s.z + Math.random() - .5, (Math.random() - .5) * .8, 1.6 + Math.random() * 1.6, (Math.random() - .5) * .8, 1.6, .16, g);
+      if (S.t - s.hurt < 1 && Math.random() < dt * 14) this.dot(s.x + Math.random() - .5, 1, s.z + Math.random() - .5, 0, 2.5, 0, 1.2, .9, 0x384450);
+      if (!s.linked) this.dc.put([s.x, .09, s.z, 7], [1, .2, .1, .4 + .4 * Math.sin(T * 7)], [1, 0, 7, 0]);
+    }
+    // 據點連線
+    for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), both = a.own >= 0 && a.own === b.own, L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
+      if (both) { const on = a.linked && b.linked; c1.setHex(on ? FIRE[a.own][S.side[a.own].age] : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
+      const flip = both && R.dist(a, R.site(S, R.homeId(a.own))) > R.dist(b, R.site(S, R.homeId(a.own))) ? Math.PI : 0; this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
+    // 隊伍、點火人、黑影
+    const live = new Set(), upd = (e, kind, n) => { live.add(e.id); let v = this.squads.get(e.id); if (!v) { v = { m: [], kind, x: e.x, z: e.z }; this.squads.set(e.id, v); }
+      const vis = e.own === 2 ? true : R.visible(S, e); v.vis = vis; while (v.m.length < n) { const c = this.char(kind); c.i = v.m.length; c.x = e.x + (Math.random() - .5) * 2; c.z = e.z + (Math.random() - .5) * 2; c.face = e.face || 0; v.m.push(c); } while (v.m.length > n) { const c = v.m.pop(); vis ? this.kill(c) : this.drop(c); } return v; };
+    const foe = id => S.squads.find(q => q.id === id) || S.shadows.find(q => q.id === id) || S.workers.find(q => q.id === id);
+    const walk = (e, v, n) => { const f = e.foe ? foe(e.foe) : null, mel = f && e.act === 'hit' && e.k !== 'bow' && e.k !== 'snuff', ca = Math.cos(e.face || 0), sa = Math.sin(e.face || 0);
+      v.m.forEach((c, i) => { const row = n === 1 ? [0, 0] : [[-.75, .55], [.75, .55], [-.75, -.65], [.75, -.65]][i]; let gx = e.x + row[0] * ca + row[1] * sa, gz = e.z - row[0] * sa + row[1] * ca; if (mel) { gx = lerp(gx, f.x, .28); gz = lerp(gz, f.z, .28); }
+        const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz), sp = Math.min(d * 5, 6.5); if (d > 9) { c.x = gx; c.z = gz; } else if (d > .02) { c.x += dx / d * Math.min(d, sp * dt); c.z += dz / d * Math.min(d, sp * dt); }
+        const run = sp > 1.1, want = run && !mel ? Math.atan2(dx, dz) : e.face || 0; let da = want - c.face; da = Math.atan2(Math.sin(da), Math.cos(da)); c.face += da * Math.min(1, dt * 9); c.lock -= dt;
+        c.root.visible = v.vis; if (!v.vis) return; const K = c.K;
+        if (c.lock <= 0) { if (e.act === 'hit' || e.act === 'work') { this.play(c, K.hit[Math.random() * K.hit.length | 0], true, .95 + Math.random() * .25); } else if (e.act === 'cast') this.play(c, K.cast, true, 1); else this.play(c, run ? 'Running_A' : 'Idle'); } else if (run && !mel && e.act === 'run') c.lock = Math.min(c.lock, .1);
+        c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.face; if (this.on(c.x, c.z)) c.mx.update(dt);
+        this.dc.put([c.x, .07, c.z, 1.5], [0, 0, 0, .42], [0, 0, 1.5, 0]); }); };
+    for (const q of S.squads) { const n = R.members(q), v = upd(q, q.k + q.own, n); walk(q, v, n); if (!v.vis) continue; const sel = ui.sel.has(q.id); c1.setHex(q.own ? 0x46d873 : 0xffa63e);
+      this.dc.put([q.x, .08, q.z, 4.4], [c1.r, c1.g, c1.b, sel ? .28 : .1], [3, 0, 4.4, 0]); this.dc.put([q.x, .09, q.z, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4], sel ? [1, .97, .85, 1] : [c1.r, c1.g, c1.b, .75], [1, 0, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4, 0]);
+      this.light(q.x, q.z, 5.5, c1.setHex(q.own ? 0x3c9a5c : 0xd07a38), q.own ? .16 : .42);
+      if (q.act === 'cast' && Math.random() < dt * 26) { const s = R.site(S, q.to.site || 'o'), a = v.m[Math.random() * v.m.length | 0]; if (a) { const k = 1.7; this.dot(a.x, 1.7, a.z, (s.x - a.x) * k, 1.6, (s.z - a.z) * k, .62, .6, 0x4aa8e8, 4); } }
+      if (sel) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to, L = R.dist(q, t); if (L > 5) this.dc.put([(q.x + t.x) / 2, .12, (q.z + t.z) / 2, L - 2], [1, .95, .8, .55], [2, -Math.atan2(t.z - q.z, t.x - q.x), .5, L / 2]); } }
+    let tn = 0; for (const w of S.workers) { const v = upd(w, 'work' + w.own, 1); walk({ ...w, foe: 0 }, v, 1); if (!v.vis) continue; const c = v.m[0]; c1.setHex(FIRE[w.own][S.side[w.own].age]); this.torch.setMatrixAt(tn++, M.makeTranslation(c.x + .45, .9, c.z + .2)); this.fl.put([c.x + .45, 1.95, c.z + .2, .75], [c1.r, c1.g, c1.b, .3]); this.light(c.x, c.z, 5, c1, .5); if (w.prog) { this.fl.put([R.site(S, w.to).x, .2, R.site(S, w.to).z, 1.7 * w.prog / R.BUILD_T], [c1.r, c1.g, c1.b, .5]); } }
+    this.torch.count = tn; this.torch.instanceMatrix.needsUpdate = true;
+    for (const m of S.shadows) { const v = upd(m, 'dark2', 1); walk({ ...m, foe: 0 }, v, 1); if (Math.random() < dt * 9) this.dot(m.x + Math.random() - .5, .6 + Math.random() * 1.5, m.z + Math.random() - .5, 0, .9, 0, 1, .9, 0x3a1c66); this.sp.put([m.x, 1.6, m.z + .3, 3.2], [.35, .12, .6, .5]); }
+    for (const [id, v] of this.squads) if (!live.has(id)) { v.m.forEach(c => v.vis ? this.kill(c) : this.drop(c)); this.squads.delete(id); }
+    this.dead = this.dead.filter(c => { c.gone += dt; c.mx.update(dt); c.root.position.set(c.x, -Math.max(0, c.gone - 1.6) * .8, c.z); if (c.gone > 3.4) { this.drop(c); return false; } return true; });
+    // 飛箭與火球
+    for (const s of S.shots) { const t = foe(s.id); if (!t) continue; const v = s.from && this.squads.get(s.from), n = v ? v.m.length : 1; if (v && !v.vis) continue; for (let i = 0; i < n; i++) { const a = v ? v.m[i] : s; this.shotL.push({ x: a.x, y: s.y, z: a.z, tx: t.x + (Math.random() - .5) * 1.2, tz: t.z + (Math.random() - .5) * 1.2, t: -i * .07, d: s.from ? .3 : .45, own: s.own, ball: !s.from }); } } S.shots.length = 0;
+    let an = 0; this.shotL = this.shotL.filter(s => { s.t += dt; if (s.t < 0) return true; const k = s.t / s.d; if (k >= 1) { this.burst(s.tx, 1, s.tz, s.ball ? 7 : 2, s.ball ? FIRE[s.own][S.side[s.own].age] : 0xffd090, 2.5, .22); return false; } const y = lerp(s.y, 1, k) + Math.sin(k * 3.14) * (s.ball ? 1.6 : .5), x = lerp(s.x, s.tx, k), z = lerp(s.z, s.tz, k); if (s.ball) { c1.setHex(FIRE[s.own][S.side[s.own].age]); this.sp.put([x, y, z, 1.5], [c1.r, c1.g, c1.b, 1.4]); } else if (an < 40) this.arrow.setMatrixAt(an++, M.compose(V(x, y, z), Q.setFromAxisAngle(Y, Math.atan2(s.tx - s.x, s.tz - s.z)), V(1, 1, 1))); return true; });
+    this.arrow.count = an; this.arrow.instanceMatrix.needsUpdate = true;
+    let pn = 0; for (const p of S.piles) { if (pn < 24) this.pile.setMatrixAt(pn++, M.makeTranslation(p.x, 0, p.z)); this.sp.put([p.x, .5, p.z, 2.2 + Math.sin(T * 3 + p.x) * .3], [1, .42, .12, .55]); if (Math.random() < dt * 2) this.dot(p.x, .3, p.z, 0, 1.2, 0, 1.2, .14, 0xff8a3a); } this.pile.count = pn; this.pile.instanceMatrix.needsUpdate = true;
+    S.relics.forEach((r, i) => { const m = this.rel[i]; let x = r.x, y = 0, z = r.z; if (r.home >= 0) { const h = R.site(S, R.homeId(r.home)); x = h.x + (i ? 4.9 : -4.9); z = h.z; } else if (r.by) y = 2.6; m.position.set(x, y + .12 + Math.sin(T * 2 + i) * .1, z); m.rotation.y = T * .6; this.sp.put([x, y + 1.4, z, 4], [1, .72, .32, .6]); this.light(x, z, 6, c1.setHex(0xffc060), .5); });
+    for (const m of ui.marks) { const k = m.t / .6; this.dc.put([m.x, .13, m.z, 2 + k * 4], [1, .95, .8, 1 - k], [1, 0, 2 + k * 4, 0]); }
+    for (const id of ui.glow) { const s = R.site(S, id), k = 5 + Math.sin(T * 4) * .4; this.dc.put([s.x, .1, s.z, k], [1, .8, .42, .85], [1, 0, k, 0]); }
+    this.parts = this.parts.filter(p => { p.t -= dt; if (p.t <= 0) return false; p.vy -= p.g * dt; p.x += p.vx * dt; p.y = Math.max(.05, p.y + p.vy * dt); p.z += p.vz * dt; const k = p.t / p.life; this.sp.put([p.x, p.y, p.z, p.size * (.4 + .6 * k)], [p.c.r, p.c.g, p.c.b, Math.min(1, k * 1.8)]); return true; });
+    this.fl.end(); this.sp.end(); this.dc.end();
+    for (let i = 0; i < this.lm.length; i++) this.lb[i] = Math.min(255, this.lm[i] * 200); this.lt.needsUpdate = true;
+    this.camera(dt); this.r.render(this.scene, this.cam);
+  }
+  // ---------- 鏡頭 ----------
+  camera(dt = 0) { const A = this.at, wide = this.cam.aspect > 1, z = this.zoom; A.x = cl(A.x, -R.W * .72, R.W * .72); A.z = cl(A.z, -R.H + 6, R.H + 1); const D = (wide ? 44 : 53) * z; this.shake = Math.max(0, this.shake - dt); const sh = this.shake * .5; this.cam.position.set(A.x + (Math.random() - .5) * sh, D * .8, A.z + D * .6); this.cam.lookAt(A.x, 0, A.z); this.cam.updateMatrixWorld(); }
+  resize(w, h) { this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.q])); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 40 : 38; this.cam.updateProjectionMatrix(); }
+  proj(x, y, z) { const v = this._p ||= V(); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
+  on(x, z) { const p = this.proj(x, 1, z); return p.x > -60 && p.x < this.w + 60 && p.y > -60 && p.y < this.h + 80; }
+  pick(sx, sy) { const v = V(sx / this.w * 2 - 1, 1 - sy / this.h * 2, .5).unproject(this.cam).sub(this.cam.position), k = -this.cam.position.y / v.y; return { x: this.cam.position.x + v.x * k, z: this.cam.position.z + v.z * k }; }
+}

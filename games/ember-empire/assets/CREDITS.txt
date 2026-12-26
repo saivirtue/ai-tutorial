@@ -1,0 +1,4 @@
+角色與武器模型沿用 games/ember-depths/assets/：
+- KayKit : Adventurers Character Pack (1.0)、Skeletons (1.0)，作者 Kay Lousberg (www.kaylousberg.com)，CC0
+- 黑影（m_bluedemon）：Quaternius 的 Ultimate Monsters 系列，CC0
+據點、大篝火、樹、遺跡、火種等建築與地景是這個遊戲自己用程式做的（models.js），沒有外部素材。
