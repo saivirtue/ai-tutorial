@@ -188,5 +188,5 @@ export function project(x, y, z) { pv.set(x, y, z).project(camera); return { x: 
 const ray = new THREE.Raycaster(), plane = new THREE.Plane(new V3(0, 1, 0), 0);
 export function ground(px, py) { ray.setFromCamera(new THREE.Vector2(px / view.w * 2 - 1, -(py / view.h) * 2 + 1), camera); const o = new V3(); return ray.ray.intersectPlane(plane, o) ? o : null; }
 
-export function frame(dt) { time.value += dt; flicker(); stepBursts(dt); stepCam(dt); watchSpeed(dt); if (view.skip) { camera.updateMatrixWorld(); return; } renderer.render(scene, camera); }
+export function frame(dt) { time.value += dt; flicker(); stepBursts(dt); stepCam(dt); watchSpeed(dt); if (view.skip) { scene.updateMatrixWorld(); camera.updateMatrixWorld(); return; } renderer.render(scene, camera); }
 export function dispose(o) { o.traverse(m => { if (m.geometry && !m.isInstancedMesh && !m.isSkinnedMesh) m.geometry.dispose(); if (m.isInstancedMesh) m.dispose(); }); o.removeFromParent(); }

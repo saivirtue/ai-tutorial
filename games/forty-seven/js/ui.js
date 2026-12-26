@@ -7,6 +7,9 @@ export const FF = +(Q.get('ff') || 1); // 測試用：加速
 export const wait = s => new Promise(r => setTimeout(r, s * 1000 / FF));
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
+// 放在別的網頁裡玩的時候，量不到手機最下面那條橫線有多高：自己留一點空間
+if (window.top !== window && /iPhone|iPad|Android/.test(navigator.userAgent)) document.documentElement.style.setProperty('--sb', 'max(env(safe-area-inset-bottom, 0px), 18px)');
+
 // ---------- 點一下繼續 ----------
 let tapCb = null;
 $('tap').addEventListener('pointerup', e => { e.preventDefault(); if (tapCb) tapCb(); });
@@ -26,6 +29,7 @@ const shade = c => { const n = parseInt(c.slice(1), 16), f = 0.55; return `rgb($
 export async function caption(text) { $('bub').hidden = true; $('cap').hidden = false; await type($('cap'), text); $('cap').hidden = true; }
 export function placeBub() {
   if (!bubA) return; const el = $('bub'), p = project(bubA.g.position.x, bubA.top(), bubA.g.position.z), w = el.offsetWidth, h = el.offsetHeight, x = Math.max(12, Math.min(view.w - w - 12, p.x - w / 2)), y = Math.max(70, Math.min(view.h - h - 120, p.y - h - 14));
+  const off = !p.front || p.x < -10 || p.x > view.w + 10 || p.y < -10 || p.y > view.h - 40; el.lastElementChild.style.display = off ? 'none' : ''; if (off) { el.style.transform = `translate(${(view.w - w) / 2 | 0}px,${view.h - h - 130 | 0}px)`; return; }
   el.style.transform = `translate(${x | 0}px,${y | 0}px)`; el.lastElementChild.style.left = Math.max(20, Math.min(w - 20, p.x - x)) + 'px';
 }
 // 孩子們自己說的：不擋操作
@@ -46,7 +50,7 @@ export async function blackSay(lines) { // 每行點一下
 }
 export function blackText(t) { const T = $('blackT'); T.textContent = t; T.classList.add('on'); }
 // 選一個：回傳第幾個
-export const blackChoose = (items, cls) => new Promise(r => { const C = $('blackC'); C.innerHTML = ''; let done = false; items.forEach((t, i) => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = () => { if (done) return; done = true; [...C.children].forEach((c, j) => c.classList.add(j === i ? (cls === 'mem' ? 'gone' : 'keep') : 'keep')); r(i); }; C.appendChild(b); }); });
+export const blackChoose = (items, cls) => new Promise(r => { const C = $('blackC'); C.innerHTML = ''; let done = false; const born = performance.now(); items.forEach((t, i) => { const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = () => { if (done || performance.now() - born < 700 / FF) return; if (!b.classList.contains('sure')) { for (const c of C.children) c.classList.remove('sure'); b.classList.add('sure'); sfx('tap', 0.3); return; } done = true; b.classList.remove('sure'); [...C.children].forEach((c, j) => c.classList.add(j === i ? (cls === 'mem' ? 'gone' : 'keep') : 'keep')); r(i); }; C.appendChild(b); }); });
 
 // ---------- 由下往上的紙 ----------
 let sheetR = null;

@@ -89,6 +89,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .mem { font: 400 21px/1.5 var(--kai); color: #ffe6b8; padding: 20px 18px; border-radius: 20px; background: radial-gradient(ellipse at center, rgba(255, 170, 80, .3), rgba(255, 140, 60, .06) 70%); box-shadow: 0 0 34px rgba(255, 150, 60, .2); transition: opacity 1.4s, transform 1.6s, filter 1.4s; }
 .mem.gone { opacity: 0; transform: translateY(-70px) scale(.92); filter: blur(7px); }
 .mem.keep { box-shadow: 0 0 44px rgba(255, 160, 70, .5); }
+.sure { outline: 2px solid #ffb868; }
+.sure::after { content: "再按一次，就決定了"; display: block; font: 400 14px/1.6 "PingFang TC", "Noto Sans TC", sans-serif; color: #ffd8a0; margin-top: 4px; }
 .cho { font: 400 23px/1.4 var(--kai); color: #fff; padding: 18px; border-radius: 18px; border: 1px solid rgba(255, 220, 170, .5); background: rgba(40, 20, 14, .7); }
 /* 念名字 */
 #read { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; padding: 14px 10px calc(16px + var(--sb)); background: linear-gradient(to top, rgba(8, 4, 8, .92) 80%, transparent); touch-action: none; }

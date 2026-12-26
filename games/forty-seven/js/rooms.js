@@ -25,10 +25,13 @@ function fence(b, x0, z0, x1, z1) { const n = Math.max(2, Math.round(Math.hypot(
 function rubble(b, x, z, n, c = STONE) { for (let i = 0; i < n; i++) b.rock(rand(0.12, 0.42), c, x + rand(-0.8, 0.8), 0.08, z + rand(-0.6, 0.6)); }
 function sheetLine(b, x0, z0, x1, z1, cols, y = 2.5) { const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2; b.cyl(0.07, y + 0.1, DARK, x0, 0, z0, { seg: 6 }); b.cyl(0.07, y + 0.1, DARK, x1, 0, z1, { seg: 6 }); b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, ry, () => { b.box(L, 0.03, 0.03, '#d8ccb4', 0, y, 0); const w = L / cols.length; cols.forEach((c, i) => { const h = rand(0.9, 1.5); b.box(w * 0.78, h, 0.05, c, -L / 2 + w * (i + 0.5), y - h, 0, 0, rand(-0.06, 0.06)); }); }); }
 
+// 房間前面、鏡頭這一側：地板多鋪一段，畫面下面才不會突然斷掉
+function apron(b, f, x0, x1, z0) { for (let z = z0; z < z0 + 11; z += 4) for (let x = x0; x < x1 + 0.1; x += 4) b.kit(Math.random() < 0.22 ? f[1] : f[0], x, -0.05, z, Math.floor(rand(0, 4)) * Math.PI / 2); }
 // 一間地下的石室：地板、牆、門。doors：[哪一面, 位置]
 function shell(R, o) {
   const { b } = R, [x0, x1, z0, z1] = o.box, f = o.floor || ['floor_tile_large', 'floor_tile_large_rocks'];
   for (let x = x0 + 2; x < x1 + 1.9; x += 4) for (let z = z0 + 2; z < z1 + 1.9; z += 4) b.kit(Math.random() < 0.22 ? f[1] : f[0], x, -0.05, z, Math.floor(rand(0, 4)) * Math.PI / 2);
+  apron(b, f, x0 - 2, x1 + 2, z1 + 2);
   const wall = (x, z, ry) => b.kit(Math.random() < 0.2 ? 'wall_cracked' : 'wall', x, 0, z, ry), gap = (side, p) => (o.doors || []).find(d => d[0] === side && Math.abs(d[1] - p) < 1.9);
   const hole = (x, z, ry) => b.at(x, 0, z, ry, () => { for (const s of [-1, 1]) b.box(0.7, 3.3, 1.1, STONE, s * 1.65, 0, 0); b.box(4, 0.8, 1.1, STONE, 0, 3.2, 0); b.box(2.9, 0.3, 1.25, '#7c7888', 0, 2.95, 0); b.box(2.6, 3.0, 0.1, '#0c0a10', 0, 0, -1.5); });
   for (let x = x0 + 2; x < x1 + 1.9; x += 4) (gap('back', x) ? hole : wall)(x, z0 - 0.5, 0);
@@ -38,7 +41,7 @@ function shell(R, o) {
 const torchAt = (R, x, y, z, ry, k) => { R.b.kit('torch_mounted', x, y, z, ry); R.f.push([x + Math.sin(ry) * 0.45, y + 0.55, z + Math.cos(ry) * 0.45, 0.5, 0.85]); };
 
 // ---------- 地方 ----------
-// exits：to、位置、朝哪邊走出去、字；poi：可以看的東西；lamps：燈
+// exits：to、位置、朝哪邊走出去、字；poi：可以看的東西（at 東西在哪、y 記號多高、st 大家站哪）；lamps：燈
 export const ROOMS = {
   village: { n: '燈芯村', theme: 'snow', at: [0, 5.2], build(R) {
     const { b, g } = R; b.cyl(26, 0.4, SNOW, 0, -0.42, 0, { seg: 30 }); for (let i = 0; i < 26; i++) { const a = rand(0, 6.28), r = rand(8, 17); b.ball(rand(0.6, 1.8), SNOW, Math.cos(a) * r, -0.3, Math.sin(a) * r - 2, 0.35); }
@@ -73,7 +76,7 @@ export const ROOMS = {
     R.stairs = [3.25, 5.9, 2.9, -7.2, 4.8]; // x0,x1,起點z,終點z,高
     R.lamps = [{ x: -5, y: 3, z: 4, k: 20, r: 11 }, { x: -1.9, y: 3, z: -6.8, k: 22, r: 12 }, { x: 4.4, y: 6.6, z: -6, k: 16, r: 9, c: 0x90b0ff }];
     R.exits = [{ to: 'village', x: 4.55, z: -4.6, y: 4.0, wx: 3.6, wz: 3.8, t: '回井口' }, { to: 'bakery', x: -5.2, z: 0, t: '麵包店', side: 'l' }, { to: 'tavern', x: 5.2, z: 6, t: '酒館', side: 'r' }, { to: 'library', x: -4, z: -7.1, t: '書庫' }];
-    R.poi = { wall: [0.5, -6.9, 2.4], crumbs: [4.5, -1.5, 2.6, 2.5, 3.9] }; R.motes = [[26, [6, 5, 8], 0xffb070, 0.5, 1, 0.4]];
+    R.poi = { wall: { at: [0.5, -7.4], y: 2.5, st: [0.4, -6.9] }, crumbs: { at: [4.5, -1.5], y: 2.9, st: [2.4, 3.2] } }; R.motes = [[26, [6, 5, 8], 0xffb070, 0.5, 1, 0.4]];
   } },
 
   bakery: { n: '麵包店', theme: 'warm', at: [3.6, 3.4], build(R) {
@@ -87,7 +90,7 @@ export const ROOMS = {
     for (const [x, z] of [[4.8, -4.6], [5.1, -3.5], [4.2, -4.0]]) { b.ball(0.6, '#d8c8a4', x, 0.48, z, 0.95); b.ball(0.16, '#a88860', x, 1.12, z); } b.cyl(0.32, 0.5, WOOD, -2.6, 0, 0.4, { seg: 8 }); b.kit('crates_stacked', -4.8, 0, 3.6, 0.3, 0.6);
     b.cyl(0.42, 0.56, WOOD, 4.7, 0, 3.8, { top: 1.1 }); b.cyl(0.04, 1.8, WOOD, 4.7, 0.2, 3.8, { rx: 0.2 }); torchAt(R, 5.9, 2.0, 3.6, -Math.PI / 2);
     R.block(-3.2, -5.9, 2.3).rect(-1.9, -2.3, 1.9, -0.6).rect(0.8, -8, 4.4, -6.8).block(4.7, -4.1, 1.1).block(-2.6, 0.4, 0.4).block(-4.8, 3.6, 0.9).block(4.7, 3.8, 0.5);
-    R.lamps = [{ x: -3.2, y: 1.6, z: -3, k: 34, r: 13, c: 0xff8030 }, { x: 5, y: 3, z: 3, k: 14, r: 9 }]; R.exits = [{ to: 'hall', x: 5.2, z: 0, t: '石階', side: 'r' }]; R.poi = { loaves: [1.1, -0.2, 1.6], oven: [-3.0, -3.4, 1.6], aprons: [-5.1, -1.6, 2.2], stool: [-2.6, 1.0, 0.8] }; R.motes = [[30, [5, 5, 6], 0xffd8a0, 0.45, 1, 0.3]];
+    R.lamps = [{ x: -3.2, y: 1.6, z: -3, k: 34, r: 13, c: 0xff8030 }, { x: 5, y: 3, z: 3, k: 14, r: 9 }]; R.exits = [{ to: 'hall', x: 5.2, z: 0, t: '石階', side: 'r' }]; R.poi = { loaves: { at: [1.1, -1.5], y: 2.0, st: [1.1, -0.2] }, oven: { at: [-3.0, -3.8], y: 2.0, st: [-3.0, -3.0] }, aprons: { at: [-5.6, -1.6], y: 2.2, st: [-4.7, -1.5] }, stool: { at: [-2.6, 0.4], y: 0.9, st: [-2.6, 1.2] } }; R.motes = [[30, [5, 5, 6], 0xffd8a0, 0.45, 1, 0.3]];
   } },
 
   tavern: { n: '酒館', theme: 'warm', at: [-3.6, 3.6], build(R) {
@@ -101,7 +104,7 @@ export const ROOMS = {
     b.box(0.1, 1.0, 1.7, DARK, 5.92, 1.9, 1.7); const t = tally(37); t.position.set(5.8, 2.35, 1.6); t.rotation.y = -Math.PI / 2; R.add(t); b.box(1.6, 0.9, 0.08, DARK, 2.8, 3.0, -7.9); const s = decal('燈芯', 1.4, 0.8, { size: 0.55, color: '#f0c878' }); s.position.set(2.8, 3.45, -7.82); R.add(s);
     torchAt(R, 5.9, 2.2, -1.4, -Math.PI / 2); torchAt(R, -5.9, 2.2, 3.8, Math.PI / 2);
     R.rect(0.1, -8, 6, -4.8).rect(-5.3, -8, -1.5, -6.5).block(3.9, -0.6, 1.1).block(3.9, -2.0, 0.6).block(-3.9, 2.6, 1.0).block(-4.9, 3.4, 0.5).block(-3, 3.4, 0.5).block(5.1, 4.7, 0.7).block(5.2, -3.6, 0.8);
-    R.lamps = [{ x: -3.4, y: 1.6, z: -5.2, k: 34, r: 13, c: 0xff8030 }, { x: 4.8, y: 3, z: -0.6, k: 18, r: 9 }, { x: -5, y: 3, z: 3.4, k: 10, r: 8 }]; R.exits = [{ to: 'hall', x: -5.2, z: 0, t: '石階', side: 'l' }]; R.poi = { chair: [3.9, -1.2, 1.7, 2.6, -1.8], tally: [5.0, 1.7, 2.6], cups: [3.9, 0.6, 1.4, 3.6, 1.0] }; R.motes = [[30, [5, 5, 6], 0xffb070, 0.45, 1, 0.35]];
+    R.lamps = [{ x: -3.4, y: 1.6, z: -5.2, k: 34, r: 13, c: 0xff8030 }, { x: 4.8, y: 3, z: -0.6, k: 18, r: 9 }, { x: -5, y: 3, z: 3.4, k: 10, r: 8 }]; R.exits = [{ to: 'hall', x: -5.2, z: 0, t: '石階', side: 'l' }]; R.poi = { chair: { at: [3.9, -2.0], y: 2.0, st: [2.4, 0.6] }, tally: { at: [5.6, 1.6], y: 2.6, st: [4.7, 1.8] }, cups: { at: [3.9, -0.4], y: 1.5, st: [3.7, 1.1] } }; R.motes = [[30, [5, 5, 6], 0xffb070, 0.45, 1, 0.35]];
   } },
 
   library: { n: '書庫', theme: 'cool', at: [-3, 5.6], build(R) {
@@ -116,11 +119,11 @@ export const ROOMS = {
     b.kit('candle_triple', 3.7, 0, 2.5, 0, 0.9).kit('candle_triple', -3.6, 0, -2.6, 0, 0.9); for (const [x, z] of [[3.7, 2.5], [-3.6, -2.6]]) for (const [dx, dz] of [[0, 0], [0.18, 0.1], [-0.16, 0.1]]) R.f.push([x + dx, 0.62, z + dz, 0.18, 0.32]);
     R.rect(-1.5, -10, 6, -8.6).rect(4.7, -10, 6, 6.6).rect(-6, -7.4, -4.8, -3.8).rect(-6, 2.6, -4.8, 6.2).rect(-1.5, -6, 1.9, -4.8).block(-2.4, -2.4, 0.9).block(3.4, 3.9, 0.35).block(3.7, 2.5, 0.35).block(-3.6, -2.6, 0.35).block(4.3, -1.2, 0.5).block(-1.6, 6.8, 0.5).block(2.3, 6.3, 0.4).block(-4.3, 2, 0.4).block(-2, -8.6, 0.45).block(1.6, -3.4, 0.4);
     R.lamps = [{ x: 3.4, y: 2, z: 3, k: 20, r: 9, c: 0xffb868 }, { x: -3.2, y: 2.2, z: -1.6, k: 20, r: 9, c: 0xffb868 }, { x: 0, y: 5, z: -7, k: 18, r: 12, c: 0x7090d8 }];
-    R.exits = [{ to: 'hall', x: -2.6, z: 7, y: 0.4, t: '石階' }, { to: 'yard', x: -5.2, z: 0, t: '院子', side: 'l' }, { to: 'gate', x: -4, z: -9.1, t: '往下' }]; R.poi = { reg: [-1.6, -1.2, 1.9, -1.4, -1.3], shelf: [0.4, -4.3, 2.6], stool: [2.9, 4.7, 0.9] }; R.motes = [[34, [5, 5, 8], 0xc8d8ff, 0.4, 1, 0.15]];
+    R.exits = [{ to: 'hall', x: -2.6, z: 7, y: 0.4, t: '石階' }, { to: 'yard', x: -5.2, z: 0, t: '院子', side: 'l' }, { to: 'gate', x: -4, z: -9.1, t: '往下' }]; R.poi = { reg: { at: [-2.4, -2.3], y: 2.0, st: [-2.0, -1.0] }, shelf: { at: [0.4, -4.9], y: 2.6, st: [0.4, -4.2] }, stool: { at: [3.4, 3.9], y: 0.9, st: [2.9, 4.8] } }; R.motes = [[34, [5, 5, 8], 0xc8d8ff, 0.4, 1, 0.15]];
   } },
 
   yard: { n: '院子', theme: 'dusk', at: [4, 3.6], build(R) {
-    const { b, g } = R; for (let x = -6; x <= 6; x += 4) for (let z = -8; z <= 6; z += 4) b.kit(Math.random() < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708);
+    const { b, g } = R; apron(b, ['floor_dirt_large', 'floor_dirt_large_rocky'], -10, 10, 8); for (let x = -6; x <= 6; x += 4) for (let z = -8; z <= 6; z += 4) b.kit(Math.random() < 0.3 ? 'floor_dirt_large_rocky' : 'floor_dirt_large', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708);
     for (let i = 0; i < 26; i++) { const t = i / 25 * 3.4 - 0.13, r = 11.6; b.rock(rand(1.3, 2.4), pick2(['#5c5868', '#66606c', '#54505e']), Math.cos(t) * -r * 0.8, rand(0.2, 1.6), -Math.sin(t) * r + 1.4, rand(0.8, 1.5)); } for (const [x, z] of [[-8.2, 3.4], [-8.4, 6.4], [8.4, 6.2], [-8.0, 0.8]]) b.rock(1.7, '#5c5868', x, 0.4, z, 1);
     b.at(7.0, 0, 0, -1.57, () => { for (const s of [-1, 1]) b.box(0.6, 3.2, 1, STONE, s * 1.6, 0, 0); b.box(3.8, 0.7, 1, STONE, 0, 3.1, 0); b.box(2.6, 3.1, 0.1, '#0c0a10', 0, 0, -0.9); });
     // 箭靶
@@ -133,7 +136,7 @@ export const ROOMS = {
     b.kit('barrel_large', -5.3, 0, 0.6, 0, 0.55); b.kit('candle_triple', -5.9, 0, -6.2, 0, 1.4); R.f.push([-5.9, 0.95, -6.2, 0.4, 0.8], [6.0, 2.4, -2.3, 0.5, 0.9]); b.cyl(0.08, 2.4, DARK, 6.0, 0, -2.3); b.cyl(0.2, 0.2, IRON, 6.0, 2.3, -2.3, { top: 1.4 });
     R.area = [-6.4, 6.4, -6.2, 5.6]; R.rect(-5.7, 2.4, -1.1, 5.4).block(-3.2, -3.4, 0.5).block(-0.9, -3.4, 0.5).block(1.6, -3.4, 0.5).rect(2.9, -5, 5, -4.2).block(-5.3, 0.6, 0.7).block(6, -2.3, 0.3);
     R.lamps = [{ x: 5.4, y: 3.4, z: -2, k: 24, r: 11 }, { x: -5.4, y: 2.6, z: -5.4, k: 18, r: 10 }, { x: -3.4, y: 3.2, z: 4.6, k: 14, r: 8, c: 0xffc890 }]; R.exits = [{ to: 'library', x: 5.9, z: 0, t: '書庫', side: 'r' }];
-    R.poi = { dummy: [1.7, -2.4, 1.8], wall: [3.95, -3.7, 1.9], soil: [-0.6, 3.2, 0.8, -2.0, 3.6] }; R.motes = [[30, [6, 5, 7], 0xffc880, 0.5, 1, 0.3]];
+    R.poi = { dummy: { at: [1.6, -3.4], y: 2.0, st: [1.6, -2.4] }, wall: { at: [3.95, -4.4], y: 1.9, st: [2.6, -2.6] }, soil: { at: [-2.4, 3.5], y: 0.9, st: [-0.4, 3.3] } }; R.motes = [[30, [6, 5, 7], 0xffc880, 0.5, 1, 0.3]];
   } },
 
   gate: { n: '往下的路', theme: 'black', at: [0, 9], build(R, S) {
@@ -147,7 +150,7 @@ export const ROOMS = {
   } },
 
   forge: { n: '火裡的打鐵舖', theme: 'fire', at: [0, 4.6], build(R) {
-    const { b, g } = R; for (let x = -6; x <= 6; x += 4) for (let z = -8; z <= 6; z += 4) b.kit('floor_dirt_large_rocky', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708);
+    const { b, g } = R; apron(b, ['floor_dirt_large_rocky', 'floor_dirt_large'], -10, 10, 8); for (let x = -6; x <= 6; x += 4) for (let z = -8; z <= 6; z += 4) b.kit('floor_dirt_large_rocky', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708);
     for (let i = 0; i < 9; i++) { const h = rand(2.6, 4.2); b.box(1.3, h, 0.24, i % 2 ? '#6c4430' : '#5c3828', -5.6 + i * 1.38, 0, -7.6, 0, 0, rand(-0.02, 0.02)); g.box(1.2, 0.07, 0.26, '#ff6420', -5.6 + i * 1.38, h, -7.6, 0, 0, rand(-0.12, 0.12)); } for (let i = 0; i < 6; i++) { const h = rand(1.6, 3.8); b.box(0.24, h, 1.3, i % 2 ? '#6c4430' : '#5c3828', 6.6, 0, -6.8 + i * 1.4); g.box(0.26, 0.07, 1.2, '#ff6420', 6.6, h, -6.8 + i * 1.4, 0, rand(-0.12, 0.12)); }
     b.at(-2.4, 0, -6.2, 0, () => { b.box(3.4, 1.3, 2.0, STONE); b.box(3.0, 0.3, 1.6, '#2c1410', 0, 1.3, 0); b.box(3.4, 0.9, 0.4, STONE, 0, 1.3, -0.8); b.cyl(1.4, 2.4, '#5c5462', 0, 2.9, -0.4, { top: 0.35, seg: 4, ry: 0.785 }); for (const s of [-1, 1]) b.box(0.2, 1.8, 0.2, DARK, s * 1.5, 1.3, 0.8); }); g.box(2.7, 0.1, 1.3, '#ff8030', -2.4, 1.58, -6.1); R.f.push([-3.2, 1.6, -5.9, 1.1, 1.4], [-2.4, 1.6, -5.9, 1.4, 1.8], [-1.6, 1.6, -5.9, 1.0, 1.3]);
     anvil(b, 0.8, -2.8, 0.2); b.cyl(0.6, 0.8, WOOD, 2.8, 0, -4.4); b.cyl(0.55, 0.05, '#5c84a0', 2.8, 0.72, -4.4);
@@ -156,18 +159,18 @@ export const ROOMS = {
     rubble(b, -5.2, 1.8, 6, '#4c3430'); rubble(b, -4.8, -2.6, 4, '#4c3430'); for (const [x, z] of [[-5.6, 4.6], [6, 5.4], [-5.8, -4.4]]) R.f.push([x, 0, z, 1.0, 1.4]);
     R.area = [-5.4, 5.6, -6.9, 6.4]; R.rect(-4.3, -8, -0.5, -5.1).block(0.8, -2.8, 0.8).block(2.8, -4.4, 0.7).rect(4.5, -6.3, 6.4, -4.8).rect(3.7, 0.4, 5.7, 3.2).block(3.2, 0.7, 0.5).block(-5.2, 1.8, 0.8).block(-4.8, -2.6, 0.7);
     R.lamps = [{ x: -2.4, y: 2.8, z: -4.6, k: 44, r: 14, c: 0xff7028 }, { x: 4.4, y: 2.8, z: 2.4, k: 14, r: 8, c: 0xffb070 }, { x: -5.4, y: 2, z: 4, k: 14, r: 9, c: 0xff6020 }];
-    R.exits = [{ to: 'gate', x: 0, z: 6.0, y: 0.4, t: '門外' }, { to: 'river', x: -5.0, z: -0.6, t: '河邊', side: 'l' }, { to: 'frost', x: 1.5, z: -6.6, t: '冷的門' }]; R.poi = { knife: [4.9, -4.3, 1.6], bed: [3.4, 1.9, 1.5], tools: [3.6, -6.3, 2.4] }; R.motes = [[90, [7, 7, 8], 0xff8030, 0.8, 1, 1.0]];
+    R.exits = [{ to: 'gate', x: 0, z: 6.0, y: 0.4, t: '門外' }, { to: 'river', x: -5.0, z: -0.6, t: '河邊', side: 'l' }, { to: 'frost', x: 1.5, z: -6.6, t: '冷的門' }]; R.poi = { knife: { at: [5.4, -5.4], y: 1.8, st: [4.7, -4.2] }, bed: { at: [4.5, 1.8], y: 1.5, st: [3.0, 2.2] }, tools: { at: [3.6, -7.2], y: 2.7, st: [3.5, -6.3] } }; R.motes = [[90, [7, 7, 8], 0xff8030, 0.8, 1, 1.0]];
   } },
 
   river: { n: '河邊', theme: 'river', at: [4, 4], build(R) {
-    const { b, g } = R; for (let x = -6; x <= 6; x += 4) for (let z = -1.2; z <= 7; z += 4) b.kit('floor_dirt_large_rocky', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708); for (let i = 0; i < 18; i++) b.rock(rand(0.3, 0.8), pick2(['#5c4c58', '#6c5460', '#4c404c']), -8 + i * 0.95, 0, -3.3 + rand(-0.3, 0.3)); for (let i = 0; i < 12; i++) b.rock(rand(1, 2.4), '#3c3038', -9 + i * 1.7, 0.4, -10 + rand(-1, 0.6), 1.2);
+    const { b, g } = R; apron(b, ['floor_dirt_large_rocky', 'floor_dirt_large'], -10, 10, 10.8); for (let x = -6; x <= 6; x += 4) for (let z = -1.2; z <= 7; z += 4) b.kit('floor_dirt_large_rocky', x, -0.05, z, Math.floor(rand(0, 4)) * 1.5708); for (let i = 0; i < 18; i++) b.rock(rand(0.3, 0.8), pick2(['#5c4c58', '#6c5460', '#4c404c']), -8 + i * 0.95, 0, -3.3 + rand(-0.3, 0.3)); for (let i = 0; i < 12; i++) b.rock(rand(1, 2.4), '#3c3038', -9 + i * 1.7, 0.4, -10 + rand(-1, 0.6), 1.2);
     // 名字流過去的河
     const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#5c1c10'); gr.addColorStop(0.5, '#c84c18'); gr.addColorStop(1, '#6c2010'); x.fillStyle = gr; x.fillRect(0, 0, 1024, 256); for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(255,${rand(120, 200) | 0},60,${rand(0.05, 0.22)})`; x.fillRect(rand(0, 1024), rand(0, 256), rand(40, 220), rand(2, 7)); } x.fillStyle = '#ffe8b0'; x.font = '700 38px "Kaiti TC","BiauKai","Noto Serif TC","Noto Serif CJK TC",serif'; R.names.forEach((n, i) => x.fillText(n, (i % 9) * 114 + (Math.floor(i / 9) % 2) * 50, 42 + Math.floor(i / 9) * 48)); const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(1.3, 1); const w = new THREE.Mesh(new THREE.PlaneGeometry(26, 6.2), new THREE.MeshBasicMaterial({ map: t })); w.rotation.x = -Math.PI / 2; w.position.set(0, -0.12, -6.4); R.add(w); R.tick = () => { t.offset.x = -clock.value * 0.028; };
     sheetLine(b, -6.6, 1.2, -1.8, 2.4, ['#f0ece4', '#5c88b8', '#c87c48', '#e8e0d0', '#7c8c4c']); sheetLine(b, -5.8, 4.6, -1.4, 5.4, ['#e8e4dc', '#a83c50', '#f0ece4', '#8c6ca4']); b.cyl(0.75, 0.55, WOOD, -2.7, 0, -1.9, { top: 1.12, seg: 12 }); b.cyl(0.7, 0.05, '#d88858', -2.7, 0.47, -1.9, { seg: 12 }); b.box(0.7, 1.0, 0.12, WOOD, -2.7, 0.2, -2.3, 0, -0.4); for (let i = 0; i < 4; i++) b.box(0.9 - i * 0.08, 0.13, 0.66, pick2(['#f0ece4', '#5c88b8', '#c87c48', '#a83c50']), -4.6, i * 0.13, -1.6, rand(-0.2, 0.2));
     b.box(1.8, 0.4, 0.8, '#7c6c74', 3.0, 0, -2.0, 0.1); b.rock(0.8, '#6c5c64', 5.9, 0.2, -1.4); b.at(5.4, 0, 5.4, 0, () => { b.cyl(0.4, 3.4, '#4c3430', 0, 0, 0, { top: 0.6, seg: 7 }); for (const [a, l] of [[0.6, 1.8], [2.4, 1.5], [4.2, 1.7]]) b.cyl(0.13, l, '#4c3430', Math.cos(a) * 0.6, 2.8, Math.sin(a) * 0.6, { top: 0.3, rx: Math.sin(a) * 0.8, rz: -Math.cos(a) * 0.8, seg: 5 }); });
     b.cyl(1.0, 0.05, '#7c6c78', 1.6, 0, 4.4, { seg: 14 }); // 光落下來的地方
     R.area = [-6.2, 6.4, -2.6, 7]; R.block(-2.7, -1.9, 0.9).block(-4.6, -1.6, 0.6).block(5.9, -1.4, 0.8).block(5.4, 5.4, 0.6).rect(2.0, -2.4, 4.0, -1.6);
-    R.lamps = [{ x: 0, y: 1.4, z: -5.4, k: 44, r: 16, c: 0xff6828 }, { x: -3.6, y: 3.4, z: 3.2, k: 16, r: 9, c: 0xffb080 }, { x: 1.6, y: 6, z: 4.4, k: 26, r: 9, c: 0xa8b8ff }]; R.exits = [{ to: 'forge', x: 5.8, z: 2.4, t: '打鐵舖', side: 'r' }]; R.poi = { pile: [-4.6, -0.6, 1.2], water: [0.4, -2.4, 0.4], hole: [1.6, 3.2, 2.6, 0.2, 4.4] }; R.motes = [[70, [8, 6, 8], 0xff9048, 0.7, 1, 0.8], [26, [0.7, 7, 0.7], 0xd0dcff, 0.6, -1, 0.6, [1.6, 0, 4.4]]];
+    R.lamps = [{ x: 0, y: 1.4, z: -5.4, k: 44, r: 16, c: 0xff6828 }, { x: -3.6, y: 3.4, z: 3.2, k: 16, r: 9, c: 0xffb080 }, { x: 1.6, y: 6, z: 4.4, k: 26, r: 9, c: 0xa8b8ff }]; R.exits = [{ to: 'forge', x: 5.8, z: 2.4, t: '打鐵舖', side: 'r' }]; R.poi = { pile: { at: [-4.6, -1.6], y: 1.2, st: [-4.4, -0.4] }, water: { at: [0.4, -4.4], y: 0.3, st: [0.4, -2.3] }, hole: { at: [1.6, 4.4], y: 4.2, st: [0.6, 3.4] } }; R.motes = [[70, [8, 6, 8], 0xff9048, 0.7, 1, 0.8], [26, [0.7, 7, 0.7], 0xd0dcff, 0.6, -1, 0.6, [1.6, 0, 4.4]]];
   } },
 
   frost: { n: '冷的房間', theme: 'frost', at: [0, 6], build(R) {
@@ -217,13 +220,13 @@ export const blocked = (R, x, z, pad = 0.32) => { const [a, b, c, d] = R.area; i
 function grid(R) { const [a, b, c, d] = R.area; R.gw = Math.ceil((b - a) / Q) + 1; R.gh = Math.ceil((d - c) / Q) + 1; R.cell = new Uint8Array(R.gw * R.gh); for (let j = 0; j < R.gh; j++) for (let i = 0; i < R.gw; i++) R.cell[j * R.gw + i] = blocked(R, Math.min(b, a + i * Q), Math.min(d, c + j * Q)) ? 1 : 0; }
 const toCell = (R, x, z) => [Math.max(0, Math.min(R.gw - 1, Math.round((x - R.area[0]) / Q))), Math.max(0, Math.min(R.gh - 1, Math.round((z - R.area[2]) / Q)))];
 export const regrid = () => grid(room);
-export function nearFree(R, x, z) { const [i, j] = toCell(R, x, z); let best = null, bd = 1e9; for (let r = 0; r < 14; r++) { for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; const I = i + di, J = j + dj; if (I < 0 || J < 0 || I >= R.gw || J >= R.gh || R.cell[J * R.gw + I]) continue; const X = R.area[0] + I * Q, Z = R.area[2] + J * Q, d = (X - x) ** 2 + (Z - z) ** 2; if (d < bd) { bd = d; best = { x: X, z: Z }; } } if (best && r > 0) break; } return best || { x, z }; }
+export function nearFree(R, x, z) { const [i, j] = toCell(R, x, z); let best = null, bd = 1e9; for (let r = 0; r < 14; r++) { for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; const I = i + di, J = j + dj; if (I < 0 || J < 0 || I >= R.gw || J >= R.gh || R.cell[J * R.gw + I]) continue; const X = Math.min(R.area[1], R.area[0] + I * Q), Z = Math.min(R.area[3], R.area[2] + J * Q), d = (X - x) ** 2 + (Z - z) ** 2; if (d < bd) { bd = d; best = { x: X, z: Z }; } } if (best && r > 0) break; } return best || { x, z }; }
 export function findPath(R, from, to) {
   const e = nearFree(R, to.x, to.z), s = nearFree(R, from.x, from.z), [si, sj] = toCell(R, s.x, s.z), [ei, ej] = toCell(R, e.x, e.z), W = R.gw, N = W * R.gh, st = sj * W + si, en = ej * W + ei; if (st === en) return [e];
   const prev = new Int32Array(N).fill(-1), g = new Float32Array(N).fill(1e9), open = [st]; g[st] = 0; const h = k => Math.hypot(k % W - ei, (k / W | 0) - ej), F = new Float32Array(N); F[st] = h(st);
   while (open.length) { let b = 0; for (let i = 1; i < open.length; i++) if (F[open[i]] < F[open[b]]) b = i; const c = open[b]; open[b] = open[open.length - 1]; open.pop(); if (c === en) break; const ci = c % W, cj = c / W | 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const I = ci + di, J = cj + dj; if (I < 0 || J < 0 || I >= W || J >= R.gh) continue; const k = J * W + I; if (R.cell[k] || (di && dj && (R.cell[cj * W + I] || R.cell[J * W + ci]))) continue; const n = g[c] + (di && dj ? 1.414 : 1); if (n < g[k] - 1e-4) { if (g[k] > 1e8) open.push(k); g[k] = n; F[k] = n + h(k); prev[k] = c; } } }
-  if (prev[en] < 0) return []; const P = []; for (let k = en; k !== st; k = prev[k]) P.push({ x: R.area[0] + (k % W) * Q, z: R.area[2] + (k / W | 0) * Q }); P.reverse();
+  if (prev[en] < 0) return []; const P = []; for (let k = en; k !== st; k = prev[k]) P.push({ x: Math.min(R.area[1], R.area[0] + (k % W) * Q), z: Math.min(R.area[3], R.area[2] + (k / W | 0) * Q) }); P.reverse();
   const out = []; let a = { x: from.x, z: from.z }, i = 0; while (i < P.length) { let j = P.length - 1; while (j > i && !clear(R, a, P[j])) j--; out.push(P[j]); a = P[j]; i = j + 1; } return out; // 拉直
 }
 function clear(R, a, b) { const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 0.2); for (let i = 1; i < n; i++) if (blocked(R, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, 0.26)) return false; return true; }

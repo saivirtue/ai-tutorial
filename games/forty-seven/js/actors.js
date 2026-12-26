@@ -122,7 +122,7 @@ export class Actor {
     this.shape(o.skel ? bones(o.skel, o.tint) : human(o.look || id), o.sc); this.g.position.set(o.x || 0, o.y || 0, o.z || 0); scene.add(this.g); actors.add(this); this.play(o.anim || 'Idle', { fade: 0 }); this.mix.update(rand(0, 1));
   }
   get x() { return this.g.position.x; } get z() { return this.g.position.z; } set x(v) { this.g.position.x = v; } set z(v) { this.g.position.z = v; }
-  shape(s, sc) { if (this.root) this.root.removeFromParent(); this.root = s.root; this.mats = s.mats; this.sc = sc || s.sc; this.root.scale.setScalar(this.sc); this.g.add(this.root); this.mix = new THREE.AnimationMixer(this.root); this.acts = {}; this.cur = null; this.curA = null; this.head = this.root.getObjectByName('head'); this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } }); }
+  shape(s, sc) { if (this.root) this.root.removeFromParent(); this.root = s.root; this.mats = s.mats; this.sc = sc || s.sc; this.root.scale.setScalar(this.sc); this.g.add(this.root); this.mix = new THREE.AnimationMixer(this.root); this.pure = new Map(); this.bn = null; this.acts = {}; this.cur = null; this.curA = null; this.head = this.root.getObjectByName('head'); this.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } }); }
   // 骨頭 → 人
   human(as) { const h = this.held; this.o.skel = null; if (as) this.id = as; this.braid = 0; const a = this.cur; this.shape(human(this.id)); this.play(a || 'Idle', { fade: 0 }); for (const k in h) { this.held[k] = null; this.hold(k, h[k]); } }
   hold(slot, k, o = {}) { // slot：r 右手、l 左手、b 背後
@@ -133,7 +133,7 @@ export class Actor {
   faceless() { const b = new Build(); b.ball(0.58, '#2c1c18', 0, 0.42, 0.02, 1.04); this.root.traverse(o => { if (o.isMesh && /Eye|Head|Skull|Jaw|Helmet/i.test(o.name)) o.visible = false; }); const g = new Build(); for (let i = 0; i < 9; i++) g.ball(rand(0.03, 0.06), '#ff7020', rand(-0.32, 0.32), 0.92, rand(-0.3, 0.3)); const w = new THREE.Group(); w.add(b.mesh(SOLID), g.mesh(GLOW)); this.head.add(w); }
   play(name, { loop = true, ts = 1, fade = 0.18 } = {}) {
     const c = CLIP[name]; if (!c) return 0; if (loop && this.cur === name) { this.curA.timeScale = ts; return c.duration / ts; }
-    const a = this.acts[name] || (this.acts[name] = this.mix.clipAction(c)); a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ts; if (fade) a.fadeIn(fade); a.play();
+    this.undo(); const a = this.acts[name] || (this.acts[name] = this.mix.clipAction(c)); a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ts; if (fade) a.fadeIn(fade); a.play();
     if (this.curA && this.curA !== a) { if (fade) this.curA.fadeOut(fade); else this.curA.stop(); } this.curA = a; this.cur = name; return c.duration / Math.abs(ts);
   }
   // 做一個動作，做完回到平常的樣子
@@ -144,6 +144,9 @@ export class Actor {
   go(path, speed) { this.path = path || []; if (speed) this.speed = speed; this.lock = 0; }
   stop() { this.path = []; }
   look(t) { this.lookT = t; }
+  // 動作裡沒有變化的關節，動畫庫不會每一格重寫。所以自己加上去的角度，下一格要先拿掉，不然會一直累積（頭會轉一整圈）
+  undo() { for (const [b, q] of this.pure) b.quaternion.copy(q); }
+  keep(b) { let q = this.pure.get(b); if (!q) this.pure.set(b, q = new THREE.Quaternion()); q.copy(b.quaternion); return b; }
   talk(sec) { this.talkT = sec; }
   light(k) { this.glow = k; }
   top() { if (!this.head) return this.g.position.y + 2.4; const e = this.head.matrixWorld.elements; return e[13] + 1.12 * this.sc; } // 頭頂多高
@@ -157,14 +160,14 @@ export class Actor {
     } else if (this.lock <= 0) this.play(this.base);
     if (this.floor) { const y = this.floor(this.x, this.z); this.g.position.y = damp(this.g.position.y, y, 14, dt); }
     if (this.want !== null) { let d = this.want - this.dir; d = Math.atan2(Math.sin(d), Math.cos(d)); this.dir += d * (1 - Math.exp(-11 * dt)); }
-    this.g.rotation.y = this.dir; this.mix.update(dt);
+    this.g.rotation.y = this.dir; this.undo(); this.mix.update(dt);
     // 轉頭看人；說話時頭會點
     if (this.head) {
       let y = 0, p = 0; if (this.lookT) { let d = angTo(this, this.lookT) - this.dir; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 2) y = clamp(d, -1, 1); if (this.lookT.py !== undefined) p = this.lookT.py; }
       this.ly = damp(this.ly, y, 6, dt); this.lp = damp(this.lp, p, 6, dt); if (this.talkT > 0) { this.talkT -= dt; this.tk = (this.tk || 0) + dt; } const nod = this.talkT > 0 ? Math.sin(this.tk * 11) * 0.07 : 0;
-      this.head.rotateY(this.ly); this.head.rotateX(this.lp + nod);
+      this.keep(this.head).rotateY(this.ly); this.head.rotateX(this.lp + nod);
     }
-    if (this.braid) { this.bt = (this.bt || 0) + dt * 4.2; const s = Math.sin(this.bt), g = n => (this.bn = this.bn || {})[n] || (this.bn[n] = this.root.getObjectByName(n)); for (const [k, d] of [['l', 1], ['r', -1]]) { const u = g('upperarm' + k), w = g('lowerarm' + k); if (u && w) { u.rotateX(-0.35 + s * d * 0.16); w.rotateX(-0.55 + s * d * 0.3); } } }
+    if (this.braid) { this.bt = (this.bt || 0) + dt * 4.2; const s = Math.sin(this.bt), g = n => (this.bn = this.bn || {})[n] || (this.bn[n] = this.root.getObjectByName(n)); for (const [k, d] of [['l', 1], ['r', -1]]) { const u = g('upperarm' + k), w = g('lowerarm' + k); if (u && w) { this.keep(u).rotateX(-0.35 + s * d * 0.16); this.keep(w).rotateX(-0.55 + s * d * 0.3); } } }
     for (const m of this.mats) m.emissiveIntensity = damp(m.emissiveIntensity, 0.06 + this.glow, 5, dt);
   }
   remove() { actors.delete(this); this.g.removeFromParent(); this.mix.stopAllAction(); for (const m of this.mats) m.dispose(); }

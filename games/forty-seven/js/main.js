@@ -37,7 +37,11 @@ function spawnBelow(id) {
   if (aw) { a.rest(st[3] || 'Idle'); if (/Sit|Block|Cheer/.test(st[3] || '')) a.play(st[3], { fade: 0 }); for (const h of 'rlb') if (s[h] && !['dough', 'sheet', 'tongs', 'quill'].includes(s[h])) a.hold(h, s[h]); } else { for (const h of 'rlb') if (s[h]) a.hold(h, s[h]); if (s.noface) a.faceless(); a.gen = s.h(a); }
   return a;
 }
-function spawnParty(x, z, dir) { party = partyFor(); party.forEach((id, i) => { const p = nearFree(room, x + (i % 2 ? 0.9 : -0.7) * Math.ceil(i / 2), z + (dir ? Math.cos(dir) * -0.7 * i : 0.6 * i)); const a = C[id] = new Actor(id, { x: p.x, z: p.z, dir: dir || 0 }); a.party = true; a.kid = i; const h = HOLD[id] || {}; for (const k in h) if (!(id === 'gren' && party.includes('al'))) a.hold(k, h[k]); a.speed = i ? 4.7 : 4.5; }); }
+// 離 (x, z) 最近、沒有東西也沒有人的地方
+function openSpot(x, z, took, gap = 0.85) { const g2 = gap * gap; for (let r = 0; r < 4; r += 0.4) for (let i = 0; i < (r ? 12 : 1); i++) { const a = i / 12 * 6.283 + 0.3, X = x + Math.sin(a) * r, Z = z + Math.cos(a) * r; if (!blocked(room, X, Z, 0.32) && took.every(o => (o.x - X) ** 2 + (o.z - Z) ** 2 > g2)) return { x: X, z: Z }; } return nearFree(room, x, z); }
+// 站太近的人自己讓開一點
+function apart(dt) { const L = []; for (const k in C) if (!C[k].deco) L.push(C[k]); for (const a of L) { if (!a.party || a.sitting || a.gen || a.path.length || a.lock > 0) continue; for (const b of L) { if (b === a) continue; const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz), min = 0.42 * (a.sc + b.sc); if (d >= min || Math.abs(a.g.position.y - b.g.position.y) > 1) continue; const k = 1.1 * dt / (d || 1), sx = d < 0.02 ? (a.kid % 2 ? 1.1 : -1.1) * dt : dx * k, sz = d < 0.02 ? 0.5 * dt : dz * k; if (!blocked(room, a.x + sx, a.z + sz, 0.2)) { a.x += sx; a.z += sz; } else if (!blocked(room, a.x - sz, a.z + sx, 0.2)) { a.x -= sz; a.z += sx; } } } }
+function spawnParty(x, z, dir) { party = partyFor(); const took = []; party.forEach((id, i) => { const p = openSpot(x + (i % 2 ? 0.9 : -0.7) * Math.ceil(i / 2), z + (dir ? Math.cos(dir) * -0.7 * i : 0.6 * i), took); took.push(p); const a = C[id] = new Actor(id, { x: p.x, z: p.z, dir: dir || 0 }); a.party = true; a.kid = i; const h = HOLD[id] || {}; for (const k in h) if (!(id === 'gren' && party.includes('al'))) a.hold(k, h[k]); a.speed = i ? 4.7 : 4.5; }); }
 
 // ---------- 換地方 ----------
 const AMB = { village: 'village', hall: 'cave', bakery: 'warm', tavern: 'warm', library: 'cave', yard: 'cave', gate: 'cave', forge: 'fire', river: 'fire', frost: 'cold', core: 'fire', home: 'home' };
@@ -46,7 +50,7 @@ function build(id, from) {
   U.clearMurmur(); clearActors(); for (const k in C) delete C[k]; statues = null; panelFor = null; $('panel').hidden = true; focus = null; markPool.forEach(m => m.el.remove()); markPool.length = 0;
   const R = enter(id, { lights: G.lights(S), gateOpen: S.ch >= 2 }, D.REG.slice(1)); if (S.ch === 4) W.ash.uAll.value = 1; if (S.ch >= 3 && id === 'frost') W.ash.uAll.value = 1;
   if (id === 'gate' && S.ch >= 2) R.exits = R.exits.slice(); if (id === 'frost' && S.ch >= 3) R.exits.push({ to: 'core', x: 0, z: -6.4, t: '火心' }); if (id === 'village') { R.exits[0].t = S.ch === 3 && !S.flag.homeDone ? '' : '下井'; }
-  const e = R.exits.find(x => x.to === from); let [x, z] = R.at, dir = Math.PI; if (e) { const dx = -Math.sign(e.x) * (Math.abs(e.x) > 4 ? 1.3 : 0), dz = Math.abs(e.x) > 4 && e.side ? 0 : e.z > 0 ? -1.5 : 1.5; x = e.x + dx; z = e.z + dz; dir = Math.atan2(dx, dz || 0.001); } if (id === 'hall' && from === 'village') { x = 2.5; z = 4.6; dir = Math.PI; } if (id === 'village') { x = 0.2; z = 5.0; }
+  const e = R.exits.find(x => x.to === from); let [x, z] = R.at, dir = Math.PI; if (e) { const dx = -Math.sign(e.x) * (Math.abs(e.x) > 4 ? 2.0 : 0), dz = Math.abs(e.x) > 4 && e.side ? 0 : e.z > 0 ? -2.6 : 1.5; x = e.x + dx; z = e.z + dz; dir = Math.atan2(dx, dz || 0.001); } if (id === 'hall' && from === 'village') { x = 2.5; z = 4.6; dir = Math.PI; } if (id === 'village') { x = 0.2; z = 5.0; }
   spawnParty(x, z, dir);
   if (id === 'village') { for (const v of folk()) { if (party.includes(v)) continue; const p = VILLAGE[v], a = C[v] = new Actor(v, { x: p[0], z: p[1], dir: p[2] }); a.vid = v; if (v === 'mimi') a.hold('r', 'can'); if (v === 'tak') a.hold('r', 'arrow'); if (v === 'fia' || v === 'al') a.hold(v === 'al' ? 'r' : 'b', v === 'al' ? 'map' : 'bow'); } villagerLife(); }
   else for (const p in SPOT) { if (p === 'ella' && (S.ch !== 4)) continue; if (p === 'dune' && S.ch === 1 && G.lights(S) < 3) continue; if (spotOf(p).room === id && !(party.includes(p))) spawnBelow(p); }
@@ -65,11 +69,27 @@ async function go(to) {
 
 // ---------- 鏡頭 ----------
 const wide = () => W.view.w / W.view.h > 0.8;
-function freeCam(snap) { const l = lead(); if (!l || !room) return; const [a, b, c, d] = room.area, m = wide() ? 1.4 : 2.6, c0 = W.cam; c0.k = 3.2; c0.tx = W.clamp(l.x * 0.75, a + 6 - m - 0.6, b - 6 + m + 0.6); if (b - a < 9) c0.tx = l.x * 0.35; c0.tz = W.clamp(l.z - 1.9, c + 2.4, d - 5.6); c0.ty = 0.8 + l.g.position.y * 0.5; c0.td = wide() ? 25 : 27; c0.tp = 0.8; c0.tyaw = 0; if (snap) W.camSnap(); }
+function freeCam(snap) { const l = lead(); if (!l || !room) return; const [a, b, c, d] = room.area, m = wide() ? 1.4 : 2.6, c0 = W.cam; c0.k = 3.2; c0.tx = W.clamp(l.x * 0.75, a + 6 - m - 0.6, b - 6 + m + 0.6); if (b - a < 9) c0.tx = l.x * 0.35; c0.tz = W.clamp(l.z - 1.9, c + 2.4, d - 5.6); c0.ty = 0.8 + l.g.position.y * 0.5; c0.td = wide() ? 25 : 27; c0.tp = 0.8; c0.tyaw = c0.lastYaw = 0; if (snap) W.camSnap(); }
 function shot(list, o = {}) { // 拍幾個人
   const A = list.filter(Boolean); if (!A.length) return; let x = 0, z = 0, y = 0, w = 0; A.forEach((a, i) => { const k = i ? 0.7 : 1; x += a.x * k; z += a.z * k; y += (a.g ? a.g.position.y : 0) * k; w += k; }); x /= w; z /= w; y /= w; let sp = 0; for (const a of A) sp = Math.max(sp, Math.hypot(a.x - x, (a.z - z) * 0.7));
   const c = W.cam; c.k = o.k || 3.6; c.tx = x; c.tz = z + (o.dz || 0); c.ty = y + (o.y ?? 1.35); c.td = (o.d || (wide() ? 12.5 : 14.5)) + sp * (wide() ? 1.4 : 3.0); c.tp = o.p ?? 0.46; c.tyaw = o.yaw || 0;
+  if (o.yaw === undefined && list[0] && list[0].head) aim(list[0], list[1]);
 }
+let solid = null, solidOf = null; const ray = new W.THREE.Raycaster(), rv = new W.THREE.Vector3();
+function hidden(px, py, pz, a, y) { // 從鏡頭看過去，(a, y) 有沒有被擋住：2 被東西、1 被人
+  if (solidOf !== room) { solidOf = room; solid = []; room.root.updateMatrixWorld(true); room.root.traverse(m => { if (m.isMesh && m !== statues && !m.material.transparent && m.material.type !== 'ShaderMaterial') solid.push(m); }); }
+  rv.set(a.x - px, y - py, a.z - pz); const D = rv.length(); rv.normalize(); ray.ray.origin.set(px, py, pz); ray.ray.direction.copy(rv); ray.far = D - 0.6; if (ray.intersectObjects(solid, false).length) return 2;
+  for (const k in C) { const b = C[k]; if (b === a) continue; const dx = b.x - px, dy = b.top() - 0.6 * b.sc - py, dz = b.z - pz, t = dx * rv.x + dy * rv.y + dz * rv.z; if (t > 0 && t < D - 0.7 && Math.hypot(dx - rv.x * t, dy - rv.y * t, dz - rv.z * t) < 0.5 * b.sc) return 1; } return 0;
+}
+function aim(a, b) {
+  const c = W.cam, dir = a.want ?? a.dir, now = c.lastYaw || 0, L = []; for (const [yw, pt] of [[0, 0], [0.4, 0], [-0.4, 0], [0.75, 0], [-0.75, 0], [0, 0.24], [0.4, 0.24], [-0.4, 0.24]]) L.push([yw, c.tp + pt, Math.max(0, 0.2 - Math.cos(dir - yw)) * 1.6 + Math.abs(yw) * 0.45 + Math.abs(yw - now) * 0.35 + pt]);
+  L.sort((p, q) => p[2] - q[2]); let best = null, bs = 1e9; const hy = a.top() - 0.6 * a.sc;
+  for (const [yw, pt, s0] of L) { if (s0 >= bs) break; const k = Math.cos(pt) * c.td, px = c.tx + Math.sin(yw) * k, py = c.ty + Math.sin(pt) * c.td, pz = c.tz + Math.cos(yw) * k; let s = s0 + [0, 2.2, 5][hidden(px, py, pz, a, hy)]; if (s < bs && hidden(px, py, pz, a, a.g.position.y + 0.5) === 2) s += 0.7; if (s < bs && b && b.head && hidden(px, py, pz, b, b.top() - 0.6 * b.sc) === 2) s += 1.2; for (const sd of [-1.7, 1.7]) for (const y of [0.3, 1.7]) if (s < bs && hidden(px, py, pz, { x: c.tx + Math.cos(yw) * sd, z: c.tz - Math.sin(yw) * sd }, a.g.position.y + y) === 2) s += 0.5; // 前景被擋掉一大塊的也不要
+    if (s < bs) { bs = s; best = [yw, pt]; } }
+  if (best) { c.tyaw = c.lastYaw = best[0]; c.tp = best[1]; }
+}
+// 背對鏡頭說話的人，側一點身，看得到臉
+const sideOn = (a, t) => { const d = W.angTo(a, t), v = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(v) > 1.9 ? Math.sign(v) * (Math.abs(v) - 0.8) : d; };
 
 const noted = () => C.al && C.al.party ? '📜 阿爾記下來了' : '📜 記下來了';
 // ---------- 對話 ----------
@@ -81,7 +101,7 @@ async function say(lines, o = {}) {
     if (x.s) sfx(x.s, 0.6); if (x.q) duck(4);
     if (x.cam && C[x.cam]) { shot([C[x.cam]], { d: 13 }); await wait(0.7); } if (x.camAt) { shot([{ x: x.camAt[0], z: x.camAt[1] }], { y: 0.8, d: 15, p: 0.6 }); await wait(0.5); }
     if (a) {
-      for (const k in C) if (C[k] !== a && !C[k].gen) C[k].look(a); const partner = prev && prev !== a && C[prev.key] === prev && W.dist(prev, a) < 5 ? prev : o.with && o.with !== a ? o.with : null; if (partner) { a.look(partner); if (!a.sitting && !a.gen && W.dist(a, partner) > 0.6 && !o.still) a.face(partner); }
+      for (const k in C) { const b = C[k]; if (b === a || b.gen) continue; b.look(a); if (!b.sitting && !b.deco && !b.path.length && !o.still && W.dist(a, b) < 7) { const d = W.angTo(b, a) - (b.want ?? b.dir); if (Math.cos(d) < 0.45) b.face(a); } } const partner = prev && prev !== a && C[prev.key] === prev && W.dist(prev, a) < 5 ? prev : o.with && o.with !== a ? o.with : null; if (partner) { a.look(partner); if (!a.sitting && !a.gen && W.dist(a, partner) > 0.6 && !o.still) { const d = sideOn(a, partner); a.face(d); if (Math.abs(Math.cos(d - W.angTo(a, partner)) - 1) > 0.05) a.look(null); } }
       if (!x.cam && !x.camAt) shot(partner && W.dist(a, partner) < 5 ? [a, partner] : [a], { d: x.q ? 11.5 : undefined, p: x.q ? 0.36 : undefined }); a.talk(Math.min(2.2, text.length * 0.09)); if (x.a) { if (/Sit/.test(x.a)) { a.rest(x.a); a.sitting = true; } else a.once(x.a); }
     } else if (x.q && o.with) shot([o.with], { d: 11, p: 0.36 });
     if (x.sit && C.al) sitAl();
@@ -102,14 +122,14 @@ function effects(x, pid) {
 function sitAl() { const a = C.al; if (!a || room.id !== 'library') return; a.go(findPath(room, a, { x: 3.5, z: 4.6 }), 3); setTimeout(() => { if (C.al !== a) return; a.stop(); a.x = 3.4; a.z = 3.9; a.dir = a.want = -2.2; a.g.position.y = 0.05; a.rest('Sit_Chair_Idle'); a.sitting = true; }, 1300 / FF); }
 
 // ---------- 走路：帶頭的走過去，其他人自己找位子 ----------
-function moveTo(x, z) { const l = lead(), p = findPath(room, l, { x, z }); standUp(); l.go(p); const e = p[p.length - 1] || l, h = p.length > 1 ? Math.atan2(e.x - p[p.length - 2].x, e.z - p[p.length - 2].z) : Math.atan2(e.x - l.x, e.z - l.z); party.slice(1).forEach((id, i) => { const a = C[id], s = i % 2 ? 1 : -1, back = 0.9 + (i > 1 ? 0.9 : 0.2), sx = Math.cos(h) * s * 0.95, sz = -Math.sin(h) * s * 0.95; const q = nearFree(room, e.x - Math.sin(h) * back + sx, e.z - Math.cos(h) * back + sz); a.later = 0.08 + i * 0.12; a.dest = q; a.idle = 0; a.busy = null; }); l.idle = 0; }
+function moveTo(x, z) { const l = lead(), p = findPath(room, l, { x, z }); standUp(); l.go(p); const e = p[p.length - 1] || l, took = [e]; for (const k in C) if (!C[k].party && !C[k].deco) took.push(C[k]); const h = p.length > 1 ? Math.atan2(e.x - p[p.length - 2].x, e.z - p[p.length - 2].z) : Math.atan2(e.x - l.x, e.z - l.z); party.slice(1).forEach((id, i) => { const a = C[id], s = i % 2 ? 1 : -1, back = 0.9 + (i > 1 ? 0.9 : 0.2), sx = Math.cos(h) * s * 0.95, sz = -Math.sin(h) * s * 0.95; const q = openSpot(e.x - Math.sin(h) * back + sx, e.z - Math.cos(h) * back + sz, took); took.push(q); a.later = 0.08 + i * 0.12; a.dest = q; a.idle = 0; a.busy = null; }); l.idle = 0; }
 function standUp() { for (const id of party) { const a = C[id]; a.sitting = false; a.idle = 0; a.rest('Idle'); if (!room.stairs) a.g.position.y = 0; if (a.held.r === 'map' || a.held.r === 'loaf') a.hold('r', null); a.look(null); } }
 const arrived = () => party.every(id => !C[id].path.length && !C[id].dest);
 const until = (f, max = 6) => new Promise(r => { const t0 = performance.now(), h = () => f() || performance.now() - t0 > max * 1000 / FF ? r() : setTimeout(h, 40); h(); });
 // 大家圍過去
-async function gather(t, r = 1.75) {
-  standUp(); const R = room, by = t.pid && !isAwake(t.pid) && SPOT[t.pid].by, base = by ? { x: by[0], z: by[1] } : t; if (by) r = 0.9; const ang = [-1.35, 1.35, 0.85, -0.85, 1.95];
-  party.forEach((id, i) => { const a = C[id]; if (a.keepSit) return; let best = null; for (const k of [0, 0.35, -0.35, 0.8, -0.8, 1.6]) { const g = ang[i % 5] + k, q = r * (Math.abs(g) < 1.1 ? 1.45 : 1), x = base.x + Math.sin(g) * q, z = base.z + Math.cos(g) * q; if (!blocked(R, x, z, 0.3)) { best = { x, z }; break; } } best = best || nearFree(R, base.x + Math.sin(ang[i % 5]) * r, base.z + Math.cos(ang[i % 5]) * r); a.dest = null; a.go(findPath(R, a, best), 5.2); });
+async function gather(t, r = 1.75, st) {
+  standUp(); const R = room, by = t.pid && !isAwake(t.pid) && SPOT[t.pid].by, base = by ? { x: by[0], z: by[1] } : st ? { x: st[0], z: st[1] } : t, took = []; if (by) r = 0.9; for (const k in C) if (C[k] !== t && !party.includes(k) && !C[k].deco) took.push(C[k]); const free = (x, z) => !blocked(R, x, z, 0.3) && took.every(o => (o.x - x) ** 2 + (o.z - z) ** 2 > 0.72); const ang = [-1.35, 1.35, 0.85, -0.85, 1.95];
+  party.forEach((id, i) => { const a = C[id]; if (a.keepSit) return; let best = null; for (const far of [0, 0.6, 1.3, 2.1]) { for (const k of [0, 0.35, -0.35, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4]) { const g = ang[i % 5] + k, q = r * (Math.abs(g) < 1.1 ? 1.45 : 1) + far, x = base.x + Math.sin(g) * q, z = base.z + Math.cos(g) * q; if (free(x, z)) { best = { x, z }; break; } } if (best) break; } best = best || openSpot(base.x, base.z, took); took.push(best); a.dest = null; a.go(findPath(R, a, best), 5.2); });
   await until(() => party.every(id => !C[id].path.length), 3.2); for (const id of party) { C[id].stop(); C[id].face(t); C[id].look(t); }
 }
 // 走來走去的人：鏡頭看整條路，不要追著跑
@@ -119,7 +139,7 @@ function shotOf(pid, low) { const c = SPOT[pid] && !isAwake(pid) && C[pid].gen &
 const LIKE = { mona: { who: 2, poi: 1 }, fia: { who: 3, poi: 2 }, al: { who: 1, poi: 2 }, rock: { who: 1, poi: 3 }, gren: { who: 2, poi: 1 }, hack: { who: 1, poi: 1 }, ida: { who: 1, poi: 1 }, oa: { who: 1, poi: 2 }, mira: { who: 1, poi: 2 } };
 let speakT = 0;
 function brain(dt) {
-  speakT -= dt; for (const id of party) { const a = C[id]; if (!a) continue; if (a.dest) { a.later -= dt; if (a.later <= 0) { a.go(findPath(room, a, a.dest), a.speed); a.dest = null; } continue; } if (a.path.length) { a.idle = 0; continue; } a.idle = (a.idle || 0) + dt; if (a.busy) { a.busy(dt); continue; }
+  speakT -= dt; for (const id of party) { const a = C[id]; if (!a) continue; if (a.dest) { a.later -= dt; if (a.later <= 0) { a.go(findPath(room, a, a.dest), a.speed); a.dest = null; } continue; } if (a.path.length) { a.idle = 0; continue; } if (!a.sitting && a.lock <= 0 && blocked(room, a.x, a.z, 0)) { a.go([openSpot(a.x, a.z, [])], 2); continue; } a.idle = (a.idle || 0) + dt; if (a.busy) { a.busy(dt); continue; }
     if (id === party[0]) { if (a.idle > 16 && !a.sitting && Math.random() < dt * 0.2) restPose(a, id); continue; }
     if (a.idle > 1.2 && Math.random() < dt * 0.55 && !lead().path.length) wander(a, id); }
 }
@@ -127,28 +147,29 @@ function restPose(a, id) { a.rest('Sit_Floor_Idle'); a.sitting = true; if (id ==
 function wander(a, id) {
   if (a.idle > 11 && !a.sitting) return restPose(a, id); if (a.sitting) return; const L = LIKE[id] || { who: 1, poi: 1 }, opts = [];
   for (const k in C) { const u = C[k]; if (!u.pid || isAwake(k) || u.g.position.y > 0.5) continue; const i = nextObs(k, id); opts.push({ w: L.who * (i >= 0 ? 2 : 0.5), t: u, r: 1.9, done: () => { a.look(u); if (i >= 0 && speakT <= 0 && mode === 'free') { const ob = P[k].obs[i]; S.obs[k] = S.obs[k] || {}; S.obs[k][i] = 1; meet(k); U.murmur(a, ob[1], 3.4); speakT = 5; if (ob[2]) setTimeout(() => { if (G.see(S, k, ob[2])) { U.toast(noted()); sfx('note', 0.3); save(); } }, 900); if (ob[3] && ob[3].sit) sitAl(); } } }); }
-  for (const k in room.poi) { const p = room.poi[k], sn = (S.poi[room.id] || {})[k]; opts.push({ w: L.poi * (sn ? 0.3 : 1), t: { x: p[0], z: p[1] }, r: 0.5, done: () => { a.look({ x: p[3] ?? p[0], z: (p[4] ?? p[1]) - 1 }); if (Math.random() < 0.5) a.once('Interact'); } }); }
+  for (const k in room.poi) { const p = room.poi[k], sn = (S.poi[room.id] || {})[k]; opts.push({ w: L.poi * (sn ? 0.3 : 1), t: { x: p.st[0], z: p.st[1] }, r: 0.5, at: { x: p.at[0], z: p.at[1] }, done: () => { a.look({ x: p.at[0], z: p.at[1] }); if (Math.random() < 0.5) a.once('Interact'); } }); }
   if (id === 'al') opts.push({ w: 2.5, t: lead(), r: 1.0, done: () => a.look(lead()) }); if (id === 'fia' && S.ch === 1) opts.push({ w: 1, t: a, r: 0, done: () => { a.face(Math.PI * 0.05); a.look(null); } });
-  let s = opts.reduce((n, o) => n + o.w, 0) * Math.random(); const o = opts.find(o => (s -= o.w) <= 0); if (!o) return; const g = Math.random() * 6.28, q = nearFree(room, o.t.x + Math.sin(g) * o.r, o.t.z + Math.cos(g) * o.r); if (W.dist(q, lead()) > 7.5) return; a.go(findPath(room, a, q), 2.6); a.busy = () => { a.face(o.t); o.done(); a.busy = null; a.idle = 1.5; };
+  let s = opts.reduce((n, o) => n + o.w, 0) * Math.random(); const o = opts.find(o => (s -= o.w) <= 0); if (!o) return; const g = Math.random() * 6.28, q = openSpot(o.t.x + Math.sin(g) * o.r, o.t.z + Math.cos(g) * o.r, Object.values(C).filter(u => u !== a && !u.deco).map(u => u.path.length ? u.path[u.path.length - 1] : u)); if (W.dist(q, lead()) > 7.5) return; a.go(findPath(room, a, q), 2.6); a.busy = () => { a.face(o.at || o.t); o.done(); a.busy = null; a.idle = 1.5; };
 }
 // 這個孩子對那個人，還有沒有說過的觀察（只先說前兩件，其他的要自己走過去看）
 const nextObs = (pid, who) => P[pid].obs.findIndex((o, i) => i < 2 && o[0] === who && !(S.obs[pid] || {})[i]);
 const meet = pid => { if (!S.met[pid]) { S.met[pid] = 1; rec('遇到', pid); save(); } };
 // 村子裡的人也各做各的
-function villagerLife() {
-  const loop = (a, f) => { a.gen = f(a); };
+function villagerLife(only) {
+  const loop = (a, f) => { if (!only || a === C[only]) a.gen = f(a); };
   if (C.tak) loop(C.tak, function* (a) { while (true) { yield W.rand(1.5, 3); yield a.once('Interact', 0.8); if (Math.random() < 0.3) yield a.once('Use_Item', 0.7); } });
   if (C.mimi) loop(C.mimi, function* (a) { while (true) for (const x of [-4.4, -3.4, -2.6]) { a.go([{ x, z: 1.55 }], 1.6); yield () => !a.path.length; a.face(0.1); yield 0.3; yield a.once('Use_Item', 0.9); if (Math.random() < 0.3) yield a.once('Jump_Full_Short', 1.2); yield 0.8; } });
   if (C.he) loop(C.he, function* (a) { if (S.told.shan || S.ch === 4) { a.x = -2.2; a.z = -2.4; a.dir = a.want = 0.9; a.rest('Sit_Chair_Idle'); while (true) yield 9; } while (true) { for (let i = 0; i < 3; i++) yield a.once('Interact', 1.1); yield W.rand(1.5, 4); } });
-  if (C.popo) loop(C.popo, function* (a) { while (true) { yield W.rand(3, 6); yield a.once('Cheer', 0.7); } });
+  if (C.popo) loop(C.popo, function* (a) { const [x, z, d] = VILLAGE.popo; if (W.dist(a, { x, z }) > 0.4) { a.go([{ x, z }], 1.4); yield () => !a.path.length; a.face(d); } while (true) { yield W.rand(3, 6); yield a.once('Cheer', 0.7); } });
   if (C.gren && S.ch === 3) C.gren.look(C.mira);
 }
 
 // ---------- 點畫面 ----------
+addEventListener('pointerup', () => { if (mode !== 'title') audioInit(); }, true);
 let down = null;
 $('cv').addEventListener('pointerdown', e => { audioInit(); down = [e.clientX, e.clientY, performance.now()]; });
 $('cv').addEventListener('pointerup', e => { if (!down) return; const d = down; down = null; if (Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 24) return; if (panelFor) { closePanel(); return; } if (mode !== 'free') return; const h = pick(e.clientX, e.clientY); if (h) return act(h); const g = W.ground(e.clientX, e.clientY); if (g) { moveTo(g.x, g.z); sfx('step', 0.25); ping(g.x, g.z); } });
-function targets() { const T = []; for (const k in C) { const a = C[k]; if (a.deco || (k === 'dune' && S.ch === 1 && G.lights(S) < G.NEED1)) continue; if (a.pid || a.vid || a.id === 'x') T.push({ k: 'who', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: (a.sitting ? 1.5 : 2.2) * a.sc, r: 40 }); else if (a.party) T.push({ k: 'kid', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: 2.1 * a.sc, r: 26 }); } if (S.ch <= 2 || S.ch === 4) for (const k in room.poi) { if (!((D.POI[room.id] || {})[k])) continue; const p = room.poi[k]; T.push({ k: 'poi', id: k, x: p[3] ?? p[0], z: p[4] ?? p[1], y: (p[2] || 1) - 0.4, h: 0.6, r: 34, p }); } for (const e of room.exits) if (e.t) T.push({ k: 'exit', id: e.to, x: e.x, z: e.z, y: e.y || 1.4, h: 0.3, r: 44, e }); return T; }
+function targets() { const T = []; for (const k in C) { const a = C[k]; if (a.deco || (k === 'dune' && S.ch === 1 && G.lights(S) < G.NEED1)) continue; if (a.pid || a.vid || a.id === 'x') T.push({ k: 'who', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: (a.sitting ? 1.5 : 2.2) * a.sc, r: 40 }); else if (a.party) T.push({ k: 'kid', id: k, a, x: a.x, z: a.z, y: a.g.position.y, h: 2.1 * a.sc, r: 26 }); } if (S.ch <= 2 || S.ch === 4) for (const k in room.poi) { if (!((D.POI[room.id] || {})[k])) continue; const p = room.poi[k]; T.push({ k: 'poi', id: k, x: p.at[0], z: p.at[1], y: p.y - 0.4, h: 0.6, r: 34, p }); } for (const e of room.exits) if (e.t) T.push({ k: 'exit', id: e.to, x: e.x, z: e.z, y: e.y || 1.4, h: 0.3, r: 44, e }); return T; }
 const edge = (x, y) => [W.clamp(x, 52, W.view.w - 52), W.clamp(y, 82, W.view.h - 96)]; // 出口的牌子不會跑出畫面
 function pick(px, py) { let b = null, bd = 1; for (const t of targets()) { const a = W.project(t.x, t.y, t.z), c = W.project(t.x, t.y + t.h, t.z); if (!a.front) continue; if (t.k === 'exit') { const [x, y] = edge(c.x, W.project(t.x, t.y + t.h * 0.6, t.z).y); a.x = c.x = x; a.y = c.y = y; } const y = W.clamp(py, c.y, a.y), d = Math.hypot(px - (a.x + c.x) / 2, py - y) / t.r; if (d < bd) { bd = d; b = t; } } return b; }
 let pinger = null; function ping(x, z) { if (!pinger) { pinger = new W.THREE.Mesh(new W.THREE.RingGeometry(0.22, 0.32, 20), new W.THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, depthWrite: false })); pinger.rotation.x = -Math.PI / 2; W.scene.add(pinger); } pinger.position.set(x, 0.09, z); pinger.userData.t = 0.5; }
@@ -177,7 +198,7 @@ function goal() {
 
 // ---------- 看東西 ----------
 async function lookPoi(k, p) {
-  const T = D.POI[room.id][k], first = !(S.poi[room.id] || {})[k]; mode = 'talk'; await gather({ x: p[0], z: p[1] }, 0.95); shot([{ x: p[3] ?? p[0], z: p[4] ?? p[1] }, lead()], { y: 1.4, d: 13 }); await wait(0.25);
+  const T = D.POI[room.id][k], first = !(S.poi[room.id] || {})[k]; mode = 'talk'; const at = { x: p.at[0], z: p.at[1] }; await gather(at, 0.95, p.st); shot([at, lead()], { y: 1.4, d: 13 }); await wait(0.25);
   const q = S.ch === 1 ? T.q : T.g || T.q; await say(first ? q : q.slice(0, 2), { hold: 1 }); (S.poi[room.id] = S.poi[room.id] || {})[k] = 1; if (T.to && !S.awake[T.to[0]] && G.see(S, T.to[0], T.to[1])) { U.toast(noted()); sfx('note', 0.4); } if (first) rec('看', T.n); save(); mode = 'free'; $('hud').hidden = false; freeCam();
 }
 async function kidTalk(id) {
@@ -287,7 +308,7 @@ async function onEnter(id) {
 
 // ---------- 找到葛倫 ----------
 async function endOne() {
-  mode = 'cut'; await wait(0.4); const door = { x: 0, z: -10.6 }; shot([door], { d: 17, y: 2 }); sfx('door', 0.8, 0.6); sfx('heavy', 0.7, 0.7); W.view.shake = 0.7; await wait(0.9); const g = C.gren = new Actor('gren', { x: 0, z: -11.2, dir: 0 }); g.hold('l', 'lantern'); sfx('anvil', 0.5); g.go([{ x: 0.2, z: -9.4 }], 1.5); await until(() => !g.path.length, 3); await gather(g, 1.7);
+  mode = 'cut'; await wait(0.4); const door = { x: 0, z: -10.6 }; shot([door], { d: 17, y: 2 }); sfx('door', 0.8, 0.6); sfx('heavy', 0.7, 0.7); W.view.shake = 0.7; await wait(0.9); const g = C.gren = new Actor('gren', { x: 0, z: -11.2, dir: 0 }); g.hold('l', 'lantern'); sfx('anvil', 0.5); if (C.dune) { C.dune.gen = null; C.dune.go([{ x: -2.0, z: -8.7 }], 1.9); } g.go([{ x: 0.2, z: -9.4 }], 1.5); await until(() => !g.path.length, 3); await gather(g, 1.7);
   await say(SC.end1(S), { with: g, hold: 1 }); g.go([{ x: 0, z: -11.4 }], 1.6); shot([g], { d: 15, p: 0.4 }); await wait(1.4); await U.blackOn(); await U.blackSay(SC.to2); G.chapter2(S); build('forge', 'gate'); rec('第二段', `${S.order.length}個人、倒下${S.fell}次`); await U.blackOff(); mode = 'free'; await onEnter('forge');
 }
 
@@ -379,7 +400,7 @@ const logText = () => `第四十七個・遊玩紀錄\n玩了${Math.round(S.sec 
 // ---------- 每一格 ----------
 let last = performance.now();
 function tick(now) {
-  requestAnimationFrame(tick); let dt = Math.min(0.05, (now - last) / 1000); last = now; if (S && mode !== 'title' && !document.hidden) S.sec += dt; dt *= FF; const n = FF > 1 ? Math.ceil(dt / 0.05) : 1; for (let i = 0; i < n; i++) { if (mode === 'free') brain(dt / n); stepActors(dt / n); }
+  requestAnimationFrame(tick); let dt = Math.min(0.05, (now - last) / 1000); last = now; if (S && mode !== 'title' && !document.hidden) S.sec += dt; dt *= FF; const n = FF > 1 ? Math.ceil(dt / 0.017) : 1; /* 加速測試時，每一小步還是跟手機一樣長 */ for (let i = 0; i < n; i++) { if (mode === 'free') brain(dt / n); stepActors(dt / n); if (room && mode !== 'title') apart(dt / n); }
   if (room && room.tick) room.tick(); if (mode === 'free' && lead()) { freeCam(); goal(); }
   const lb = C[lampBy()]; if (lb && mode !== 'title') { W.lantern.position.set(lb.x + Math.sin(lb.dir) * 0.5, 1.5 + lb.g.position.y, lb.z + Math.cos(lb.dir) * 0.5); W.lantern.intensity = W.damp(W.lantern.intensity, room.id === 'village' ? 6 : 15, 3, dt); } else W.lantern.intensity = 0;
   if (pinger) { pinger.userData.t -= dt; pinger.material.opacity = Math.max(0, pinger.userData.t * 1.6); pinger.scale.setScalar(1.6 - pinger.userData.t); }
@@ -396,13 +417,13 @@ async function boot() {
 function title() {
   const sv = load(); S = { ...G.fresh(), ch: 1 }; enterTitle(); S = sv || G.fresh(); const T = $('title'), B = $('ttBtn'), en = sv ? sv.ends.length : 0, over = !!(sv && (sv.flag || {}).end); T.hidden = false; T.classList.remove('off'); B.style.pointerEvents = ''; $('bMenu').hidden = $('hud').hidden = true; $('goal').innerHTML = '';
   $('ttSub').textContent = over ? '謝謝你把大家叫回來' : sv && sv.ch === 4 ? '燈芯村・第二個冬天' : '燈芯村・冬至'; const go = sv && !over && sv.log.length;
-  B.innerHTML = (go ? '<button class="go" id="tGo">繼續</button><button class="s" id="tNew">從頭開始</button>' : `<button class="go" id="tNew">${en ? '從第一個冬天，再走一次' : '開始'}</button>`) + (en ? `<p>看過的結局　${en}／3</p>` : '<p>建議開聲音</p>');
+  B.innerHTML = (go ? '<button class="go" id="tGo">繼續</button><button class="s" id="tNew">從頭開始</button>' : `<button class="go" id="tNew">${en ? '從第一個冬天，再走一次' : '開始'}</button>`) + (en ? `<p>看過的結局　${en}／3</p>` : '<p>建議開聲音（手機不要切靜音）</p>');
   const start = async fresh => { audioInit(); B.style.pointerEvents = 'none'; if (fresh) { const ends = S.ends || []; S = G.fresh(); S.ends = ends; save(); } T.classList.add('off'); await U.blackOn(); T.hidden = true; $('bMenu').hidden = false; $('goal').style.opacity = 1; if (fresh) { await U.blackSay(D.OPENING); return intro(); } resume(); };
   if ($('tGo')) $('tGo').onclick = () => start(false); let sure = !go; $('tNew').onclick = () => { if (!sure) { sure = true; $('tNew').textContent = '現在的進度會不見。再按一次確定'; return; } start(true); };
 }
 async function toTitle() { mode = 'cut'; if ($('black').hidden) await U.blackOn(); title(); await U.blackOff(); }
 function enterTitle() { mode = 'title'; build('village', ''); for (const p of party) { C[p].remove(); delete C[p]; } party = []; mode = 'title'; $('marks').classList.add('off'); Object.assign(W.cam, { tx: 0, ty: 1.6, tz: -1.5, td: wide() ? 24 : 30, tp: 0.42, k: 1.5 }); W.camSnap(); }
-async function intro() { build('village', ''); await U.blackOff(); mode = 'free'; $('hud').hidden = true; await say(SC.depart, {}); U.toast('點地上走過去，點人說話'); save(); }
+async function intro() { build('village', ''); await U.blackOff(); mode = 'free'; $('hud').hidden = true; const at = { popo: [0.55, 2.95, 0], mona: [-0.75, 3.3, 0.3], fia: [-1.9, 4.1, 1.0], al: [1.7, 4.5, -1.0], rock: [2.5, 3.5, -0.7] }; for (const k in at) { const a = C[k], [x, z, d] = at[k]; a.x = x; a.z = z; a.dir = a.want = d; a.stop(); a.dest = null; a.gen = null; } await say(SC.depart, {}); villagerLife('popo'); U.toast('點地上走過去，點人說話'); save(); }
 async function resume() { const id = S.room; if (S.ch === 1 && !S.log.length && id === 'village') return intro(); if (id === 'core') { S.room = 'frost'; build('frost', 'core'); } else build(id, ''); await U.blackOff(); mode = 'free'; $('hud').hidden = false; await onEnter(S.room); }
 
 // 測試用：直接跳到某一段
@@ -411,6 +432,6 @@ async function dev(k) {
   if (Q.get('skip')) for (const f of ['hall', 'bakery', 'tavern', 'library', 'yard', 'gate', 'gateFull', 'forge', 'river', 'frost', 'hall2', 'v2']) S.flag[f] = 1; build(Q.get('r') || 'village', ''); mode = 'free'; $('hud').hidden = false; await onEnter(S.room);
 }
 // 給自動測試用的把手
-window.G47 = { get S() { return S; }, get mode() { return mode; }, get panel() { return panelFor; }, get lead() { return lead(); }, lastHit: '', where: id => { const t = targets().find(t => t.id === id); if (!t) return null; const p = W.project(t.x, t.y + t.h * 0.7, t.z), [x, y] = t.k === 'exit' ? edge(p.x, p.y) : [p.x, p.y]; return { x, y, w: W.view.w, h: W.view.h }; }, C, targets: () => targets().map(t => ({ k: t.k, id: t.id })), act: id => { const t = targets().find(t => t.id === id); if (!t) return false; act(t); return true; }, rules: G, data: D, go, save, view: W.view, renderer: W.renderer };
+window.G47 = { get S() { return S; }, get mode() { return mode; }, get panel() { return panelFor; }, get lead() { return lead(); }, lastHit: '', where: id => { const t = targets().find(t => t.id === id); if (!t) return null; const p = W.project(t.x, t.y + t.h * 0.7, t.z), [x, y] = t.k === 'exit' ? edge(p.x, p.y) : [p.x, p.y]; return { x, y, w: W.view.w, h: W.view.h }; }, C, targets: () => targets().map(t => ({ k: t.k, id: t.id })), act: id => { const t = targets().find(t => t.id === id); if (!t) return false; act(t); return true; }, rules: G, data: D, go, save, view: W.view, renderer: W.renderer, W, get room() { return room; }, blocked, get party() { return party; }, aim };
 addEventListener('visibilitychange', () => { if (document.hidden && S && mode !== 'title') save(); });
 boot();
