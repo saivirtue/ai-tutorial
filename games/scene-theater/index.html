@@ -151,7 +151,7 @@
   <div id="menu-view" style="display:contents">
     <div id="scenes"></div>
     <button id="speak-toggle" class="big-btn gray zy" onclick="toggleSpeak()"></button>
-    <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+    <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
   </div>
 
   <!-- 演出 -->
@@ -165,6 +165,7 @@
   </div>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -328,7 +329,7 @@
     }
 
     function backToMenu() {
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      stopSpeaking();
       var sa = document.getElementById("speak-along");
       if (sa) sa.remove();
       scene = null;
@@ -505,8 +506,8 @@
       notifyMilestone();
       say("演完了！你得到一張新貼紙！");
       celebrate(
-        "🎭 演完了！得到貼紙 " + sticker + (first ? "\n" + first : "") + (big ? "\n" + big : ""),
-        "回選單",
+        "🎭 演[ㄧㄢˇ]完[ㄨㄢˊ]了[˙ㄌㄜ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] " + sticker + (first ? "\n" + first : "") + (big ? "\n" + big : ""),
+        "回[ㄏㄨㄟˊ]選[ㄒㄩㄢˇ]單[ㄉㄢ]",
         backToMenu
       );
     }

@@ -35,6 +35,8 @@ var SOUNDS = {
   click: () => beep(600, 0.08),                       // 按按鈕
   pop:   () => { beep(500, 0.08); beep(900, 0.1, 0.06); },  // 答對／氣球爆
   wrong: () => beep(160, 0.3, 0, "sawtooth"),          // 答錯
+  miss:  () => beep(260, 0.1, 0, "sine"),              // 夜市揮空：輕輕的，不要像在罵他
+  bonk:  () => { beep(180, 0.07, 0, "square"); beep(1500, 0.1, 0.05, "triangle"); }, // 玩具鎚子「啾」
   step:  () => beep(400, 0.06, 0, "triangle"),         // 機器人走一步
   crash: () => { beep(200, 0.15, 0, "sawtooth"); beep(120, 0.3, 0.1, "sawtooth"); }, // 撞牆
   win:   () => [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.18, i * 0.15)), // 勝利音階 Do Mi Sol Do
@@ -83,6 +85,12 @@ function dropConfetti(count = 80) {
 }
 
 // celebrate("太棒了！", 按鈕文字, 按下按鈕要做的事)
+// 有載入 zhuyin.js 的頁面，文字裡可以直接寫注音："過[ㄍㄨㄛˋ]關[ㄍㄨㄢ]！"
+function showText(element, text) {
+  if (typeof setZy === "function") setZy(element, text);
+  else element.textContent = text;
+}
+
 function celebrate(message, buttonText, onButton) {
   playSound("win");
   dropConfetti();
@@ -92,12 +100,12 @@ function celebrate(message, buttonText, onButton) {
 
   const msg = document.createElement("div");
   msg.className = "msg";
-  msg.textContent = message;
+  showText(msg, message);
   overlay.appendChild(msg);
 
   const btn = document.createElement("button");
   btn.className = "big-btn green";
-  btn.textContent = buttonText;
+  showText(btn, buttonText);
   btn.onclick = () => {
     overlay.remove();
     if (onButton) onButton();

@@ -114,11 +114,11 @@
 <body>
   <!-- 開始畫面：選難度 -->
   <div id="menu">
-    <h1>🎈 數學氣球 🎈</h1>
-    <button class="big-btn green" onclick="startGame('count')">🐣 數一數（1～10）</button>
-    <button class="big-btn"       onclick="startGame('add')">🐥 加法（10 以內）</button>
-    <button class="big-btn blue"  onclick="startGame('addsub')">🦉 加減（20 以內）</button>
-    <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+    <h1 data-zy="🎈 數[ㄕㄨˋ]學[ㄒㄩㄝˊ]氣[ㄑㄧˋ]球[ㄑㄧㄡˊ] 🎈">🎈 數學氣球 🎈</h1>
+    <button class="big-btn green" onclick="startGame('count')" data-zy="🐣 數[ㄕㄨˇ]一[ㄧˋ]數[ㄕㄨˇ]　1～10">🐣 數一數（1～10）</button>
+    <button class="big-btn"       onclick="startGame('add')" data-zy="🐥 加[ㄐㄧㄚ]法[ㄈㄚˇ]　10">🐥 加法（10 以內）</button>
+    <button class="big-btn blue"  onclick="startGame('addsub')" data-zy="🦉 加[ㄐㄧㄚ]減[ㄐㄧㄢˇ]　20">🦉 加減（20 以內）</button>
+    <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
   </div>
 
   <!-- 遊戲畫面 -->
@@ -130,8 +130,10 @@
   </div>
   <div id="sky"></div>
 
+  <script src="../../shared/zhuyin.js"></script>
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/vision-client.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script>
@@ -171,7 +173,7 @@
         const n = randomInt(10);
         const animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
         return {
-          text: animal.emoji.repeat(n) + " 有幾隻？",
+          text: animal.emoji.repeat(n) + " 有[ㄧㄡˇ]幾[ㄐㄧˇ]隻[ㄓ]？",
           spoken: `數一數，有幾隻${animal.name}？`,
           answer: n,
           max: 10,
@@ -180,7 +182,7 @@
       if (mode === "add") {
         const a = randomInt(9);
         const b = randomInt(10 - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於幾？`, answer: a + b, max: 10 };
+        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max: 10 };
       }
       // addsub：一半機率加法、一半機率減法
       // 用鏡頭比手指時最多只能比到 10，所以答案上限跟著縮小
@@ -188,11 +190,11 @@
       if (Math.random() < 0.5) {
         const a = randomInt(max - 1);
         const b = randomInt(max - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於幾？`, answer: a + b, max };
+        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max };
       } else {
         const a = randomInt(max - 1) + 1;  // 2～max
         const b = randomInt(a - 1);        // 1～(a-1)，答案不會是負數
-        return { text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於幾？`, answer: a - b, max };
+        return { text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於多少？`, answer: a - b, max };
       }
     }
 
@@ -273,7 +275,7 @@
             awardTrophy("balloons-" + mode);
             say("全部答對！你得到一張新貼紙！");
             notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
-            celebrate(`🎉 全部答對！得到貼紙 ${sticker}`, "再玩一次", showMenu);
+            celebrate(`🎉 全[ㄑㄩㄢˊ]部[ㄅㄨˋ]答[ㄉㄚˊ]對[ㄉㄨㄟˋ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] ${sticker}`, "再[ㄗㄞˋ]玩[ㄨㄢˊ]一[ㄧˊ]次[ㄘˋ]", showMenu);
           } else {
             // 鼓勵和下一題接在同一句唸，才不會互相打斷
             nextQuestion(randomFrom(CHEERS));
@@ -293,7 +295,7 @@
     function nextQuestion(spokenPrefix) {
       const q = makeQuestion();
       answer = q.answer;
-      questionEl.textContent = q.text;
+      setZy(questionEl, q.text);
       say((spokenPrefix ? spokenPrefix + "。" : "") + q.spoken);
       spawnBalloons([q.answer, ...makeWrongOptions(q.answer, q.max)]);
     }

@@ -172,7 +172,7 @@
     <div id="pip-intro" style="font-size:clamp(90px,22vw,150px);line-height:1.1;animation:bob 2.4s ease-in-out infinite">👽</div>
     <div id="intro" class="zy"></div>
     <button id="start-btn" class="big-btn green zy" onclick="startRound()"></button>
-    <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+    <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
   </div>
 
   <!-- 上課 -->
@@ -196,6 +196,7 @@
   </div>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -272,9 +273,9 @@
 
     // 單字：看圖，Pip 說這個字
     function wordLesson(right) {
-      var item = pick(EXAM_LETTERS, wordId);
-      var claim = right ? item : randomOther(EXAM_LETTERS, item);
-      var wrongs = EXAM_LETTERS.filter(function (x) { return x !== item; });
+      var item = pick(EXAM_WORDS, wordId);
+      var claim = right ? item : randomOther(EXAM_WORDS, item);
+      var wrongs = EXAM_WORDS.filter(function (x) { return x !== item; });
       return {
         id: wordId(item), isRight: right,
         thing: item.emoji, thingSub: item.zh,
@@ -305,17 +306,24 @@
       var distractors = (twinItem ? [twinItem] : []).concat(shuffle(wrongs.filter(function (x) { return x !== twinItem; }))).slice(0, 3);
       return {
         id: letterId(item), isRight: right,
-        thing: item.upper + " = " + claim.lower, thingSub: "",
-        bubble: "🔊",
-        pipSays: function () { sayLetter(item, function () { sayLetter(claim); }); },
-        answerText: item.upper + " = " + item.lower,
+        thing: item.upper + " " + claim.lower, thingSub: "這[ㄓㄜˋ]兩[ㄌㄧㄤˇ]個[˙ㄍㄜ]是[ㄕˋ]一[ㄧˊ]對[ㄉㄨㄟˋ]嗎[˙ㄇㄚ]？",
+        // Pip 說的、泡泡寫的、卡片上的，三個都一樣："Big F, little b!"
+        bubble: caseName(item, true) + ", " + caseName(claim, false).toLowerCase() + "!",
+        pipSays: function () {
+          var cur = lesson;
+          sayCase(item, true, function () {
+            // 他手快先按了：Pip 的後半句就不說了，不然會蓋掉老師的話
+            if (cur === lesson && !judged) pipSay(function () { sayCase(claim, false); });
+          });
+        },
+        answerText: item.upper + " " + item.lower,
         teach: {
-          instr: "教[ㄐㄧㄠ]教[ㄐㄧㄠ] Pip，" + item.upper + " 的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]是[ㄕˋ]？",
+          instr: "教[ㄐㄧㄠ]教[ㄐㄧㄠ] Pip，哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]是[ㄕˋ] " + item.upper + " 的[˙ㄉㄜ]小[ㄒㄧㄠˇ]寫[ㄒㄧㄝˇ]？",
           options: [{ text: item.lower, correct: true }].concat(
             distractors.map(function (x) { return { text: x.lower, correct: false }; })
           ),
           letters: true,
-          say: function () { sayLetter(item); },
+          say: function () { sayCase(item, false); },
         },
       };
     }
@@ -349,11 +357,7 @@
     // 生活對話：Pip 說英文，旁邊寫它以為的意思
     function phraseLesson(right) {
       var item = pick(EXAM_PHRASES, phraseId);
-      var claim = item;
-      if (!right) {
-        claim = randomFrom(EXAM_PHRASES.filter(function (x) { return zyPlain(x.zh) !== zyPlain(item.zh); }));
-      }
-      var wrongs = EXAM_PHRASES.filter(function (x) { return zyPlain(x.zh) !== zyPlain(item.zh); });
+      var claim = right ? item : otherPhrases(item, 1)[0];
       return {
         id: phraseId(item), isRight: right,
         thing: item.en, thingSub: "", small: true,
@@ -363,7 +367,7 @@
         teach: {
           instr: "教[ㄐㄧㄠ]教[ㄐㄧㄠ] Pip，這[ㄓㄜˋ]句[ㄐㄩˋ]話[ㄏㄨㄚˋ]是[ㄕˋ]什[ㄕㄣˊ]麼[˙ㄇㄜ]意[ㄧˋ]思[˙ㄙ]？",
           options: [{ text: item.zh, correct: true }].concat(
-            shuffle(wrongs).slice(0, 3).map(function (x) { return { text: x.zh, correct: false }; })
+            otherPhrases(item, 3).map(function (x) { return { text: x.zh, correct: false }; })
           ),
           textMode: true,
           say: function () { sayPhrase(item); },
@@ -402,7 +406,7 @@
     }
 
     function backToIntro() {
-      if (window.speechSynthesis) speechSynthesis.cancel();
+      stopSpeaking();
       classView.style.display = "none";
       introView.style.display = "contents";
       lesson = null;
@@ -518,15 +522,16 @@
         var trophy = awardTrophy("pip-teacher");
         say("Pip 畢業了！你是好老師！你得到一張貼紙！");
         notifyMilestone();
-        celebrate("🎓 Pip 畢業了！\n得到貼紙 " + sticker + (trophy ? "\n" + trophy : ""), "再教一堂", startRound);
+        celebrate("🎓 Pip 畢[ㄅㄧˋ]業[ㄧㄝˋ]了[˙ㄌㄜ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] " + sticker + (trophy ? "\n" + trophy : ""),
+          "再[ㄗㄞˋ]教[ㄐㄧㄠ]一[ㄧˋ]堂[ㄊㄤˊ]", startRound);
       } else {
         say("差一點點！我們再上一堂課！");
         var overlay = document.createElement("div");
         overlay.id = "celebrate-overlay";
-        overlay.innerHTML = '<div class="msg">💪 差一點點！<br>再上一堂課，貼紙就是你的！</div>';
+        overlay.innerHTML = '<div class="msg zy">' + zy("💪 差[ㄔㄚ]一[ㄧˋ]點[ㄉㄧㄢˇ]點[ㄉㄧㄢˇ]！\n再[ㄗㄞˋ]上[ㄕㄤˋ]一[ㄧˋ]堂[ㄊㄤˊ]課[ㄎㄜˋ]！") + "</div>";
         var btn = document.createElement("button");
         btn.className = "big-btn blue";
-        btn.textContent = "再上一堂";
+        setZy(btn, "再[ㄗㄞˋ]上[ㄕㄤˋ]一[ㄧˋ]堂[ㄊㄤˊ]");
         btn.onclick = function () { overlay.remove(); startRound(); };
         overlay.appendChild(btn);
         document.body.appendChild(overlay);

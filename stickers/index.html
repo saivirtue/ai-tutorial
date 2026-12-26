@@ -152,38 +152,40 @@
   </style>
 </head>
 <body>
-  <h1>🏆 我的貼紙簿</h1>
+  <h1 data-zy="🏆 我[ㄨㄛˇ]的[˙ㄉㄜ]貼[ㄊㄧㄝ]紙[ㄓˇ]簿[ㄅㄨˋ]">🏆 我的貼紙簿</h1>
 
   <!-- 手上有幾張貼紙可以去夜市花 -->
   <div id="wallet">
-    手上的貼紙<br>
-    <span class="big" id="sticker-count">0</span> 張
+    <span data-zy="手[ㄕㄡˇ]上[ㄕㄤˋ]的[˙ㄉㄜ]貼[ㄊㄧㄝ]紙[ㄓˇ]">手上的貼紙</span><br>
+    <span class="big" id="sticker-count">0</span> <span data-zy="張[ㄓㄤ]">張</span>
     <br>
-    <a class="big-btn green go-market" href="../games/night-market/">🎪 去夜市玩</a>
+    <a class="big-btn green go-market" href="../games/night-market/" data-zy="🎪 去[ㄑㄩˋ]夜[ㄧㄝˋ]市[ㄕˋ]玩[ㄨㄢˊ]">🎪 去夜市玩</a>
   </div>
 
   <!-- 獎品集滿了才出現 -->
   <div id="redeem-box" hidden>
-    <h3>🎉 獎品全部集滿了！</h3>
-    <p>可以跟爸爸媽媽換 10 元囉！</p>
-    <button class="big-btn" onclick="doRedeem()">💰 換 10 元！</button>
+    <h3 data-zy="🎉 獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ]全[ㄑㄩㄢˊ]部[ㄅㄨˋ]集[ㄐㄧˊ]滿[ㄇㄢˇ]了[˙ㄌㄜ]！">🎉 獎品全部集滿了！</h3>
+    <p data-zy="可[ㄎㄜˇ]以[ㄧˇ]跟[ㄍㄣ]爸[ㄅㄚˋ]爸[˙ㄅㄚ]媽[ㄇㄚ]媽[˙ㄇㄚ]換[ㄏㄨㄢˋ] 10 元[ㄩㄢˊ]囉[˙ㄌㄨㄛ]！">可以跟爸爸媽媽換 10 元囉！</p>
+    <button class="big-btn" onclick="doRedeem()" data-zy="💰 換[ㄏㄨㄢˋ] 10 元[ㄩㄢˊ]！">💰 換 10 元！</button>
   </div>
   <div id="redeem-note"></div>
 
-  <h2 class="section">🎁 夜市獎品</h2>
+  <h2 class="section" data-zy="🎁 夜[ㄧㄝˋ]市[ㄕˋ]獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ]">🎁 夜市獎品</h2>
   <div class="hint" id="prize-hint"></div>
   <div class="wall" id="prize-wall"></div>
 
-  <h2 class="section">⭐ 收集到的貼紙</h2>
+  <h2 class="section" data-zy="⭐ 收[ㄕㄡ]集[ㄐㄧˊ]到[ㄉㄠˋ]的[˙ㄉㄜ]貼[ㄊㄧㄝ]紙[ㄓˇ]">⭐ 收集到的貼紙</h2>
   <div class="hint" id="sticker-hint"></div>
   <div class="wall" id="sticker-wall"></div>
 
-  <h2 class="section">🏆 獎盃</h2>
+  <h2 class="section" data-zy="🏆 獎[ㄐㄧㄤˇ]盃[ㄅㄟ]">🏆 獎盃</h2>
   <div id="trophy-shelf"></div>
 
-  <a class="home-link" href="../">⬅ 回遊戲樂園</a>
+  <a class="home-link" href="../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
+  <script src="../shared/zhuyin.js"></script>
   <script src="../shared/game-utils.js"></script>
+  <script src="../shared/voice-pack.js"></script>
   <script src="../shared/speech.js"></script>
   <script src="../shared/stickers.js"></script>
   <script>
@@ -214,10 +216,10 @@
       // 獎品牆
       drawWall(document.getElementById("prize-wall"), PRIZE_POOL, book.prizes);
       var prizeKinds = prizeKindsOwned();
-      document.getElementById("prize-hint").textContent =
+      setZy(document.getElementById("prize-hint"),
         prizeKinds === 0
-          ? "還沒有獎品，去夜市玩玩看！"
-          : "收集了 " + prizeKinds + " / " + PRIZE_POOL.length + " 種獎品";
+          ? "還[ㄏㄞˊ]沒[ㄇㄟˊ]有[ㄧㄡˇ]獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ]，去[ㄑㄩˋ]夜[ㄧㄝˋ]市[ㄕˋ]玩[ㄨㄢˊ]玩[ㄨㄢˊ]看[ㄎㄢˋ]！"
+          : "收[ㄕㄡ]集[ㄐㄧˊ]了[˙ㄌㄜ] " + prizeKinds + " / " + PRIZE_POOL.length + " 種[ㄓㄨㄥˇ]");
 
       // 集滿才出現「換 10 元」
       document.getElementById("redeem-box").hidden = !canRedeem();
@@ -228,8 +230,8 @@
 
       // 貼紙牆
       drawWall(document.getElementById("sticker-wall"), STICKER_POOL, book.stickers);
-      document.getElementById("sticker-hint").textContent =
-        "收集了 " + stickerKindsOwned() + " / " + STICKER_POOL.length + " 種（貼紙可以拿去夜市玩）";
+      setZy(document.getElementById("sticker-hint"),
+        "收[ㄕㄡ]集[ㄐㄧˊ]了[˙ㄌㄜ] " + stickerKindsOwned() + " / " + STICKER_POOL.length + " 種[ㄓㄨㄥˇ]");
 
       // 獎盃架
       var shelf = document.getElementById("trophy-shelf");
@@ -246,7 +248,7 @@
       if (!redeem()) return;
       playSound("win");
       say("恭喜！可以跟爸爸媽媽換十塊錢囉！");
-      celebrate("💰 換到 10 元！", "好耶", render);
+      celebrate("💰 換[ㄏㄨㄢˋ]到[ㄉㄠˋ] 10 元[ㄩㄢˊ]！", "好[ㄏㄠˇ]耶[ㄧㄝ]", render);
       render();
     }
 

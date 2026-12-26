@@ -66,36 +66,151 @@
     .stall p { font-size: 15px; color: #666; margin-top: 4px; }
     .stall .hand-ok { color: #2a7; font-weight: bold; font-size: 14px; }
 
-    /* ===== 遊戲場地 ===== */
+    /* ===== 遊戲場地 =====
+       盡量放大：小孩站遠一點也看得清楚，手舉起來的範圍也比較好對應。 */
     #arena {
       position: relative;
-      width: min(92vw, 520px);
-      height: min(58vh, 420px);
+      width: min(100vw - 150px, 1400px);   /* 右邊留給 🔊，不要蓋到場地 */
+      height: min(66vh, 118vw, 780px);
       background: #1b3a5c;
       border-radius: 20px;
       overflow: hidden;
       box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
-      touch-action: none;     /* 撈金魚要用手指拖，別讓瀏覽器捲畫面 */
+      touch-action: none;     /* 手指在場地裡拖的時候，別讓瀏覽器捲畫面 */
+      cursor: none;           /* 滑鼠箭頭藏起來，看鎚子就好 */
     }
 
-    /* 手在畫面上的位置（連上鏡頭才出現） */
-    #hand-cursor {
+    /* 玩的時候把上面的標題、錢包收起來，讓場地大一點 */
+    body.playing #title,
+    body.playing #wallet,
+    body.playing #hand-bar,
+    body.playing #learn-toggle { display: none; }
+
+    /* 手機直拿：場地用滿寬度，改成上面留位置給 🔊 */
+    @media (max-width: 700px) {
+      #arena { width: 96vw; }
+      body.playing { padding-top: 70px; }
+    }
+
+    /* ===== 手上拿的工具（鎚子／準心／網子／圈圈） =====
+       一直都看得到，小孩才知道「我的手現在在哪裡」。
+       #tool 的左上角（0,0）就是瞄準的那一點，圖案各自往那一點對齊。 */
+    #tool {
       position: absolute;
-      font-size: min(12vw, 54px);
-      line-height: 1;
-      transform: translate(-50%, -50%);
-      pointer-events: none;   /* 只是個指標，不要擋住底下的東西 */
+      left: 50%;
+      top: 50%;
+      width: 0;
+      height: 0;
       z-index: 5;
-      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+      pointer-events: none;   /* 只是個指標，不要擋住底下的東西 */
+      --size: min(32vw, 25vh, 230px);
     }
 
-    #hand-cursor[hidden] { display: none; }
+    /* 手在移動時補一點點平滑，不要一格一格跳 */
+    #tool.by-hand { transition: left 0.08s linear, top 0.08s linear; }
 
-    /* 打出去的瞬間閃一下，讓小孩知道「有打到」 */
-    #hand-cursor.punch { animation: punch-pop 0.25s ease; }
+    /* 光圈：最準的「你在這裡」 */
+    #tool::before {
+      content: "";
+      position: absolute;
+      width: calc(var(--size) * 0.62);
+      height: calc(var(--size) * 0.62);
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 217, 61, 0.55), rgba(255, 217, 61, 0) 70%);
+    }
 
-    @keyframes punch-pop {
-      50% { transform: translate(-50%, -50%) scale(1.5); }
+    #tool svg {
+      position: absolute;
+      width: var(--size);
+      height: var(--size);
+      filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.55));
+    }
+
+    /* 鎚頭在圖的 (38%, 36%)，繞著握把尾端揮。
+       平常舉在右上方，才不會蓋住要看的字；打的時候才落到瞄準的那一點。 */
+    #tool .hammer {
+      left: calc(var(--size) * -0.38);
+      top: calc(var(--size) * -0.36);
+      transform-origin: 92% 92%;
+      transform: translate(34%, -26%) rotate(14deg);
+    }
+    #tool .net    { left: calc(var(--size) * -0.38); top: calc(var(--size) * -0.38); }
+    #tool .sight  { left: calc(var(--size) * -0.5);  top: calc(var(--size) * -0.5); }
+
+    #tool.swing .hammer { animation: hammer-swing 0.32s ease-out; }
+    #tool.swing .sight,
+    #tool.swing .net { animation: tool-pop 0.26s ease-out; }
+
+    @keyframes hammer-swing {
+      0%   { transform: translate(34%, -26%) rotate(14deg); }
+      20%  { transform: translate(38%, -34%) rotate(34deg); }
+      55%  { transform: rotate(-10deg); }
+      75%  { transform: rotate(0deg); }
+      100% { transform: translate(34%, -26%) rotate(14deg); }
+    }
+
+    @keyframes tool-pop { 50% { transform: scale(1.25); } }
+
+    /* 鏡頭找不到手：工具變淡留在原地，不要整個消失 */
+    #tool.lost { opacity: 0.35; }
+
+    #lost-hint {
+      position: absolute;
+      left: 50%;
+      bottom: 4%;
+      transform: translateX(-50%);
+      z-index: 6;
+      pointer-events: none;
+      white-space: nowrap;
+      font-size: min(5vw, 30px);
+      font-weight: bold;
+      line-height: 1.7;
+      color: #2b2b2b;
+      background: var(--star);
+      border-radius: 999px;
+      padding: 4px 26px;
+    }
+
+    #lost-hint.zy rt { color: #555; }
+
+    /* 開始前的說明：先看懂要做什麼、也先找到自己的手，再開始 */
+    #ready {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 4%;
+      font-size: min(7vw, 5.6vh, 46px);
+      font-weight: bold;
+      line-height: 1.9;
+      background: rgba(15, 28, 60, 0.72);
+    }
+
+    #ready .how { font-size: 0.7em; color: var(--star); }
+
+    /* 打中的時候往上飄的字 */
+    .float-up {
+      position: absolute;
+      z-index: 6;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      font-size: min(11vw, 8vh, 64px);
+      font-weight: bold;
+      color: var(--star);
+      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+      white-space: nowrap;
+      animation: float-up 0.9s ease-out forwards;
+    }
+
+    @keyframes float-up {
+      0%   { opacity: 0; transform: translate(-50%, -30%) scale(0.5); }
+      25%  { opacity: 1; transform: translate(-50%, -70%) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -190%) scale(1); }
     }
 
     /* 打地鼠的洞 */
@@ -115,56 +230,75 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: min(13vw, 56px);
-      cursor: pointer;
+      font-size: min(17vw, 13vh, 130px);
+      line-height: 1.1;
       overflow: hidden;
     }
 
-    .hole .mole { transform: translateY(120%); transition: transform 0.15s ease; }
+    .hole .mole { transform: translateY(230%); transition: transform 0.25s ease; }
     .hole.up .mole { transform: translateY(0); }
     .hole.hit { background: #2a5; }
-    /* 手正對著這個洞：框起來，小孩才知道現在打下去會打到哪一個 */
-    .hole.aimed { box-shadow: inset 0 0 0 5px var(--star); }
+    .hole.hit .mole { transform: translateY(12%) scale(1.1, 0.75); transition-duration: 0.08s; }
+    /* 手舉到這一排：整排亮起來，這一排冒出來的通通打得到 */
+    .hole.aimed { box-shadow: inset 0 0 0 6px var(--star); background: #2b4a35; }
 
-    /* ===== 套圈圈：一條左右來回的指示器，時機對了就中 ===== */
+    /* ===== 套圈圈：圈圈在上面，下面三個位置 ===== */
     #ring-area {
       position: relative;
       width: 100%;
       height: 100%;
+    }
+
+    .ring-zone {
+      position: absolute;
+      bottom: 24%;
+      width: 28%;
+      height: 36%;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 24px;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 18px;
+      font-size: min(17vw, 14vh, 120px);
+      line-height: 1;
     }
 
-    #bottles { font-size: min(15vw, 64px); letter-spacing: 6px; }
+    /* 圈圈現在丟下去會掉到這一格 */
+    .ring-zone.aimed { box-shadow: inset 0 0 0 6px var(--star); }
+    .ring-zone.good { background: var(--good); }
 
-    #ring-track {
-      position: relative;
-      width: 86%;
-      height: 46px;
-      background: rgba(255, 255, 255, 0.15);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    /* 中間那段是「命中區」 */
-    #ring-target {
+    /* 用手玩時停在這一格：從下往上慢慢填滿，滿了就丟出去 */
+    .ring-zone::before {
+      content: "";
       position: absolute;
-      top: 0;
+      left: 0;
+      right: 0;
       bottom: 0;
-      background: var(--good);
-      opacity: 0.55;
+      height: calc(var(--hold, 0) * 100%);
+      background: rgba(255, 217, 61, 0.4);
+      border-radius: 24px;
     }
 
-    #ring-marker {
+    #ring {
       position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 10px;
-      background: #fff;
-      border-radius: 4px;
+      z-index: 2;             /* 套下去的時候要在圖的前面 */
+      top: 17%;
+      width: min(24vw, 18vh, 170px);
+      height: min(14vw, 10vh, 96px);
+      transform: translate(-50%, -50%);
+      border: min(3.4vw, 2.6vh, 24px) solid #ff5a5a;
+      border-radius: 50%;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), inset 0 5px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    #ring.drop { top: 58%; transition: top 0.35s ease-in, left 0.2s linear; }
+
+    #throw-btn {
+      position: absolute;
+      left: 50%;
+      bottom: 4%;
+      transform: translateX(-50%);
+      cursor: none;
     }
 
     /* ===== 射氣球／撈金魚共用的場地 ===== */
@@ -177,36 +311,44 @@
 
     .target {
       position: absolute;
-      font-size: min(12vw, 52px);
+      font-size: min(17vw, 13vh, 120px);
       line-height: 1;
       transform: translate(-50%, -50%);
-      cursor: pointer;
       user-select: none;
     }
 
-    .target.popping { animation: star-pop 0.3s ease forwards; }
+    .target.popping { animation: target-pop 0.3s ease forwards; }
 
-    /* 撈金魚：網子正罩著這條魚，撈到一半。
-       ::after 畫一個會慢慢填滿的圈——原來只有發光，小孩看不出「還要
-       罩多久」，常常提早放手；現在圈填滿一圈＝差不多要撈起來了。 */
-    .target.scooping { filter: drop-shadow(0 0 12px var(--star)); }
+    @keyframes target-pop {
+      to { transform: translate(-50%, -50%) scale(1.8); opacity: 0; }
+    }
 
-    .target.scooping::after {
+    .target.nope { animation: target-nope 0.4s ease; }
+
+    @keyframes target-nope {
+      0%, 100% { transform: translate(-50%, -50%); }
+      25% { transform: translate(-58%, -50%); }
+      75% { transform: translate(-42%, -50%); }
+    }
+
+    /* 手（網子）正罩著這一個：外面一圈慢慢填滿，滿了就到手。
+       看得到「還要多久」，小孩才不會提早放手。 */
+    .target.catching::after {
       content: "";
       position: absolute;
       inset: -14px;
       border-radius: 50%;
-      background: conic-gradient(var(--star) calc(var(--scoop, 0) * 360deg), transparent 0);
-      opacity: 0.8;
+      background: conic-gradient(var(--star) calc(var(--hold, 0) * 360deg), rgba(255, 255, 255, 0.18) 0);
+      opacity: 0.85;
       z-index: -1;
     }
 
     #status {
-      font-size: clamp(18px, 3.4vw, 24px);
+      font-size: clamp(20px, min(4.6vw, 4.4vh), 40px);
       font-weight: bold;
       color: var(--star);
       text-align: center;
-      min-height: 2.4em;
+      min-height: 1.4em;
       max-width: 92vw;
     }
 
@@ -224,15 +366,15 @@
     }
 
     #hud {
-      font-size: clamp(30px, 6vw, 52px);
+      font-size: clamp(24px, min(6vw, 5vh), 46px);
       font-weight: bold;
       background: rgba(0, 0, 0, 0.35);
       border: 3px solid var(--star);
       border-radius: 20px;
-      padding: 6px 28px;
+      padding: 4px 24px;
       cursor: pointer;
       text-align: center;
-      line-height: 1.3;
+      line-height: 1.6;
     }
 
     #hud .small { font-size: 0.55em; opacity: 0.85; }
@@ -243,13 +385,21 @@
 
     .stall .zy rt { color: #666; }
 
+    /* 現在要找的：英文、圖、中文（含注音）放在一起，才知道英文是什麼意思 */
+    #hud .big { font-size: 1.35em; color: var(--star); }
+    #hud .zh { font-size: 0.72em; }
+    #hud .next { color: var(--star); border-bottom: 5px solid var(--star); }
+    #hud .todo { opacity: 0.55; }
+    #hud .done { color: var(--good); }
+
     /* 打地鼠：地鼠變成帶著字母的泡泡 */
     .hole .mole.letter {
       background: #ffd93d;
       color: #2b2b2b;
       border-radius: 50%;
-      width: 1.5em;
-      height: 1.5em;
+      width: 1.3em;
+      height: 1.3em;
+      font-size: 0.8em;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -258,53 +408,37 @@
 
     /* 射氣球：氣球上寫單字 */
     .target.bubble {
-      font-size: min(5.5vw, 24px);
+      font-size: min(7vw, 5.4vh, 46px);
       font-weight: bold;
       color: #fff;
-      padding: 14px 18px;
+      padding: 0.85em 0.8em;
       border-radius: 50%;
       box-shadow: inset -6px -6px 0 rgba(0, 0, 0, 0.18);
     }
 
     .target.bubble.c0 { background: #ff5a5a; }
     .target.bubble.c1 { background: #4a7bff; }
-    .target.bubble.c2 { background: #3ecf6b; }
-    .target.bubble.c3 { background: #c77dff; }
-    .target.bubble.c4 { background: #ff8a3d; }
+    .target.bubble.c2 { background: #2fae58; }
+    .target.bubble.c3 { background: #a856e8; }
+    .target.bubble.c4 { background: #e8701f; }
 
     /* 撈金魚：魚身上帶一個字母 */
-    .target.fish-letter { font-size: min(11vw, 48px); }
-
     .target.fish-letter b {
       position: absolute;
-      left: 50%;
-      top: 50%;
+      left: 54%;
+      top: 48%;
       transform: translate(-50%, -50%);
-      font-size: 0.55em;
+      font-size: 0.6em;
       color: #fff;
-      text-shadow: 0 0 4px #000, 0 0 4px #000;
-    }
-
-    /* 套圈圈：三個圖片區，要對準叫到的那一個 */
-    .ring-zone {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 24%;
-      background: rgba(255, 255, 255, 0.22);
-      border-radius: 999px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 30px;
+      text-shadow: 0 0 5px #000, 0 0 5px #000, 0 0 3px #000;
     }
 
     [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <div id="title">🎪 小夜市</div>
-  <div id="wallet">🎟️ 貼紙：<span id="sticker-count">0</span> 張</div>
+  <div id="title" data-zy="🎪 小[ㄒㄧㄠˇ]夜[ㄧㄝˋ]市[ㄕˋ]">🎪 小夜市</div>
+  <div id="wallet">🎟️ <span data-zy="貼[ㄊㄧㄝ]紙[ㄓˇ]">貼紙</span>：<span id="sticker-count">0</span> <span data-zy="張[ㄓㄤ]">張</span></div>
   <div id="hand-bar" hidden>🖐️ 鏡頭開著！可以站遠一點，用手玩</div>
   <button id="learn-toggle" class="big-btn blue" onclick="toggleLearn()"></button>
 
@@ -312,27 +446,27 @@
   <div id="stalls">
     <button class="stall" onclick="startGame('mole')">
       <div class="icon">🐹</div>
-      <h2>打地鼠</h2>
-      <p id="desc-mole">15 秒內打到 8 隻就贏！</p>
+      <h2 data-zy="打[ㄉㄚˇ]地[ㄉㄧˋ]鼠[ㄕㄨˇ]">打地鼠</h2>
+      <p id="desc-mole"></p>
       <p class="hand-ok">🖐️ 可以用手打</p>
     </button>
     <button class="stall" onclick="startGame('balloon')">
       <div class="icon">🎈</div>
-      <h2>射氣球</h2>
-      <p id="desc-balloon">25 秒內射破 5 顆就贏！</p>
+      <h2 data-zy="射[ㄕㄜˋ]氣[ㄑㄧˋ]球[ㄑㄧㄡˊ]">射氣球</h2>
+      <p id="desc-balloon"></p>
       <p class="hand-ok">🖐️ 可以用手射</p>
     </button>
     <button class="stall" onclick="startGame('fish')">
       <div class="icon">🐠</div>
-      <h2>撈金魚</h2>
-      <p id="desc-fish">25 秒內撈到 4 條就贏！</p>
+      <h2 data-zy="撈[ㄌㄠ]金[ㄐㄧㄣ]魚[ㄩˊ]">撈金魚</h2>
+      <p id="desc-fish"></p>
       <p class="hand-ok">🖐️ 可以用手撈</p>
     </button>
     <button class="stall" onclick="startGame('ring')">
       <div class="icon">🎯</div>
-      <h2>套圈圈</h2>
-      <p id="desc-ring">抓準時機，3 次套中 2 次就贏！</p>
-      <p class="hand-ok">🖐️ 可以揮手丟</p>
+      <h2 data-zy="套[ㄊㄠˋ]圈[ㄑㄩㄢ]圈[ㄑㄩㄢ]">套圈圈</h2>
+      <p id="desc-ring"></p>
+      <p class="hand-ok">🖐️ 可以用手丟</p>
     </button>
   </div>
 
@@ -344,20 +478,19 @@
     <div id="holes" hidden></div>
     <div id="field" hidden></div>
     <div id="ring-area" hidden>
-      <div id="bottles">🍾🍾🍾</div>
-      <div id="ring-track">
-        <div id="ring-target"></div>
-        <div id="ring-marker"></div>
-      </div>
-      <button class="big-btn green" id="throw-btn" onclick="throwRing()">🎯 丟！</button>
+      <div id="ring"></div>
+      <div class="big-btn green" id="throw-btn">🎯 丟！</div>
     </div>
-    <div id="hand-cursor" hidden>🖐️</div>
+    <div id="ready" class="zy" hidden></div>
+    <div id="tool" hidden></div>
+    <div id="lost-hint" hidden></div>
   </div>
 
-  <div id="status">玩一場要 1 張貼紙，贏了可以拿一個獎品 🎁</div>
-  <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+  <div id="status" data-zy="玩[ㄨㄢˊ]一[ㄧˋ]場[ㄔㄤˇ]要[ㄧㄠˋ] 1 張[ㄓㄤ]貼[ㄊㄧㄝ]紙[ㄓˇ]，贏[ㄧㄥˊ]了[˙ㄌㄜ]拿[ㄋㄚˊ]獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ] 🎁">玩一場要 1 張貼紙，贏了拿獎品 🎁</div>
+  <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -370,60 +503,150 @@
 
        ★ 為什麼要能「用手玩」：
        用點的一定要走到電視或手機前面，小孩會越靠越近，眼睛和姿勢都不好。
-       開著鏡頭伺服器時，這幾攤都可以站遠一點用整隻手臂玩：
-         手移動 → 畫面上的🖐️跟著動
-         手往前揮（像真的打出去）→ 打／射／丟
+       開著鏡頭伺服器時，這幾攤都可以站遠一點用整隻手臂玩。
        沒開鏡頭（例如 GitHub Pages）就自動只用觸控，玩法完全一樣。
+
+       ★ 手感的原則（玩的人是 7 歲）：
+       1. 手在哪裡一定看得到：鎚子／網子一直在畫面上，手不見了會變淡、
+          請他把手舉起來，倒數也會停下來等他。
+       2. 手到了就算打到：不用「揮得夠用力」。手舉到哪一排，那一排冒出來
+          的地鼠通通打得到；手很快掃過去，掃過的也全部算。
+       3. 打不到不扣分、不嗶他。時間到了還差一點，會自動加時。
 
        最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
        「最外層 let/const」有相容性 bug（函式讀不到）。 */
 
+    /* ===== 難度都在這裡，想改就改 ===== */
+
     var COST = 1;              // 玩一場要幾張貼紙
+    var READY_MS = 3200;       // 開始前的說明停多久
+    var OVERTIME = 20;         // 時間到了還沒贏：加時幾秒（一場加一次）
 
-    var MOLE_SECONDS = 15;     // 打地鼠限時
-    var MOLE_TARGET = 8;       // 打到幾隻算贏
+    var MOLE_SECONDS = 60;     // 打地鼠限時
+    var MOLE_TARGET = 12;      // 打到幾隻就贏（一到就贏，不用等時間到）
+    var MOLE_STAY_MS = 2500;   // 地鼠冒出來停多久
+    var MOLE_GAP_MS = 900;     // 隔多久冒一隻
+    var MOLE_GRACE_MS = 350;   // 剛縮回去這麼久以內，還是算打到
 
-    var BALLOON_SECONDS = 25;  // 射氣球限時
-    var BALLOON_TARGET = 5;    // 射破幾顆算贏
-    var BALLOON_HIT_RADIUS = 14;   // 手離氣球多近（場地寬度的 %）算射中
+    var BALLOON_SECONDS = 60;  // 射氣球限時
+    var BALLOON_TARGET = 10;   // 射破幾顆就贏
+    var BALLOON_SPEED = 9;     // 每秒往上飄多少（場地高度的 %）
 
-    var FISH_SECONDS = 25;     // 撈金魚限時
-    var FISH_TARGET = 4;       // 撈到幾條算贏
-    var FISH_HIT_RADIUS = 13;  // 網子罩到魚的範圍（%）
-    var FISH_SCOOP_MS = 700;   // 網子要罩住魚多久才撈起來
+    var FISH_SECONDS = 60;     // 撈金魚限時
+    var FISH_TARGET = 6;       // 撈到幾條就贏
+    var FISH_SPEED = 7;        // 每秒游多遠（%）
+    var FISH_HOLD_MS = 450;    // 網子罩住多久才撈起來
 
-    var RING_THROWS = 3;       // 套圈圈丟幾次
-    var RING_TARGET = 2;       // 套中幾次算贏
+    var HAND_RADIUS = 20;      // 手離目標多近算碰到（場地高度的 %）
+    var SWING_RADIUS = 30;     // 往前揮的時候範圍更大
+    var TAP_RADIUS = 18;       // 用點的：點歪一點也算
 
-    // 手在鏡頭畫面裡通常只動中間這一段，把它放大對應到整個場地，
-    // 小孩才不用把手伸到鏡頭最邊邊才能碰到角落。
-    var HAND_LO = 0.15;
-    var HAND_HI = 0.85;
+    var RING_THROWS = 5;       // 套圈圈丟幾次
+    var RING_TARGET = 3;       // 套中幾次就贏
+    var RING_SPEED = 30;       // 用點的時候，圈圈每秒移動多少（場地寬度的 %）
+    var RING_HOLD_MS = 900;    // 用手玩：停在同一格多久就丟出去
+
+    // 手在鏡頭畫面裡通常只動中間這一段，把它放大對應到整個場地。
+    // 上下這段特別短：小孩手不用伸直，舉到臉旁邊就碰得到最上面。
+    var HAND_X_LO = 0.2, HAND_X_HI = 0.8;
+    var HAND_Y_LO = 0.22, HAND_Y_HI = 0.72;
+
+    /* ===== 畫面上的東西 ===== */
 
     var stallsEl = document.getElementById("stalls");
     var arenaEl = document.getElementById("arena");
     var holesEl = document.getElementById("holes");
     var fieldEl = document.getElementById("field");
     var ringAreaEl = document.getElementById("ring-area");
+    var ringEl = document.getElementById("ring");
+    var throwBtn = document.getElementById("throw-btn");
     var statusEl = document.getElementById("status");
     var countEl = document.getElementById("sticker-count");
-    var markerEl = document.getElementById("ring-marker");
-    var targetEl = document.getElementById("ring-target");
-    var bottlesEl = document.getElementById("bottles");
-    var throwBtn = document.getElementById("throw-btn");
-    var cursorEl = document.getElementById("hand-cursor");
+    var toolEl = document.getElementById("tool");
+    var readyEl = document.getElementById("ready");
+    var lostHintEl = document.getElementById("lost-hint");
     var handBar = document.getElementById("hand-bar");
 
-    var playing = false;
-    var kind = null;           // 現在在玩哪一攤
-    var countdownTimer = null;   // 打地鼠／射氣球／撈金魚共用的倒數
-    var moleTick = null;
-    var ringAnim = null;
-    var fieldAnim = null;
-    var fieldTimer = null;
+    // 手上拿的東西（直接用 SVG 畫，不需要圖檔）
+    var TOOLS = {
+      hammer:
+        '<svg class="hammer" viewBox="0 0 100 100">' +
+        '<path d="M46 44 L92 90" stroke="#ffb74a" stroke-width="11" stroke-linecap="round"/>' +
+        '<path d="M46 44 L92 90" stroke="#ffd68a" stroke-width="4" stroke-linecap="round"/>' +
+        '<g transform="rotate(-45 38 36)">' +
+        '<rect x="12" y="20" width="52" height="32" rx="6" fill="#ff5a5a"/>' +
+        '<path d="M26 20v32M33 20v32M43 20v32M50 20v32" stroke="#c93a3a" stroke-width="3"/>' +
+        '<rect x="6" y="16" width="13" height="40" rx="6" fill="#ffd93d"/>' +
+        '<rect x="57" y="16" width="13" height="40" rx="6" fill="#ffd93d"/>' +
+        '</g></svg>',
+      net:
+        '<svg class="net" viewBox="0 0 100 100">' +
+        '<path d="M62 62 L93 93" stroke="#ff8a3d" stroke-width="10" stroke-linecap="round"/>' +
+        '<circle cx="38" cy="38" r="32" fill="rgba(255,255,255,0.28)" stroke="#ff8a3d" stroke-width="7"/>' +
+        '<path d="M22 14v48M38 7v62M54 14v48M14 22h48M7 38h62M14 54h48" stroke="rgba(255,255,255,0.6)" stroke-width="1.5"/>' +
+        '</svg>',
+      sight:
+        '<svg class="sight" viewBox="0 0 100 100" fill="none" stroke-linecap="round">' +
+        '<circle cx="50" cy="50" r="32" stroke="#1a2a5e" stroke-width="12"/>' +
+        '<path d="M50 6v24M50 70v24M6 50h24M70 50h24" stroke="#1a2a5e" stroke-width="12"/>' +
+        '<circle cx="50" cy="50" r="32" stroke="#ffd93d" stroke-width="7"/>' +
+        '<path d="M50 6v24M50 70v24M6 50h24M70 50h24" stroke="#ffd93d" stroke-width="7"/>' +
+        '<circle cx="50" cy="50" r="5" fill="#ff5a5a"/></svg>',
+    };
 
-    // 瞄準點（場地的百分比座標）。用手玩時跟著手動，用點的就是手指位置。
-    var aim = { x: 50, y: 50, active: false };
+    // 四攤：用哪一支工具、說明文字、最後怎麼講成績
+    var STALLS = {
+      mole: {
+        tool: "hammer",
+        desc: "打[ㄉㄚˇ]到[ㄉㄠˋ] " + MOLE_TARGET + " 隻[ㄓ]就[ㄐㄧㄡˋ]贏[ㄧㄥˊ]！",
+        byHand: "手[ㄕㄡˇ]舉[ㄐㄩˇ]到[ㄉㄠˋ]哪[ㄋㄚˇ]一[ㄧˋ]排[ㄆㄞˊ]，就[ㄐㄧㄡˋ]打[ㄉㄚˇ]哪[ㄋㄚˇ]一[ㄧˋ]排[ㄆㄞˊ]！",
+        byTouch: "地[ㄉㄧˋ]鼠[ㄕㄨˇ]冒[ㄇㄠˋ]出[ㄔㄨ]來[ㄌㄞˊ]就[ㄐㄧㄡˋ]打[ㄉㄚˇ]！",
+        result: function (n) { return "你打到 " + n + " 隻"; },
+      },
+      balloon: {
+        tool: "sight",
+        desc: "射[ㄕㄜˋ]破[ㄆㄛˋ] " + BALLOON_TARGET + " 顆[ㄎㄜ]就[ㄐㄧㄡˋ]贏[ㄧㄥˊ]！",
+        byHand: "用[ㄩㄥˋ]手[ㄕㄡˇ]碰[ㄆㄥˋ]到[ㄉㄠˋ]氣[ㄑㄧˋ]球[ㄑㄧㄡˊ]，就[ㄐㄧㄡˋ]會[ㄏㄨㄟˋ]破[ㄆㄛˋ]！",
+        byTouch: "點[ㄉㄧㄢˇ]一[ㄧˊ]下[ㄒㄧㄚˋ]氣[ㄑㄧˋ]球[ㄑㄧㄡˊ]，就[ㄐㄧㄡˋ]會[ㄏㄨㄟˋ]破[ㄆㄛˋ]！",
+        result: function (n) { return "你射破 " + n + " 顆"; },
+      },
+      fish: {
+        tool: "net",
+        desc: "撈[ㄌㄠ]到[ㄉㄠˋ] " + FISH_TARGET + " 條[ㄊㄧㄠˊ]就[ㄐㄧㄡˋ]贏[ㄧㄥˊ]！",
+        byHand: "網[ㄨㄤˇ]子[˙ㄗ]罩[ㄓㄠˋ]住[ㄓㄨˋ]魚[ㄩˊ]，等[ㄉㄥˇ]一[ㄧˊ]下[ㄒㄧㄚˋ]下[ㄒㄧㄚˋ]！",
+        byTouch: "點[ㄉㄧㄢˇ]一[ㄧˊ]下[ㄒㄧㄚˋ]魚[ㄩˊ]，就[ㄐㄧㄡˋ]撈[ㄌㄠ]起[ㄑㄧˇ]來[ㄌㄞˊ]！",
+        result: function (n) { return "你撈到 " + n + " 條"; },
+      },
+      ring: {
+        tool: null,       // 圈圈自己就是游標
+        desc: "套[ㄊㄠˋ]中[ㄓㄨㄥˋ] " + RING_TARGET + " 次[ㄘˋ]就[ㄐㄧㄡˋ]贏[ㄧㄥˊ]！",
+        byHand: "手[ㄕㄡˇ]移[ㄧˊ]到[ㄉㄠˋ]瓶[ㄆㄧㄥˊ]子[˙ㄗ]上[ㄕㄤˋ]面[ㄇㄧㄢˋ]，停[ㄊㄧㄥˊ]一[ㄧˊ]下[ㄒㄧㄚˋ]！",
+        byTouch: "圈[ㄑㄩㄢ]圈[ㄑㄩㄢ]到[ㄉㄠˋ]瓶[ㄆㄧㄥˊ]子[˙ㄗ]上[ㄕㄤˋ]面[ㄇㄧㄢˋ]，就[ㄐㄧㄡˋ]丟[ㄉㄧㄡ]！",
+        result: function (n) { return "你套中 " + n + " 個"; },
+      },
+    };
+
+    /* ===== 這一場的狀態 ===== */
+
+    var playing = false;     // 有沒有在玩（從收貼紙到結算）
+    var live = false;        // 可以打了嗎（說明還在畫面上的時候是 false）
+    var kind = null;         // 現在在玩哪一攤
+    var resultText = null;   // 最後怎麼講成績
+    var game = null;         // 那一攤的玩法：{ step, hold, swing, tap }，見下面各攤
+    var round = 0;           // 第幾場：上一場留下來的 setTimeout 不可以動到這一場
+    var score = 0;
+    var goal = 0;
+    var left = 0;            // 剩幾秒（0 以下＝這一攤不限時）
+    var timed = false;
+    var overtimeUsed = false;
+    var clockTimer = null;
+    var anim = null;
+    var lastFrame = 0;
+
+    // 瞄準點（場地的百分比座標）。px、py 是上一格畫面的位置——手揮得很快的
+    // 時候，兩格之間會跳很遠，要用「一整條線」去判斷才不會漏掉中間的。
+    var aim = { x: 50, y: 50, px: 50, py: 50, by: "touch", seen: false, down: false, lostAt: 0 };
+    var toolStay = 0;        // 鎚子剛打下去，先停在地鼠頭上，這個時間以後再回到手上
 
     function refreshWallet() {
       countEl.textContent = stickerCount();
@@ -432,6 +655,7 @@
     function showStalls() {
       playing = false;
       kind = null;
+      document.body.classList.remove("playing");
       stallsEl.hidden = false;
       arenaEl.hidden = true;
       holesEl.hidden = true;
@@ -442,14 +666,20 @@
       refreshWallet();
     }
 
+    // 過一下再做；如果那時候已經換一場了，就不做
+    function later(ms, fn) {
+      var mine = round;
+      setTimeout(function () { if (mine === round && playing) fn(); }, ms);
+    }
+
     /* ===== 開始一場（先收貼紙） ===== */
 
     function startGame(which) {
       if (playing) return;
 
       if (!spendStickers(COST)) {
-        playSound("wrong");
-        statusEl.textContent = "貼紙不夠了！去玩學習遊戲賺貼紙再回來玩 😊";
+        playSound("miss");
+        setZy(statusEl, "貼[ㄊㄧㄝ]紙[ㄓˇ]不[ㄅㄨˊ]夠[ㄍㄡˋ]了[˙ㄌㄜ]！先[ㄒㄧㄢ]去[ㄑㄩˋ]玩[ㄨㄢˊ]別[ㄅㄧㄝˊ]的[˙ㄉㄜ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]賺[ㄓㄨㄢˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] 😊");
         say("貼紙不夠囉！");
         refreshWallet();
         return;
@@ -457,450 +687,677 @@
 
       playSound("click");
       refreshWallet();
+      round++;
       playing = true;
+      live = false;
       kind = which;
+      score = 0;
+      overtimeUsed = false;
+      document.body.classList.add("playing");
       stallsEl.hidden = true;
       arenaEl.hidden = false;
 
-      if (window.learnMode && window.learnStart) learnStart(which);   // 學英文模式（learn.js）
-      else if (which === "mole") startMole();
-      else if (which === "balloon") startBalloons();
-      else if (which === "fish") startFish();
-      else startRing();
+      // 有開鏡頭就先當作要用手玩（還沒看到手，所以會請他把手舉起來）；
+      // 只要他伸手點了螢幕，就自動換成用點的
+      aim = { x: 50, y: 50, px: 50, py: 50, by: handBar.hidden ? "touch" : "hand", seen: false, down: false, lostAt: 0 };
+      toolStay = 0;
+      toolEl.innerHTML = TOOLS[STALLS[which].tool] || "";
+      toolEl.hidden = !STALLS[which].tool;
+
+      var learning = window.learnMode && window.LEARN_SPECS;
+      var spec = learning ? LEARN_SPECS[which]() : PLAIN_SPECS[which]();
+      goal = spec.goal;
+      resultText = spec.result || STALLS[which].result;
+      timed = !!spec.seconds;
+      left = spec.seconds || 0;
+      game = GAMES[which](spec);
+      drawStatus();
+
+      // 先給他看要做什麼。這時候鎚子已經會跟著手走，剛好先找到自己的手
+      var how = (spec.how || STALLS[which])[aim.by === "hand" ? "byHand" : "byTouch"];
+      var intro = spec.intro || how;
+      setZy(readyEl, intro);
+      if (intro !== how && aim.by === "hand") {      // 學英文又用手玩：多一行「手要怎麼做」
+        readyEl.innerHTML = "<div>" + zy(intro) + '<div class="how">' + zy(how) + "</div></div>";
+      }
+      readyEl.hidden = false;
+      say(zyPlain(intro));
+
+      lastFrame = 0;
+      anim = requestAnimationFrame(frame);
+
+      later(READY_MS, function () {
+        readyEl.hidden = true;
+        live = true;
+        if (spec.onStart) spec.onStart();
+        if (timed) clockTimer = setInterval(tick, 1000);
+      });
     }
 
-    /* ===== 打地鼠 ===== */
+    function tick() {
+      if (!live || handLost()) return;      // 手不見了：停下來等他，不扣時間
+      left--;
+      if (left <= 0) {
+        if (!overtimeUsed) {
+          overtimeUsed = true;
+          left = OVERTIME;
+          floatText("⏰ +" + OVERTIME, 50, 50);
+          playSound("pop");
+          say("加時！再打一下下！");
+        } else {
+          endRound();
+        }
+      }
+      drawStatus();
+    }
 
-    function startMole() {
+    // 上面那排星星：還差幾個一看就知道，不用會算
+    function drawStatus() {
+      var stars = "⭐".repeat(Math.min(score, goal)) + "☆".repeat(Math.max(0, goal - score));
+      statusEl.textContent = stars + (timed ? "　⏰ " + Math.max(0, left) : "");
+    }
+
+    function addScore(points, xPercent, yPercent) {
+      if (points <= 0) return;
+      score += points;
+      floatText("⭐", xPercent, yPercent);
+      drawStatus();
+      if (score >= goal) {
+        live = false;                        // 達標就贏，不用等時間跑完
+        later(900, endRound);
+      }
+    }
+
+    function floatText(text, xPercent, yPercent) {
+      var el = document.createElement("div");
+      el.className = "float-up";
+      el.textContent = text;
+      el.style.left = xPercent + "%";
+      el.style.top = yPercent + "%";
+      arenaEl.appendChild(el);
+      setTimeout(function () { el.remove(); }, 900);
+    }
+
+    /* ===== 每一格畫面 ===== */
+
+    function frame(now) {
+      // 用「過了幾秒」算移動，不要用「每一格動多少」——有的手機一秒 120 格，
+      // 用格數算的話，在那種手機上全部會快一倍
+      var dt = lastFrame ? Math.min(0.05, (now - lastFrame) / 1000) : 0;
+      lastFrame = now;
+
+      if (game) {
+        game.step(dt, now);
+        var active = aim.by === "hand" ? aim.seen : aim.down;
+        if (live && active) game.hold(dt, now);
+      }
+      aim.px = aim.x;
+      aim.py = aim.y;
+      drawTool(now);
+      anim = requestAnimationFrame(frame);
+    }
+
+    function handLost() {
+      return aim.by === "hand" && !aim.seen;
+    }
+
+    function drawTool(now) {
+      if (now >= toolStay) {
+        toolEl.style.left = aim.x + "%";
+        toolEl.style.top = aim.y + "%";
+      }
+      toolEl.classList.toggle("by-hand", aim.by === "hand");
+      toolEl.classList.toggle("lost", handLost());
+      ringEl.style.opacity = handLost() ? 0.4 : 1;
+
+      // 閃一下抓不到很正常，超過 0.6 秒才提醒
+      var show = handLost() && now - aim.lostAt > 600;
+      if (show && lostHintEl.hidden) setZy(lostHintEl, "🖐️ 把[ㄅㄚˇ]手[ㄕㄡˇ]舉[ㄐㄩˇ]高[ㄍㄠ]，讓[ㄖㄤˋ]我[ㄨㄛˇ]看[ㄎㄢˋ]到[ㄉㄠˋ]！");
+      lostHintEl.hidden = !show;
+    }
+
+    // 工具揮一下。給座標的話，會先「吸」到那個東西上面再打下去，看起來真的有打到
+    function swingTool(xPercent, yPercent) {
+      if (xPercent !== undefined) {
+        toolEl.style.left = xPercent + "%";
+        toolEl.style.top = yPercent + "%";
+        toolStay = performance.now() + 300;
+      }
+      toolEl.classList.remove("swing");
+      void toolEl.offsetWidth;               // 強制重新開始動畫
+      toolEl.classList.add("swing");
+    }
+
+    /* ===== 四攤的玩法 =====
+       每一攤都收一份 spec（純玩的在 PLAIN_SPECS，學英文的在 learn.js），
+       回傳四個函式：
+         step(dt)      每一格畫面：東西怎麼動
+         hold(dt)      手（或按住的手指）現在在 aim，這一格碰到什麼
+         swing(dir)    鏡頭看到他揮了一下（push／up／down／left／right）
+         tap(x, y)     點了一下螢幕
+
+       spec 裡跟「哪個才是對的」有關的：
+         make(needRight)  做一個新的 { html, key }；needRight＝一定要給對的
+         isRight(key)     這個是現在要找的嗎
+         onRight(key)     打對了，回傳得幾分
+         onWrong(key)     明確點錯了（手只是經過不算） */
+
+    /* ----- 打地鼠 ----- */
+
+    function playMole(spec) {
       holesEl.hidden = false;
       holesEl.innerHTML = "";
+      var moles = [];
       for (var i = 0; i < 9; i++) {
-        var hole = document.createElement("div");
-        hole.className = "hole";
-        hole.innerHTML = '<span class="mole">🐹</span>';
-        hole.onclick = function (event) { whackHole(event.currentTarget); };
-        holesEl.appendChild(hole);
+        var el = document.createElement("div");
+        el.className = "hole";
+        el.innerHTML = '<span class="mole ' + (spec.cls || "") + '"></span>';
+        holesEl.appendChild(el);
+        moles.push({ el: el, row: Math.floor(i / 3), col: i % 3, up: false, key: null, stay: 0, age: 0, downAt: -9999 });
+      }
+      var gap = 0;
+      var heldMs = 0;
+
+      function rowOf(y) { return Math.max(0, Math.min(2, Math.floor(y / 100 * 3))); }
+      function centerX(m) { return (m.col + 0.5) / 3 * 100; }
+      function centerY(m) { return (m.row + 0.5) / 3 * 100; }
+
+      // 現在打得到嗎？剛縮回去一下下也算，不然小孩會覺得「我明明有打到」
+      function hittable(m) {
+        return m.key !== null && (m.up || performance.now() - m.downAt < MOLE_GRACE_MS);
+      }
+      function good(m) { return hittable(m) && spec.isRight(m.key); }
+
+      function popUp() {
+        var free = moles.filter(function (m) { return !m.up && performance.now() - m.downAt > 600; });
+        if (!free.length) return;
+        var anyRight = moles.some(function (m) { return m.up && spec.isRight(m.key); });
+        var m = randomFrom(free);
+        var item = spec.make(!anyRight);     // 場上一定找得到對的，不會讓他空等
+        m.key = item.key;
+        m.el.dataset.key = item.key;         // 測試用
+        m.el.querySelector(".mole").textContent = item.html;
+        m.el.classList.remove("hit");
+        m.el.classList.add("up");
+        m.up = true;
+        m.age = 0;
+        m.stay = spec.stayMs;
       }
 
-      var hits = 0;
-      var left = MOLE_SECONDS;
-      statusEl.textContent = `打到 ${hits} 隻，還有 ${left} 秒！`;
+      function duck(m) {
+        m.up = false;
+        m.downAt = performance.now();
+        m.el.classList.remove("up", "hit");
+      }
 
-      // 掛在外面，手勢和滑鼠點擊都用同一套判定
-      window.whackHole = function (hole) {
-        if (!playing) return;
+      function bonk(m) {
+        var key = m.key;
+        m.key = null;
+        m.stay = 380;                        // 被打扁的樣子停一下再縮回去
+        m.up = true;
+        m.el.classList.add("up", "hit");
+        if (!spec.cls) m.el.querySelector(".mole").textContent = "😵";
+        swingTool(centerX(m), centerY(m));
+        playSound("bonk");
+        addScore(spec.onRight(key), centerX(m), centerY(m));
+      }
 
-        // 揮了／點了，但那個洞沒地鼠：要有反應，不然小孩不知道
-        // 「是揮空了」還是「手勢根本沒被抓到」，會很挫折。
-        if (!hole || !hole.classList.contains("up")) {
-          playSound("wrong");
-          if (hole) {
-            hole.classList.add("shake");
-            setTimeout(function () { hole.classList.remove("shake"); }, 300);
+      function nope(m) {
+        m.el.classList.remove("shake");
+        void m.el.offsetWidth;
+        m.el.classList.add("shake");
+      }
+
+      // 這幾排裡面，對的通通打下去（學英文時一次只會有一個題目，打到一個就換題）
+      function bonkRows(from, to) {
+        var hit = moles.filter(function (m) { return m.row >= from && m.row <= to && good(m); });
+        hit.forEach(function (m) { if (live && good(m)) bonk(m); });
+        return hit.length;
+      }
+
+      return {
+        step: function (dt) {
+          moles.forEach(function (m) {
+            if (!m.up) return;
+            m.stay -= dt * 1000;
+            m.age += dt * 1000;
+            if (m.stay <= 0) duck(m);
+          });
+          if (!live) return;
+          gap -= dt * 1000;
+          if (gap <= 0) {
+            if (moles.filter(function (m) { return m.up; }).length < spec.maxUp) popUp();
+            gap = spec.gapMs;
           }
-          return;
-        }
+          var row = aim.by === "hand" && aim.seen ? rowOf(aim.y) : -1;
+          moles.forEach(function (m) { m.el.classList.toggle("aimed", m.row === row); });
+        },
 
-        hole.classList.remove("up");
-        hole.classList.add("hit");
-        setTimeout(function () { hole.classList.remove("hit"); }, 150);
-        hits++;
-        playSound("pop");
-        statusEl.textContent = `打到 ${hits} 隻，還有 ${left} 秒！`;
+        // 手舉到哪一排，那一排的通通打得到；從下面一路舉上去，經過的也算
+        hold: function (dt) {
+          if (aim.by !== "hand") return;
+          var a = rowOf(aim.py), b = rowOf(aim.y);
+          var from = Math.min(a, b), to = Math.max(a, b);
+          var ready = moles.some(function (m) { return m.row >= from && m.row <= to && good(m) && m.age > 180; });
+          heldMs = ready ? heldMs + dt * 1000 : 0;
+          if (ready && heldMs >= spec.holdMs) {
+            heldMs = 0;
+            bonkRows(from, to);
+          }
+        },
+
+        // 往上揮：從手的那一排到最上面全部打；往下揮：到最下面
+        swing: function (dir) {
+          var row = rowOf(aim.y);
+          var n = dir === "up" ? bonkRows(0, row) : dir === "down" ? bonkRows(row, 2) : bonkRows(row, row);
+          if (!n) { swingTool(); playSound("miss"); }
+        },
+
+        tap: function (x, y) {
+          var best = null, bestDist = 1.15;  // 1 就是隔壁那一格：點歪一格以內都算
+          moles.forEach(function (m) {
+            if (!hittable(m)) return;
+            var dx = (x - centerX(m)) / 33.3, dy = (y - centerY(m)) / 33.3;
+            var inside = Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5;
+            var dist = inside ? 0 : Math.sqrt(dx * dx + dy * dy);
+            if (dist > 0 && !spec.isRight(m.key)) return;   // 沒有正正點到的錯字，不算他錯
+            if (dist < bestDist) { best = m; bestDist = dist; }
+          });
+          if (best && spec.isRight(best.key)) {
+            bonk(best);
+          } else {
+            swingTool();
+            playSound("miss");
+            if (best) { nope(best); spec.onWrong(best.key); }
+          }
+        },
       };
-
-      // 每隔一下就讓隨機一個洞冒出地鼠，過一下自己縮回去
-      moleTick = setInterval(function () {
-        var holes = holesEl.children;
-        var pick = holes[Math.floor(Math.random() * holes.length)];
-        if (pick.classList.contains("up")) return;
-        pick.classList.add("up");
-        setTimeout(function () { pick.classList.remove("up"); }, 700);
-      }, 450);
-
-      countdownTimer = setInterval(function () {
-        left--;
-        statusEl.textContent = `打到 ${hits} 隻，還有 ${left} 秒！`;
-        if (left <= 0) {
-          stopMole();
-          finish(hits >= MOLE_TARGET, `你打到 ${hits} 隻`);
-        }
-      }, 1000);
     }
 
-    function stopMole() {
-      clearInterval(moleTick);
-      clearInterval(countdownTimer);
-      moleTick = null;
-      countdownTimer = null;
-      window.whackHole = null;
-      clearAimedHole();
-    }
+    /* ----- 射氣球、撈金魚：東西在場地裡動，手碰到就到手 ----- */
 
-    function clearAimedHole() {
-      var aimed = holesEl.querySelectorAll(".hole.aimed");
-      for (var i = 0; i < aimed.length; i++) aimed[i].classList.remove("aimed");
-    }
-
-    // 手指著場地的 (x%, y%)，對應到 3x3 的哪一個洞
-    function holeAt(xPercent, yPercent) {
-      var col = Math.min(2, Math.floor(xPercent / 100 * 3));
-      var row = Math.min(2, Math.floor(yPercent / 100 * 3));
-      return holesEl.children[row * 3 + col] || null;
-    }
-
-    /* ===== 射氣球 ===== */
-
-    function startBalloons() {
+    function playField(spec) {
       fieldEl.hidden = false;
       fieldEl.innerHTML = "";
+      var items = [];
+      var gap = 0;
 
-      var popped = 0;
-      var left = BALLOON_SECONDS;
-      var balloons = [];    // { el, x, y, speed }
-      var COLORS = ["🎈", "🟠", "🟣", "🟢", "🔵"];
+      function alive() { return items.filter(function (t) { return !t.dead; }); }
 
-      statusEl.textContent = `射破 ${popped} 顆，還有 ${left} 秒！`;
-
-      function spawn() {
+      function spawn(needRight, startY) {
+        var item = spec.make(needRight);
         var el = document.createElement("div");
-        el.className = "target";
-        el.textContent = COLORS[Math.floor(Math.random() * COLORS.length)];
+        el.className = "target " + (item.cls || "");
+        el.innerHTML = item.html;
+        el.dataset.key = item.key;           // 測試用
         fieldEl.appendChild(el);
-        var balloon = {
-          el: el,
-          x: 8 + Math.random() * 84,          // 場地寬度的 %
-          y: 108,                              // 從底下冒出來
-          speed: 0.25 + Math.random() * 0.35,  // 每一格畫面往上飄多少 %
-        };
-        balloons.push(balloon);
-        el.onclick = function () { popBalloon(balloon); };
+        var side = Math.random() < 0.5 ? -1 : 1;
+        items.push({
+          el: el, key: item.key, held: 0, t: Math.random() * 6,
+          x: 12 + Math.random() * 76,
+          y: startY !== undefined ? startY : spec.swim ? 18 + Math.random() * 64 : 112,
+          vx: spec.swim ? side * spec.speed * (0.7 + Math.random() * 0.6) : 0,
+          vy: spec.swim ? (Math.random() - 0.5) * spec.speed : -spec.speed * (0.8 + Math.random() * 0.5),
+        });
       }
 
-      // 掛在外面，手勢那邊也要用
-      window.popBalloon = function (balloon) {
-        if (!playing || !balloon || balloon.dead) return;
-        balloon.dead = true;
-        balloon.el.classList.add("popping");
-        setTimeout(function () { balloon.el.remove(); }, 300);
-        popped++;
+      // 場上一定要有「現在要找的」，不然小孩怎麼找都找不到
+      function ensureRight() {
+        if (!alive().some(function (t) { return spec.isRight(t.key); })) {
+          spawn(true, spec.swim ? undefined : 100);
+        }
+      }
+
+      // 目標離「手這一格走過的那條線」多遠（單位：場地高度的 %）
+      function distTo(t, fromX, fromY, toX, toY) {
+        var wide = arenaEl.clientWidth / arenaEl.clientHeight;
+        var ax = fromX * wide, bx = toX * wide, tx = t.x * wide;
+        var dx = bx - ax, dy = toY - fromY;
+        var len = dx * dx + dy * dy;
+        var u = len ? Math.max(0, Math.min(1, ((tx - ax) * dx + (t.y - fromY) * dy) / len)) : 0;
+        var ex = tx - (ax + dx * u), ey = t.y - (fromY + dy * u);
+        return Math.sqrt(ex * ex + ey * ey);
+      }
+
+      function get(t) {
+        if (t.dead || !live) return;
+        t.dead = true;
+        t.el.classList.remove("catching");
+        t.el.classList.add("popping");
+        setTimeout(function () { t.el.remove(); }, 300);
+        swingTool();
         playSound("pop");
-        statusEl.textContent = `射破 ${popped} 顆，還有 ${left} 秒！`;
+        addScore(spec.onRight(t.key), t.x, t.y);
+        items = alive();
+        if (live) ensureRight();
+      }
+
+      function nope(t) {
+        t.el.classList.remove("nope");
+        void t.el.offsetWidth;
+        t.el.classList.add("nope");
+      }
+
+      for (var i = 0; i < spec.count; i++) spawn(false, spec.swim ? undefined : 30 + i * 22);
+
+      return {
+        step: function (dt) {
+          alive().forEach(function (t) {
+            var slow = t.held > 0 ? 0.25 : 1;    // 被罩住的會慢下來，比較好抓
+            t.t += dt;
+            t.x += t.vx * dt * slow;
+            t.y += t.vy * dt * slow;
+            if (spec.swim) {
+              if (t.x < 9) t.vx = Math.abs(t.vx);
+              if (t.x > 91) t.vx = -Math.abs(t.vx);
+              if (t.y < 16) t.vy = Math.abs(t.vy);
+              if (t.y > 84) t.vy = -Math.abs(t.vy);
+              t.el.style.left = t.x + "%";
+            } else {
+              if (t.y < -14) t.y = 112;          // 飄出去就從底下再來
+              t.el.style.left = t.x + Math.sin(t.t * 1.4) * 1.5 + "%";
+            }
+            t.el.style.top = t.y + "%";
+          });
+          if (!live) return;
+          gap -= dt * 1000;
+          if (gap <= 0) {
+            if (alive().length < spec.count) spawn(false);
+            ensureRight();
+            gap = 700;
+          }
+        },
+
+        hold: function (dt) {
+          alive().forEach(function (t) {
+            var near = distTo(t, aim.px, aim.py, aim.x, aim.y) <= HAND_RADIUS;
+            if (near && spec.isRight(t.key)) {
+              t.held += dt * 1000;
+              t.el.classList.add("catching");
+              t.el.style.setProperty("--hold", Math.min(1, t.held / Math.max(1, spec.holdMs)));
+              if (t.held >= spec.holdMs) get(t);
+            } else if (t.held > 0) {
+              t.held = 0;
+              t.el.classList.remove("catching");
+            }
+          });
+        },
+
+        // 揮一下：附近的都算；往上揮，手上方那一整片都算（往下、左、右也一樣）
+        swing: function (dir) {
+          var n = 0;
+          var wide = arenaEl.clientWidth / arenaEl.clientHeight;
+          alive().forEach(function (t) {
+            var dx = (t.x - aim.x) * wide, dy = t.y - aim.y;
+            var near = Math.sqrt(dx * dx + dy * dy) <= SWING_RADIUS;
+            var ahead =
+              (dir === "up" && dy <= 0 && Math.abs(dx) <= SWING_RADIUS) ||
+              (dir === "down" && dy >= 0 && Math.abs(dx) <= SWING_RADIUS) ||
+              (dir === "left" && dx <= 0 && Math.abs(dy) <= SWING_RADIUS) ||
+              (dir === "right" && dx >= 0 && Math.abs(dy) <= SWING_RADIUS);
+            if ((near || ahead) && spec.isRight(t.key)) { n++; get(t); }
+          });
+          if (!n) swingTool();
+        },
+
+        tap: function (x, y) {
+          var best = null, bestDist = TAP_RADIUS;
+          alive().forEach(function (t) {
+            var dist = distTo(t, x, y, x, y);
+            // 對的跟錯的靠在一起時，偏向算他點到對的
+            if (spec.isRight(t.key)) dist -= 4;
+            if (dist <= bestDist) { best = t; bestDist = dist; }
+          });
+          if (best && spec.isRight(best.key)) {
+            get(best);
+          } else {
+            swingTool();
+            playSound("miss");
+            if (best) { nope(best); spec.onWrong(best.key); }
+          }
+        },
       };
-
-      // 離瞄準點最近、又在範圍內的那顆氣球
-      window.balloonNear = function (xPercent, yPercent) {
-        var best = null;
-        var bestDist = BALLOON_HIT_RADIUS;
-        balloons.forEach(function (b) {
-          if (b.dead) return;
-          var dist = Math.sqrt(Math.pow(b.x - xPercent, 2) + Math.pow(b.y - yPercent, 2));
-          if (dist <= bestDist) {
-            best = b;
-            bestDist = dist;
-          }
-        });
-        return best;
-      };
-
-      for (var i = 0; i < 3; i++) spawn();
-
-      function frame() {
-        balloons.forEach(function (b) {
-          if (b.dead) return;
-          b.y -= b.speed;
-          if (b.y < -10) b.y = 108;      // 飄出去就從底下再來
-          b.el.style.left = b.x + "%";
-          b.el.style.top = b.y + "%";
-        });
-        fieldAnim = requestAnimationFrame(frame);
-      }
-      frame();
-
-      // 每隔一下多放一顆，畫面上不會太空
-      fieldTimer = setInterval(function () {
-        if (balloons.filter(function (b) { return !b.dead; }).length < 6) spawn();
-      }, 1200);
-
-      countdownTimer = setInterval(function () {
-        left--;
-        statusEl.textContent = `射破 ${popped} 顆，還有 ${left} 秒！`;
-        if (left <= 0) {
-          stopField();
-          finish(popped >= BALLOON_TARGET, `你射破 ${popped} 顆`);
-        }
-      }, 1000);
     }
 
-    /* ===== 撈金魚 ===== */
+    /* ----- 套圈圈 -----
+       用手玩：圈圈跟著手走，停在想要的那一格一下下就丟出去。
+       用點的：純玩是圈圈自己慢慢來回，抓時機；學英文是直接點那個圖
+       （一次只難一件事，不要又要聽英文、又要抓時機）。 */
 
-    function startFish() {
-      fieldEl.hidden = false;
-      fieldEl.innerHTML = "";
-
-      var scooped = 0;
-      var left = FISH_SECONDS;
-      var fishes = [];
-      var KINDS = ["🐠", "🐟", "🐡", "🦐"];
-      var holdOn = null;     // 網子現在罩著哪一條
-      var holdMs = 0;
-      var lastFrame = 0;
-
-      statusEl.textContent = `撈到 ${scooped} 條，還有 ${left} 秒！`;
-
-      function spawn() {
-        var el = document.createElement("div");
-        el.className = "target";
-        el.textContent = KINDS[Math.floor(Math.random() * KINDS.length)];
-        fieldEl.appendChild(el);
-        fishes.push({
-          el: el,
-          x: 10 + Math.random() * 80,
-          y: 15 + Math.random() * 70,
-          vx: (Math.random() < 0.5 ? -1 : 1) * (0.15 + Math.random() * 0.25),
-          vy: (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.15),
-        });
-      }
-
-      for (var i = 0; i < 4; i++) spawn();
-
-      function frame(now) {
-        var dt = lastFrame ? now - lastFrame : 16;
-        lastFrame = now;
-
-        fishes.forEach(function (f) {
-          if (f.dead) return;
-          f.x += f.vx;
-          f.y += f.vy;
-          // 撞到邊就轉頭游回來
-          if (f.x < 6 || f.x > 94) f.vx *= -1;
-          if (f.y < 10 || f.y > 90) f.vy *= -1;
-          f.el.style.left = f.x + "%";
-          f.el.style.top = f.y + "%";
-        });
-
-        // 網子（＝瞄準點）罩著哪一條魚？罩夠久就撈起來
-        var near = aim.active ? fishNear(aim.x, aim.y) : null;
-        if (near && near === holdOn) {
-          holdMs += dt;
-          near.el.style.setProperty("--scoop", Math.min(1, holdMs / FISH_SCOOP_MS));
-          if (holdMs >= FISH_SCOOP_MS) scoopFish(near);
-        } else {
-          if (holdOn) holdOn.el.classList.remove("scooping");
-          holdOn = near;
-          holdMs = 0;
-          if (near) {
-            near.el.classList.add("scooping");
-            near.el.style.setProperty("--scoop", 0);
-          }
-        }
-
-        fieldAnim = requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
-
-      function fishNear(xPercent, yPercent) {
-        var best = null;
-        var bestDist = FISH_HIT_RADIUS;
-        fishes.forEach(function (f) {
-          if (f.dead) return;
-          var dist = Math.sqrt(Math.pow(f.x - xPercent, 2) + Math.pow(f.y - yPercent, 2));
-          if (dist <= bestDist) {
-            best = f;
-            bestDist = dist;
-          }
-        });
-        return best;
-      }
-
-      function scoopFish(fish) {
-        if (!playing || fish.dead) return;
-        fish.dead = true;
-        fish.el.classList.remove("scooping");
-        fish.el.classList.add("popping");
-        setTimeout(function () { fish.el.remove(); }, 300);
-        holdOn = null;
-        holdMs = 0;
-        scooped++;
-        playSound("pop");
-        statusEl.textContent = `撈到 ${scooped} 條，還有 ${left} 秒！`;
-        spawn();   // 撈走一條就再放一條，池子不會變空
-      }
-
-      countdownTimer = setInterval(function () {
-        left--;
-        statusEl.textContent = `撈到 ${scooped} 條，還有 ${left} 秒！`;
-        if (left <= 0) {
-          stopField();
-          finish(scooped >= FISH_TARGET, `你撈到 ${scooped} 條`);
-        }
-      }, 1000);
-    }
-
-    function stopField() {
-      if (fieldAnim) cancelAnimationFrame(fieldAnim);
-      fieldAnim = null;
-      clearInterval(fieldTimer);
-      clearInterval(countdownTimer);
-      fieldTimer = null;
-      countdownTimer = null;
-      window.popBalloon = null;
-      window.balloonNear = null;
-    }
-
-    /* ===== 套圈圈 ===== */
-
-    function startRing() {
+    function playRing(spec) {
       ringAreaEl.hidden = false;
-      throwBtn.disabled = false;
+      ringEl.className = "";
+      throwBtn.style.display = spec.direct ? "none" : "";
+      var old = ringAreaEl.querySelectorAll(".ring-zone");
+      for (var i = 0; i < old.length; i++) old[i].remove();
 
+      var LEFTS = [3, 36, 69];
+      var WIDTH = 28;
+      var zones = LEFTS.map(function (leftPercent) {
+        var el = document.createElement("div");
+        el.className = "ring-zone";
+        el.style.left = leftPercent + "%";
+        ringAreaEl.appendChild(el);
+        return { el: el, mid: leftPercent + WIDTH / 2, held: 0 };
+      });
+
+      var pos = 50, dir = 1;
       var throwsLeft = RING_THROWS;
-      var hits = 0;
-      var pos = 0;         // 指示器位置 0～100
-      var dir = 1;
-      var speed = 1.6;
+      var busy = true;                 // 圈圈正在掉下去，或還沒出題
+      var current = null;
+      var heldZone = -1, heldMs = 0;
 
-      // 命中區放中間，越後面越窄（越難）
-      function placeTarget() {
-        var width = 30 - (RING_THROWS - throwsLeft) * 6;   // 30% → 24% → 18%
-        targetEl.style.left = (50 - width / 2) + "%";
-        targetEl.style.width = width + "%";
-        targetEl.dataset.lo = 50 - width / 2;
-        targetEl.dataset.hi = 50 + width / 2;
+      function zoneAt(x) { return x < 33.3 ? 0 : x < 66.7 ? 1 : 2; }
+
+      function resetHold() {
+        heldZone = -1;
+        heldMs = 0;
+        zones.forEach(function (z) { z.el.style.setProperty("--hold", 0); });
       }
-      placeTarget();
 
-      function step() {
-        pos += dir * speed;
-        if (pos >= 100) { pos = 100; dir = -1; }
-        if (pos <= 0) { pos = 0; dir = 1; }
-        markerEl.style.left = `calc(${pos}% - 5px)`;
-        ringAnim = requestAnimationFrame(step);
+      function newRound() {
+        current = spec.round();        // { items: [三格各放什麼], right: 第幾格是對的 }
+        zones.forEach(function (z, i) {
+          z.el.className = "ring-zone";
+          z.el.dataset.right = i === current.right ? "1" : "0";   // 測試用
+          z.el.innerHTML = "<span>" + current.items[i] + "</span>";
+        });
+        ringEl.className = "";
+        resetHold();
+        busy = false;
       }
-      step();
 
-      statusEl.textContent = `還有 ${throwsLeft} 個圈圈，套中 ${RING_TARGET} 次就贏！`;
-
-      // 掛在外面讓按鈕可以呼叫
-      window.throwRing = function () {
-        if (!playing || throwsLeft <= 0) return;
-
-        var lo = Number(targetEl.dataset.lo);
-        var hi = Number(targetEl.dataset.hi);
-        var hit = pos >= lo && pos <= hi;
-
+      function drop(index) {
+        if (busy || !live) return;
+        busy = true;
+        resetHold();
         throwsLeft--;
-        if (hit) {
-          hits++;
-          playSound("pop");
-          bottlesEl.textContent = "⭕".repeat(hits) + "🍾".repeat(Math.max(0, 3 - hits));
-        } else {
-          playSound("wrong");
-        }
+        pos = zones[index].mid;
+        ringEl.style.left = pos + "%";
+        ringEl.className = "drop";
+        playSound("step");
+        later(380, function () {
+          if (index === current.right) {
+            zones[index].el.classList.add("good");
+            playSound("pop");
+            addScore(spec.onRight(), zones[index].mid, 50);
+          } else {
+            playSound("miss");
+            zones[index].el.classList.add("shake");
+            if (spec.direct) zones[current.right].el.classList.add("good");   // 告訴他是哪一個
+            spec.onWrong();
+          }
+          if (!live) return;                               // 已經贏了
+          if (throwsLeft <= 0) later(700, endRound);
+          else later(spec.direct ? 2200 : 1100, newRound);  // 學英文要等他聽完
+        });
+      }
 
-        if (throwsLeft > 0) {
-          placeTarget();
-          statusEl.textContent = hit
-            ? `套中了！還有 ${throwsLeft} 個圈圈`
-            : `差一點！還有 ${throwsLeft} 個圈圈`;
-        } else {
-          stopRing();
-          finish(hits >= RING_TARGET, `你套中 ${hits} 個`);
-        }
+      zones.forEach(function (z) { z.el.innerHTML = ""; });
+
+      return {
+        step: function (dt) {
+          if (live && !current) newRound();
+          if (!busy) {
+            if (aim.by === "hand") {
+              pos += (Math.max(8, Math.min(92, aim.x)) - pos) * Math.min(1, dt * 14);
+            } else if (!spec.direct) {
+              pos += dir * RING_SPEED * dt;
+              if (pos >= 88) { pos = 88; dir = -1; }
+              if (pos <= 12) { pos = 12; dir = 1; }
+            }
+            ringEl.style.left = pos + "%";
+          }
+          zones.forEach(function (z, i) {
+            z.el.classList.toggle("aimed", !busy && !(spec.direct && aim.by !== "hand") && i === zoneAt(pos));
+          });
+        },
+
+        hold: function (dt) {
+          if (busy || aim.by !== "hand") return;
+          var z = zoneAt(aim.x);
+          if (z !== heldZone) { resetHold(); heldZone = z; }
+          // 純玩的時候停在空的那一格不會丟出去，不浪費他的圈圈
+          if (!spec.direct && z !== current.right) return;
+          heldMs += dt * 1000;
+          zones[z].el.style.setProperty("--hold", Math.min(1, heldMs / RING_HOLD_MS));
+          if (heldMs >= RING_HOLD_MS) drop(z);
+        },
+
+        swing: function (dir) {
+          if (dir === "push" || dir === "down") drop(zoneAt(aim.x));
+        },
+
+        tap: function (x) {
+          drop(spec.direct ? zoneAt(x) : zoneAt(pos));
+        },
       };
     }
 
-    function stopRing() {
-      if (ringAnim) cancelAnimationFrame(ringAnim);
-      ringAnim = null;
-      throwBtn.disabled = true;
-    }
+    var GAMES = { mole: playMole, balloon: playField, fish: playField, ring: playRing };
 
-    /* ===== 用手玩：手的位置變成瞄準點，往前揮＝打出去 ===== */
+    /* ===== 純玩（學英文模式關掉的時候）：全部都是對的 ===== */
+
+    function yes() { return true; }
+    function one() { return 1; }
+    function nothing() {}
+
+    var PLAIN_SPECS = {
+      mole: function () {
+        return {
+          seconds: MOLE_SECONDS, goal: MOLE_TARGET,
+          stayMs: MOLE_STAY_MS, gapMs: MOLE_GAP_MS, maxUp: 3, holdMs: 0,
+          make: function () { return { html: "🐹", key: "mole" }; },
+          isRight: yes, onRight: one, onWrong: nothing,
+        };
+      },
+      balloon: function () {
+        return {
+          seconds: BALLOON_SECONDS, goal: BALLOON_TARGET,
+          speed: BALLOON_SPEED, count: 4, holdMs: 0,
+          make: function () { return { html: randomFrom(["🎈", "🟠", "🟣", "🟢", "🔵"]), key: "balloon" }; },
+          isRight: yes, onRight: one, onWrong: nothing,
+        };
+      },
+      fish: function () {
+        return {
+          seconds: FISH_SECONDS, goal: FISH_TARGET,
+          swim: true, speed: FISH_SPEED, count: 5, holdMs: FISH_HOLD_MS,
+          make: function () { return { html: randomFrom(["🐠", "🐟", "🐡", "🦐"]), key: "fish" }; },
+          isRight: yes, onRight: one, onWrong: nothing,
+        };
+      },
+      ring: function () {
+        return {
+          goal: RING_TARGET,
+          round: function () {
+            var right = Math.floor(Math.random() * 3);
+            var items = ["", "", ""];
+            items[right] = "🍾";
+            return { items: items, right: right };
+          },
+          onRight: one, onWrong: nothing,
+        };
+      },
+    };
+
+    /* ===== 用手玩 ===== */
 
     // 鏡頭看到的 0~1 → 場地的百分比（中間那段放大到整個場地）
-    function mapAxis(value) {
-      var scaled = (value - HAND_LO) / (HAND_HI - HAND_LO);
-      return Math.max(0, Math.min(1, scaled)) * 100;
-    }
-
-    function moveAim(xPercent, yPercent, showCursor) {
-      aim.x = xPercent;
-      aim.y = yPercent;
-      aim.active = true;
-
-      if (showCursor) {
-        cursorEl.hidden = false;
-        cursorEl.style.left = xPercent + "%";
-        cursorEl.style.top = yPercent + "%";
-      }
-
-      // 打地鼠：框出現在對準的洞
-      if (kind === "mole") {
-        clearAimedHole();
-        var hole = holeAt(xPercent, yPercent);
-        if (hole) hole.classList.add("aimed");
-      }
-    }
-
-    function clearAim() {
-      aim.active = false;
-      cursorEl.hidden = true;
-      clearAimedHole();
-    }
-
-    // 往前揮＝打下去。打到什麼要看現在在玩哪一攤。
-    function punch() {
-      if (!playing) return;
-      cursorEl.classList.remove("punch");
-      void cursorEl.offsetWidth;      // 強制重新開始動畫
-      cursorEl.classList.add("punch");
-
-      if (kind === "mole" && window.whackHole) {
-        whackHole(holeAt(aim.x, aim.y));
-      } else if (kind === "balloon" && window.balloonNear) {
-        var balloon = balloonNear(aim.x, aim.y);
-        if (balloon) popBalloon(balloon);
-        else playSound("wrong");
-      } else if (kind === "ring" && window.throwRing) {
-        throwRing();
-      }
-      // 撈金魚不用揮，把網子罩著不動就會撈起來
+    function mapAxis(value, lo, hi) {
+      return Math.max(0, Math.min(1, (value - lo) / (hi - lo))) * 100;
     }
 
     connectVision({
       onStatus: function (connected) {
         handBar.hidden = !connected;
+        if (!connected && aim.by === "hand") aim.by = "touch";   // 鏡頭斷線：改用點的，不要卡住
       },
       onHand: function (hand) {
         if (hand.x === null || hand.y === null) {
-          clearAim();
+          if (aim.seen) aim.lostAt = performance.now();
+          aim.seen = false;
           return;
         }
-        moveAim(mapAxis(hand.x), mapAxis(hand.y), true);
+        var x = mapAxis(hand.x, HAND_X_LO, HAND_X_HI);
+        var y = mapAxis(hand.y, HAND_Y_LO, HAND_Y_HI);
+        // 手剛出現：不要從舊的位置拉一條線過來，不然會莫名其妙打到一堆
+        if (!aim.seen || aim.by !== "hand") { aim.px = x; aim.py = y; }
+        aim.x = x;
+        aim.y = y;
+        aim.by = "hand";
+        aim.seen = true;
       },
       onGesture: function (gesture) {
-        if (gesture.name === "push") punch();
+        if (!live || !game || aim.by !== "hand") return;
+        game.swing(gesture.name === "push" ? "push" : gesture.dir);
       },
     });
 
-    /* ===== 用點的（沒開鏡頭時的玩法，跟原本一樣） =====
-       撈金魚要一直知道手指在哪，所以額外聽 pointermove。 */
-    arenaEl.addEventListener("pointermove", function (event) {
-      if (!playing || kind !== "fish") return;
+    /* ===== 用點的 ===== */
+
+    function pointTo(event) {
       var rect = arenaEl.getBoundingClientRect();
-      moveAim(
-        (event.clientX - rect.left) / rect.width * 100,
-        (event.clientY - rect.top) / rect.height * 100,
-        false      // 用手指玩不用畫🖐️，手指本來就看得到
-      );
+      aim.x = Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100));
+      aim.y = Math.max(0, Math.min(100, (event.clientY - rect.top) / rect.height * 100));
+      aim.by = "touch";
+    }
+
+    // 用 pointerdown（手指一碰到就算），不要等手指放開才算
+    arenaEl.addEventListener("pointerdown", function (event) {
+      if (!playing) return;
+      pointTo(event);
+      aim.px = aim.x;
+      aim.py = aim.y;
+      aim.down = true;
+      toolStay = 0;
+      if (live && game) game.tap(aim.x, aim.y);
+    });
+
+    arenaEl.addEventListener("pointermove", function (event) {
+      if (!playing) return;
+      // 用手玩的時候，不小心碰到滑鼠不要把鎚子搶走
+      if (aim.by === "hand" && !aim.down) return;
+      pointTo(event);
+    });
+
+    ["pointerup", "pointercancel"].forEach(function (name) {
+      window.addEventListener(name, function () { aim.down = false; });
     });
 
     /* ===== 結算 ===== */
 
-    function finish(won, detail) {
+    function endRound() {
+      var won = score >= goal;
+      var detail = resultText(score);
+      live = false;
       playing = false;
-      clearAim();
+      game = null;
+      clearInterval(clockTimer);
+      cancelAnimationFrame(anim);
+      readyEl.hidden = true;
+      lostHintEl.hidden = true;
+      if (window.learnStop) learnStop();
 
       if (won) {
         var prize = awardPrize();
@@ -909,24 +1366,29 @@
         if (!handBar.hidden) awardTrophy("night-market-hand");
         say("贏了！得到一個獎品！");
         notifyMilestone();
-        celebrate(`🎉 ${detail}，贏了！獎品 ${prize}`, "回攤位", function () {
-          bottlesEl.textContent = "🍾🍾🍾";
+        celebrate(`🎉 贏[ㄧㄥˊ]了[˙ㄌㄜ]！\n獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ] ${prize}`, "回[ㄏㄨㄟˊ]攤[ㄊㄢ]位[ㄨㄟˋ]", function () {
           showStalls();
-          statusEl.textContent = "獎品收進貼紙簿了！集滿一整組就可以換 10 元 💰";
+          setZy(statusEl, "獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ]放[ㄈㄤˋ]進[ㄐㄧㄣˋ]貼[ㄊㄧㄝ]紙[ㄓˇ]簿[ㄅㄨˋ]了[˙ㄌㄜ]！集[ㄐㄧˊ]滿[ㄇㄢˇ]可[ㄎㄜˇ]以[ㄧˇ]換[ㄏㄨㄢˋ] 10 元[ㄩㄢˊ] 💰");
         });
       } else {
-        playSound("wrong");
         say("差一點點，再來一次！");
-        celebrate(`${detail}，差一點點！`, "回攤位", function () {
-          bottlesEl.textContent = "🍾🍾🍾";
+        celebrate(`${detail}\n差[ㄔㄚ]一[ㄧˋ]點[ㄉㄧㄢˇ]點[ㄉㄧㄢˇ]！`, "回[ㄏㄨㄟˊ]攤[ㄊㄢ]位[ㄨㄟˋ]", function () {
           showStalls();
-          statusEl.textContent = "再玩一次！玩一場要 1 張貼紙 🎟️";
+          setZy(statusEl, "再[ㄗㄞˋ]玩[ㄨㄢˊ]一[ㄧˊ]次[ㄘˋ]！玩[ㄨㄢˊ]一[ㄧˋ]場[ㄔㄤˇ]要[ㄧㄠˋ] 1 張[ㄓㄤ]貼[ㄊㄧㄝ]紙[ㄓˇ] 🎟️");
         });
       }
     }
 
+    // 攤位上的說明（數字直接用上面的設定，改難度不用再改一次文字）
+    function refreshStallDesc() {
+      Object.keys(STALLS).forEach(function (name) {
+        setZy(document.getElementById("desc-" + name), STALLS[name].desc);
+      });
+    }
+
     // 貼紙數量以伺服器那份為準（換 Wi-Fi、換裝置都不會不見）
     refreshStickers(refreshWallet);
+    refreshStallDesc();
     createSpeechToggle();
     showStalls();
   </script>

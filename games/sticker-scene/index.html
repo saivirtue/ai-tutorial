@@ -36,7 +36,7 @@
     #stage {
       position: relative;
       width: 100%;
-      height: min(44vh, 340px);
+      height: min(38vh, 340px);
       border-radius: 22px;
       overflow: hidden;
       box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
@@ -117,7 +117,12 @@
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
-      width: min(94vw, 640px);
+      width: min(94vw, 1180px);
+      /* 貼紙多的時候在盤子裡捲就好，不要整頁捲——選好貼紙，舞台要還在眼前 */
+      max-height: 232px;
+      overflow-y: auto;
+      padding: 6px 0;
+      flex: none;
     }
 
     .pal {
@@ -170,9 +175,10 @@
     <button id="clear-btn" class="big-btn gray zy" onclick="clearAll()"></button>
   </div>
 
-  <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+  <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -217,7 +223,7 @@
     };
 
     // 不照 +s 規則的複數
-    var PLURALS = { fish: "fish", fox: "foxes", butterfly: "butterflies", octopus: "octopuses" };
+    var PLURALS = { fish: "fish", fox: "foxes", box: "boxes", bus: "buses", wolf: "wolves", butterfly: "butterflies", octopus: "octopuses" };
     // 母音開頭但讀起來是子音（a unicorn）
     var A_NOT_AN = { unicorn: true };
 
@@ -246,9 +252,9 @@
 
     function buildCatalog() {
       catalog = {};
-      EXAM_LETTERS.forEach(function (item) { addEntry(item.word, item.emoji, item); });
+      EXAM_WORDS.forEach(function (item) { addEntry(item.word, item.emoji, item); });
       var have = getCollection().stickers || {};
-      var examEmojis = EXAM_LETTERS.map(function (i) { return i.emoji; });
+      var examEmojis = EXAM_WORDS.map(function (i) { return i.emoji; });
       STICKER_POOL.forEach(function (emoji) {
         var name = STICKER_NAMES[emoji];
         if (name && have[emoji] > 0 && examEmojis.indexOf(emoji) < 0) addEntry(name, emoji, null);

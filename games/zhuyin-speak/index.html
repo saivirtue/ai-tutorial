@@ -70,6 +70,11 @@
       letter-spacing: 0.05em;
     }
 
+    @media (max-width: 500px) {
+      #symbol { font-size: 21vw; text-align: center; }   /* 三拼的三個注音要排在同一行 */
+      #card { padding: 20px 14px; }
+    }
+
     /* 短句模式：注音蓋在國字上面，跟課本一樣 */
     #symbol ruby {
       margin: 0 4px;
@@ -140,9 +145,19 @@
       color: rgba(255, 255, 255, 0.8);
     }
 
+    /* 沒有麥克風的時候，這顆就是他要按的主要按鈕 */
+    #fallback-btn.main {
+      font-size: clamp(24px, 4vw, 34px);
+      padding: 14px 32px;
+      background: var(--good);
+      border: none;
+      color: #fff;
+    }
+
     /* .big-btn 的 display:inline-block 特異度比瀏覽器內建的 [hidden] 規則高，
        要在這裡明講一次，不然 hidden 屬性沒有用，按鈕會一直顯示 */
-    #fallback-btn[hidden] {
+    #fallback-btn[hidden],
+    #mic-btn[hidden] {
       display: none;
     }
 
@@ -160,31 +175,33 @@
 <body>
   <!-- 開始畫面：選單字或短句 -->
   <div id="menu">
-    <h1>🦜 跟讀小鸚鵡</h1>
+    <h1 data-zy="🦜 跟[ㄍㄣ]讀[ㄉㄨˊ]小[ㄒㄧㄠˇ]鸚[ㄧㄥ]鵡[ㄨˇ]">🦜 跟讀小鸚鵡</h1>
     <p>小鸚鵡會慢慢唸兩次，唸完就換你說——不用按任何按鈕，慢慢拼注音沒關係！</p>
-    <button class="big-btn green" onclick="startGame('word')">🔤 單字（拼一個字）</button>
-    <button class="big-btn orange" onclick="startGame('three')">🧩 三拼（三個注音）</button>
-    <button class="big-btn blue" onclick="startGame('sentence')">📝 短句（拼一句話）</button>
-    <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+    <button class="big-btn green" onclick="startGame('word')" data-zy="🔤 一[ㄧˊ]個[˙ㄍㄜ]字[ㄗˋ]">🔤 一個字</button>
+    <button class="big-btn orange" onclick="startGame('three')" data-zy="🧩 三[ㄙㄢ]拼[ㄆㄧㄣ]">🧩 三拼</button>
+    <button class="big-btn blue" onclick="startGame('sentence')" data-zy="📝 一[ㄧˊ]句[ㄐㄩˋ]話[ㄏㄨㄚˋ]">📝 一句話</button>
+    <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
   </div>
 
-  <div id="title">🦜 跟讀小鸚鵡</div>
+  <div id="title" data-zy="🦜 跟[ㄍㄣ]讀[ㄉㄨˊ]小[ㄒㄧㄠˇ]鸚[ㄧㄥ]鵡[ㄨˇ]">🦜 跟讀小鸚鵡</div>
   <div id="stars"></div>
 
   <div id="card">
     <div id="symbol"></div>
     <div id="breakdown"></div>
     <div id="hint"></div>
-    <button id="replay-btn" class="big-btn blue" onclick="playDemo()">🔁 再聽一次</button>
+    <button id="replay-btn" class="big-btn blue" onclick="playDemo()" data-zy="🔁 再[ㄗㄞˋ]聽[ㄊㄧㄥ]一[ㄧˊ]次[ㄘˋ]">🔁 再聽一次</button>
   </div>
 
-  <button id="mic-btn" class="big-btn green" onclick="startListening()">🎤 再說一次</button>
+  <button id="mic-btn" class="big-btn green" onclick="startListening()" data-zy="🎤 再[ㄗㄞˋ]說[ㄕㄨㄛ]一[ㄧˊ]次[ㄘˋ]">🎤 再說一次</button>
   <div id="message"></div>
-  <button id="fallback-btn" class="big-btn" onclick="selfConfirm()" hidden>🙋 麥克風用不了？點這裡直接算過關</button>
+  <button id="fallback-btn" class="big-btn" onclick="selfConfirm()" hidden data-zy="🙋 我[ㄨㄛˇ]說[ㄕㄨㄛ]好[ㄏㄠˇ]了[˙ㄌㄜ]！">🙋 我說好了！</button>
 
-  <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+  <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
+  <script src="../../shared/zhuyin.js"></script>
   <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
@@ -303,7 +320,6 @@
     var flowTimer = null;          // 示範 →（等）→ 錄音的計時器
     var tries = 0;                 // 這一題連續沒唸對幾次
     var MAX_TRIES = 3;             // 連續沒過幾次就停下來，不要一直自動重來
-    var sessionFallback = false;   // 麥克風壞掉之後，永久顯示自行判斷的按鈕
 
     var menuEl = document.getElementById("menu");
     var symbolEl = document.getElementById("symbol");
@@ -311,6 +327,7 @@
     var hintEl = document.getElementById("hint");
     var messageEl = document.getElementById("message");
     var micBtn = document.getElementById("mic-btn");
+    var YOUR_TURN = "換[ㄏㄨㄢˋ]你[ㄋㄧˇ]大[ㄉㄚˋ]聲[ㄕㄥ]說[ㄕㄨㄛ]！慢[ㄇㄢˋ]慢[ㄇㄢˋ]來[ㄌㄞˊ]";
     var fallbackBtn = document.getElementById("fallback-btn");
     var setStars = () => {};
 
@@ -372,7 +389,7 @@
       flowTimer = null;
       demoing = false;
       try {
-        if (window.speechSynthesis) speechSynthesis.cancel();
+        stopSpeaking();
       } catch (e) {}
     }
 
@@ -385,7 +402,7 @@
 
       function once() {
         if (!demoing) return;   // 中途被打斷（例如按了🎤）就不要再接下去
-        messageEl.textContent = `仔細聽…（第 ${DEMO_TIMES - left + 1} 次）`;
+        setZy(messageEl, "👂 仔[ㄗˇ]細[ㄒㄧˋ]聽[ㄊㄧㄥ]…");
         sayWithClip(currentText(), function () {
           if (!demoing) return;
           left--;
@@ -447,8 +464,8 @@
       stopFlow();          // 停掉還在唸的示範，免得錄到自己
       listening = true;
       micBtn.classList.add("listening");
-      micBtn.textContent = "🎧 聽你說…";
-      messageEl.textContent = `換你唸「${currentText()}」！可以一個一個拼，慢慢來`;
+      setZy(micBtn, "🎧 聽[ㄊㄧㄥ]你[ㄋㄧˇ]說[ㄕㄨㄛ]…");
+      setZy(messageEl, YOUR_TURN);
       playSound("click");
       record();
     }
@@ -458,12 +475,14 @@
       listenForSpeech(({ text, error }) => {
         listening = false;
         micBtn.classList.remove("listening");
-        micBtn.textContent = "🎤 再說一次";
+        setZy(micBtn, micBtn.dataset.zy);
 
         if (error === "no_server" || error === "mic_disabled" || error === "server_error") {
+          // 沒有麥克風（網頁版就是這樣）：請他大聲說，說完自己按。麥克風的按鈕按了也沒用，收起來
           fallbackBtn.hidden = false;
-          sessionFallback = true;
-          messageEl.textContent = "這台伺服器的麥克風還沒開，可以先用下面的按鈕直接算過關！";
+          micBtn.hidden = true;
+          fallbackBtn.classList.add("main");
+          setZy(messageEl, YOUR_TURN);
           return;
         }
 
@@ -476,20 +495,23 @@
         // 但不能無限重來（麥克風有問題時會一直空轉），試幾次就停下來等大人。
         encourage();
         tries++;
-        messageEl.textContent = text ? `我聽到的是「${text}」，再聽一次喔！` : "沒聽清楚，再聽一次喔！";
+        setZy(messageEl, (text ? "我[ㄨㄛˇ]聽[ㄊㄧㄥ]到[ㄉㄠˋ]「" + text + "」" : "沒[ㄇㄟˊ]聽[ㄊㄧㄥ]清[ㄑㄧㄥ]楚[ㄔㄨˇ]") +
+          "，再[ㄗㄞˋ]聽[ㄊㄧㄥ]一[ㄧˊ]次[ㄘˋ]喔[ㄛ]！");
 
         if (tries < MAX_TRIES) {
           flowTimer = setTimeout(playDemo, 1200);
         } else {
           tries = 0;
           fallbackBtn.hidden = false;   // 一直過不了就讓爸媽可以直接判過
-          messageEl.textContent += "（想再試按 🎤，或請爸媽幫忙）";
+          setZy(messageEl, "再[ㄗㄞˋ]試[ㄕˋ]一[ㄧˊ]次[ㄘˋ]按[ㄢˋ] 🎤");
         }
       }, seconds);
     }
 
-    // 麥克風壞掉時的救援按鈕：爸媽用耳朵判斷後手動算過關
+    // 沒有麥克風、或一直聽不懂的時候：說完自己按，算過關。
+    // 按了就收起來，連按兩下才不會一次跳兩題；下一題示範唸完、輪到他說的時候才再出現
     function selfConfirm() {
+      fallbackBtn.hidden = true;
       correct();
     }
 
@@ -498,7 +520,7 @@
       cheer();
       stars++;
       setStars(stars);
-      messageEl.textContent = `「${currentText()}」說得真好！`;
+      setZy(messageEl, "⭐ 說[ㄕㄨㄛ]得[˙ㄉㄜ]真[ㄓㄣ]好[ㄏㄠˇ]！");
 
       setTimeout(() => {
         if (stars >= ROUNDS[mode]) {
@@ -514,7 +536,7 @@
       awardTrophy(TROPHY_ID[mode]);
       say("太厲害了！你得到一張新貼紙！");
       notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
-      celebrate(`🎉 全部唸對！得到貼紙 ${sticker}`, "回選單", showMenu);
+      celebrate(`🎉 全[ㄑㄩㄢˊ]部[ㄅㄨˋ]說[ㄕㄨㄛ]完[ㄨㄢˊ]了[˙ㄌㄜ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] ${sticker}`, "回[ㄏㄨㄟˊ]選[ㄒㄩㄢˇ]單[ㄉㄢ]", showMenu);
     }
 
     /* ===== 選單 ===== */
@@ -525,7 +547,7 @@
       deck = [];
       stars = 0;
       tries = 0;
-      fallbackBtn.hidden = sessionFallback ? false : true;
+      fallbackBtn.hidden = true;
       setStars = createStarBar(document.getElementById("stars"), ROUNDS[mode]);
       setStars(0);
       menuEl.style.display = "none";
@@ -536,7 +558,7 @@
       stopFlow();          // 回選單就別再自己唸下去了
       listening = false;
       micBtn.classList.remove("listening");
-      micBtn.textContent = "🎤 再說一次";
+      setZy(micBtn, micBtn.dataset.zy);
       menuEl.style.display = "flex";
     }
 

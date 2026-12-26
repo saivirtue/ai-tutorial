@@ -40,6 +40,12 @@ function zyPlain(markup) {
   return String(markup).replace(/\[[^\]]*\]/g, "");
 }
 
+// HTML 裡固定的字，注音寫在 data-zy：<h1 data-zy="數[ㄕㄨˋ]學[ㄒㄩㄝˊ]">數學</h1>
+document.addEventListener("DOMContentLoaded", function () {
+  var fixed = document.querySelectorAll("[data-zy]");
+  for (var i = 0; i < fixed.length; i++) setZy(fixed[i], fixed[i].getAttribute("data-zy"));
+});
+
 // 把標記好的文字放進元素（會附上 .zy，讓注音顯示得清楚）
 function setZy(element, markup) {
   element.classList.add("zy");

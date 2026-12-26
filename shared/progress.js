@@ -74,6 +74,7 @@ function refreshProgress(onReady) {
             if (!mine || (remote[id].last || 0) > (mine.last || 0)) progress[id] = remote[id];
           }
           saveProgressLocal();
+          if (typeof openWaves === "function") openWaves();   // 在別台裝置練熟的也算
         }
         if (onReady) onReady();
       })

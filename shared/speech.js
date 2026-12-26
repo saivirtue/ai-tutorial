@@ -1,5 +1,13 @@
-/* 共用語音模組：用瀏覽器內建的中文語音唸題目和鼓勵話
-   裝置沒有中文語音、或被 🔇 靜音時，全部靜默跳過——遊戲照常能玩。 */
+/* 共用語音模組：唸題目、鼓勵話、英文單字
+   ────────────────────────────────────────────────
+   一句話要用什麼聲音唸，照這個順序找，找到就用：
+     1. 家人錄的（audio/、audio/en/）
+     2. 事先用 AI 語音錄好的（audio/ai/，清單在 shared/voice-pack.js）
+     3. 瀏覽器內建的機器語音（最後才用；聽起來像機器人）
+   AI 語音是「先錄好的 mp3」，不是玩的時候才上網產生：不用錢、不用等、
+   沒網路也能播。遊戲裡加了新台詞，重跑 audio/ai/ 的工具就會補錄，
+   還沒補之前自動用機器語音頂著。
+   被 🔇 靜音時全部靜默跳過——遊戲照常能玩。 */
 
 /* 這個檔案最外層的變數全部用 var，不要用 let/const——某些電視盒的
    WebView 對「最外層 let/const」有相容性 bug（函式讀不到），var 沒
@@ -83,6 +91,140 @@ function withPitch(pitch, fn) {
 var NORMAL_RATE = 0.9;   // 平常說話的速度（稍微慢一點，小孩聽得清楚）
 var SLOW_RATE = 0.6;     // 「跟我唸」示範用的慢速
 
+/* ===== 播放錄好的聲音 =====
+   全站共用同一個 <audio>：iPhone 規定「手指碰過才能出聲」是一個一個
+   <audio> 在算的，每句話都開新的，第二句開始就會沒聲音。 */
+
+var voicePlayer = null;
+var voiceTicket = 0;       // 每講一句新的就加一：舊的看到號碼變了就不再往下播
+var voiceTimer = null;
+var voiceDone = null;      // 現在這一句唸完要通知誰
+var CLAUSE_GAP_MS = 160;   // 一句話拆成幾段播的時候，標點的地方停多久
+
+function getVoicePlayer() {
+  if (!voicePlayer) voicePlayer = new Audio();
+  return voicePlayer;
+}
+
+// 馬上閉嘴（換題目、離開遊戲時用）。被打斷的那一句也會收到「唸完了」，
+// 在等它的流程才不會卡住。
+function stopSpeaking() {
+  voiceTicket++;
+  clearTimeout(voiceTimer);
+  try {
+    if (voicePlayer) voicePlayer.pause();
+    if (window.speechSynthesis) speechSynthesis.cancel();
+  } catch (e) {}
+  var waiting = voiceDone;
+  voiceDone = null;
+  if (waiting) setTimeout(waiting, 0);
+}
+
+// 依序播放 clips：[{ url, sec（大約幾秒，不知道就不給）, gap（播完停多久）}]
+// 任何一個播不出來就呼叫 onFail（改用別的聲音）；全部播完呼叫 onDone
+function playClips(clips, rate, onDone, onFail) {
+  stopSpeaking();
+  var ticket = voiceTicket;
+  var pitch = voicePitch;       // 呼叫當下的音高，等一下就會被改回去
+  voiceDone = onDone;
+
+  function finish() {
+    if (ticket !== voiceTicket) return;
+    var cb = voiceDone;
+    voiceDone = null;
+    if (cb) cb();
+  }
+
+  function playAt(i) {
+    if (ticket !== voiceTicket) return;
+    if (i >= clips.length) { finish(); return; }
+    var clip = clips[i];
+    var settled = false;
+
+    function next(ok) {
+      if (settled || ticket !== voiceTicket) return;
+      settled = true;
+      clearTimeout(voiceTimer);
+      if (ok) {
+        if (clip.gap && i < clips.length - 1) voiceTimer = setTimeout(function () { playAt(i + 1); }, clip.gap);
+        else playAt(i + 1);
+      } else {
+        voiceDone = null;       // 交給 onFail 接手，這裡不要再通知一次
+        onFail();
+      }
+    }
+
+    try {
+      var player = getVoicePlayer();
+      player.onended = function () { next(true); };
+      player.onerror = function () { next(false); };
+      player.src = clip.url;
+      // 角色的聲音要尖尖的：關掉「保持音高」再加快一點，聽起來就像小外星人
+      var speed = pitch === 1 ? rate : rate * (1 + (pitch - 1) * 0.6);
+      player.preservesPitch = player.webkitPreservesPitch = pitch === 1;
+      player.defaultPlaybackRate = speed;
+      player.playbackRate = speed;
+      var started = player.play();
+      if (started && started.catch) started.catch(function (err) {
+        // 還沒有人碰過畫面，瀏覽器不准出聲：安靜就好，不要改用機器語音
+        next(!!err && err.name === "NotAllowedError");
+      });
+      // 保險：onended 沒來也不能卡住
+      voiceTimer = setTimeout(function () { next(true); }, (clip.sec || 6) * 1000 / speed + 4000);
+    } catch (e) {
+      next(false);
+    }
+  }
+  playAt(0);
+}
+
+/* ===== AI 語音包 =====
+   VOICE_PACK（shared/voice-pack.js，工具自動產生）：
+     { zh: { "要唸的話": [檔名, 秒數], … }, en: { … } } */
+
+// 查表用的寫法：不管空格、大小寫和句尾標點（"讚！" 和 "讚。" 是同一句）
+function voiceKey(lang, text) {
+  var key = String(text).toLowerCase().replace(/[。！？：，、!?:,.\s]+$/, "").replace(/^\s+/, "");
+  return lang === "zh" ? key.replace(/\s+/g, "") : key.replace(/\s+/g, " ");
+}
+
+// 把一句話對應到錄好的檔案。整句有錄就用整句；沒有就拆開來接，
+// 每次都挑最長的一段：
+//   "讚！3 加 2 等於幾？"             → 「讚」＋「3加2等於幾」
+//   "I see a cat and two dogs."      → "i see"＋"a cat"＋"and"＋"two dogs"
+// 只要有一段沒錄到就回傳 null（整句改用別的聲音，不要一句話兩種聲音）
+function packClips(lang, text) {
+  var pack = typeof VOICE_PACK !== "undefined" && VOICE_PACK[lang];
+  if (!pack) return null;
+  var parts = lang === "zh"
+    ? String(text).match(/[^。！？：，]+[。！？：，]*/g)
+    : String(text).match(/\S+/g);
+  if (!parts) return null;
+
+  var clips = [];
+  var i = 0;
+  while (i < parts.length) {
+    var found = null;
+    for (var j = parts.length; j > i && !found; j--) {
+      var piece = parts.slice(i, j).join(lang === "zh" ? "" : " ");
+      var entry = pack[voiceKey(lang, piece)];
+      if (entry) {
+        found = {
+          url: SITE_ROOT + "audio/ai/" + lang + "/" + entry[0] + ".mp3",
+          sec: entry[1],
+          gap: /[。！？：，!?:,.]\s*$/.test(piece) ? CLAUSE_GAP_MS : 0,
+        };
+        i = j;
+      }
+    }
+    if (!found) return null;
+    clips.push(found);
+  }
+  return clips;
+}
+
+/* ===== 機器語音（最後的備案） ===== */
+
 // 唸出一段話（會先打斷上一句，遊戲節奏才不會拖）
 // onDone：唸完會呼叫（沒開聲音、或語音壞掉時也會呼叫，不會把流程卡死）
 // rate：語速，不給就用 NORMAL_RATE
@@ -100,7 +242,7 @@ function speak(text, voice, lang, onDone, rate) {
       done();
       return;
     }
-    speechSynthesis.cancel();
+    stopSpeaking();
     const utterance = new SpeechSynthesisUtterance(text);
     if (voice) utterance.voice = voice;
     utterance.lang = lang;
@@ -118,13 +260,31 @@ function speak(text, voice, lang, onDone, rate) {
   }
 }
 
+/* ===== 遊戲用的：say 中文、sayEnglish 英文 ===== */
+
+// 有 AI 錄音就播錄音，沒有就用機器語音。clipRate 是錄音檔的播放速度，1 是原速
+function sayPacked(lang, text, onDone, clipRate, robot) {
+  if (!speechEnabled) {
+    if (onDone) onDone();
+    return;
+  }
+  var clips = packClips(lang, text);
+  if (clips) playClips(clips, clipRate, onDone, robot);
+  else robot();
+}
+
 function say(text, onDone) {
-  speak(text, chineseVoice, "zh-TW", onDone);
+  sayPacked("zh", text, onDone, 1, function () { speak(text, chineseVoice, "zh-TW", onDone); });
 }
 
 // 慢慢唸（跟讀小鸚鵡示範用：唸慢一點小孩才聽得出每個音）
+// 錄音檔放太慢聲音會糊掉，所以比機器語音的慢速快一點
+var SLOW_CLIP_RATE = 0.8;
+
 function saySlow(text, onDone) {
-  speak(text, chineseVoice, "zh-TW", onDone, SLOW_RATE);
+  sayPacked("zh", text, onDone, SLOW_CLIP_RATE, function () {
+    speak(text, chineseVoice, "zh-TW", onDone, SLOW_RATE);
+  });
 }
 
 // 唸英文（ABC 小火車用）
@@ -132,17 +292,17 @@ function saySlow(text, onDone) {
 var englishRate = NORMAL_RATE;
 
 function sayEnglish(text, onDone) {
-  speak(text, englishVoice, "en-US", onDone, englishRate);
+  sayPacked("en", text, onDone, englishRate / NORMAL_RATE, function () {
+    speak(text, englishVoice, "en-US", onDone, englishRate);
+  });
 }
 
 /* ===== 英文錄音檔（audio/en/） =====
-   機器語音唸英文單字有時會怪（尤其是單獨一個字母、insect 這種字）。
-   一年級學英文，聽到的聲音最好跟學校一致——最好的辦法是家人自己錄。
+   想讓小孩聽到爸爸媽媽的聲音，或是要跟學校的發音一模一樣，就自己錄。
    把錄好的 mp3 放進 audio/en/，檔名照清單，不用改任何程式碼：
      audio/en/cat.mp3　audio/en/letter-b.mp3　audio/en/good-morning.mp3
-   遊戲會先找錄音檔，找不到才退回語音合成。清單見 audio/README.md。 */
+   遊戲會先找家人的錄音檔，找不到才用 AI 語音。清單見 audio/README.md。 */
 
-var englishClipCache = {};
 var englishClipsAvailable = false;   // audio/en/ 有放錄音檔嗎？（開頁面時偵測一次）
 
 try {
@@ -156,87 +316,60 @@ try {
 // 聽力題用這個決定要不要改成顯示文字，不要讓小孩卡在只有一個喇叭圖示的題目。
 function canHearEnglish() {
   if (!speechEnabled) return false;
-  return englishClipsAvailable || (!!window.speechSynthesis && englishVoice !== null);
+  if (englishClipsAvailable || (typeof VOICE_PACK !== "undefined" && !!VOICE_PACK.en)) return true;
+  return !!window.speechSynthesis && englishVoice !== null;
 }
 
-// 唸英文：先找錄音檔，沒有才用語音合成。onDone 一定會被呼叫。
-// clipName：錄音檔檔名（不含 .mp3）；不給就用 text 當檔名。
+// 試過、確定沒有的錄音檔就記下來，不要每次都去要一次（會一直 404）
+var missingClips = {};
+
+// 播家人錄的檔案；沒有這個檔就呼叫 otherwise()
+function playFamilyClip(url, rate, onDone, otherwise) {
+  if (missingClips[url]) {
+    otherwise();
+    return;
+  }
+  playClips([{ url: url }], rate, onDone, function () {
+    missingClips[url] = true;
+    otherwise();
+  });
+}
+
+// 唸英文：先找家人的錄音，沒有就 sayEnglish（AI 語音 → 機器語音）。
+// onDone 一定會被呼叫。clipName：錄音檔檔名（不含 .mp3）；不給就用 text 當檔名。
 function sayEnglishClip(text, onDone, clipName) {
-  var clipKey = clipName || text;
-  var finished = false;
-  function done() {
-    if (finished) return;
-    finished = true;
-    if (onDone) onDone();
-  }
-
   if (!speechEnabled) {
-    done();
+    if (onDone) onDone();
     return;
   }
-
-  // 沒有錄音檔的時候不要每次都去試（會一直 404），直接用語音合成
+  // 沒有家人錄音的時候不要每次都去試，直接用 AI 語音
   if (!englishClipsAvailable) {
-    sayEnglish(text, done);
+    sayEnglish(text, onDone);
     return;
   }
-
-  try {
-    if (!(clipKey in englishClipCache)) {
-      englishClipCache[clipKey] = new Audio(SITE_ROOT + "audio/en/" + encodeURIComponent(clipKey) + ".mp3");
-    }
-    var clip = englishClipCache[clipKey];
-    if (window.speechSynthesis) speechSynthesis.cancel();
-    clip.onended = done;
-    clip.currentTime = 0;
-    // 錄音檔也能變尖：關掉「保持音高」再加快一點，聽起來就像小外星人
-    clip.preservesPitch = voicePitch === 1;
-    clip.playbackRate = 1 + (voicePitch - 1) * 0.6;
-    clip.play().catch(function () { sayEnglish(text, done); });
-  } catch (e) {
-    sayEnglish(text, done);
-  }
+  var url = SITE_ROOT + "audio/en/" + encodeURIComponent(clipName || text) + ".mp3";
+  playFamilyClip(url, 1, onDone, function () { sayEnglish(text, onDone); });
 }
 
-/* ===== 錄音檔覆蓋（跟讀小鸚鵡專用） =====
-   語音合成再怎麼調還是有點機器人腔，最自然的辦法是家人自己錄音。
+/* ===== 家人的中文錄音（跟讀小鸚鵡專用） =====
    把錄好的檔案放進 repo 根目錄的 audio/ 資料夾，檔名是「要唸的字」，
    例如 audio/你.mp3、audio/你好.mp3——不用改任何程式碼，遊戲會自動
-   優先播放錄音檔，找不到才退回語音合成。 */
-
-var clipCache = {};
+   優先播放，找不到才用 AI 語音。 */
 
 // sayWithClip(要唸的字, 唸完要做什麼, 要不要慢慢唸)
 // onDone 一定會被呼叫——就算靜音、沒有錄音檔、或播放失敗也一樣。
 // 這很重要：跟讀小鸚鵡是「唸完就自動開始錄音」，onDone 沒來就會卡住。
 function sayWithClip(text, onDone, slow) {
-  var finished = false;
-  function done() {
-    if (finished) return;
-    finished = true;
-    if (onDone) onDone();
-  }
-
   // 靜音時不出聲，但還是要回報「唸完了」，不然流程會停在這裡
   if (!speechEnabled) {
-    done();
+    if (onDone) onDone();
     return;
   }
-
-  try {
-    if (!(text in clipCache)) {
-      clipCache[text] = new Audio(`/audio/${encodeURIComponent(text)}.mp3`);
-    }
-    const clip = clipCache[text];
-    clip.playbackRate = slow ? SLOW_RATE : 1;
-    clip.onended = done;
-    clip.currentTime = 0;
-    // 沒有錄音檔（404）或播放失敗，就改用語音合成
-    clip.play().catch(() => (slow ? saySlow(text, done) : say(text, done)));
-  } catch (e) {
-    if (slow) saySlow(text, done);
-    else say(text, done);
-  }
+  var url = SITE_ROOT + "audio/" + encodeURIComponent(text) + ".mp3";
+  playFamilyClip(url, slow ? SLOW_CLIP_RATE : 1, onDone, function () {
+    if (slow) saySlow(text, onDone);
+    else say(text, onDone);
+  });
 }
 
 /* ===== 鼓勵語 ===== */
@@ -272,7 +405,7 @@ function createSpeechToggle() {
   btn.onclick = () => {
     speechEnabled = !speechEnabled;
     localStorage.setItem(SPEECH_KEY, speechEnabled ? "on" : "off");
-    if (!speechEnabled && window.speechSynthesis) speechSynthesis.cancel();
+    if (!speechEnabled) stopSpeaking();
     if (speechEnabled) say("打開聲音囉！");
     refresh();
   };
@@ -284,6 +417,8 @@ function createSpeechToggle() {
    （touchend／click）裡面呼叫，光是 resume() 不算——不然之後念什麼都沒聲音。
    所以第一次碰畫面時先念一句聽不到的空白（音量 0）「解鎖」，之後的 say() 就都能出聲了。 */
 var speechUnlocked = false;
+// 一小段空白的 wav（8 個取樣點），只拿來解鎖用
+var SILENCE = "data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA";
 function unlockSpeech() {
   if (speechUnlocked) return;
   speechUnlocked = true;
@@ -294,10 +429,14 @@ function unlockSpeech() {
       u.volume = 0;
       speechSynthesis.speak(u);
     }
-    // 也順便「解鎖」一下 <audio> 播放權限，之後 sayWithClip() 用 setTimeout
-    // 觸發（不是直接在點擊事件裡）也不會被瀏覽器的自動播放限制擋掉
-    var unlock = new Audio();
-    unlock.play().catch(function () {});
+    // 播錄音用的那個 <audio> 也要「解鎖」：放一段很短的空白，之後用 setTimeout
+    // 觸發（不是直接在點擊事件裡）也不會被瀏覽器的自動播放限制擋掉。
+    // 正在講話就不用了——能出聲代表已經解鎖過
+    var player = getVoicePlayer();
+    if (player.paused) {
+      player.src = SILENCE;
+      player.play().catch(function () {});
+    }
   } catch (e) {}
 }
 document.addEventListener("touchend", unlockSpeech, { once: true, capture: true });
