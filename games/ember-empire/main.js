@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.2';
+const $ = id => document.getElementById(id), VERSION = '0.3';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -23,14 +23,14 @@ const rec = t => { hist.push(mmss(S.t) + ' ' + t); if (hist.length > 400) hist.s
 
 // ---------- 開局、存檔 ----------
 function start(saved) {
-  ui.sel.clear(); bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
+  sound.calm(); fightT = -9; ui.sel.clear(); bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
   if (saved) { S = saved.S; hist = saved.hist || []; seen = saved.seen || {}; S.ev = []; S.shots = []; } else { S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, pref.diff, { map: pref.map, fac: [pref.me, pref.foe] }); hist = []; seen = {}; rec(`開始：${R.FACTION[pref.me].n}對${foeN()}，${R.MAPS[S.map].n}，${['輕鬆', '普通', '困難'][S.diff]}`); }
-  V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
+  sound.foe(S.fac[1]); V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
   mind = newMind('smart'); mind.t = S.t; mind.next = S.t + 1; mind.wait = S.t + (saved ? 15 : [130, 85, 55][S.diff]);
   V.at.set(0, 0, saved ? 28 : 31); V.zoom = 1.22; playing = true; document.body.classList.remove('menu'); for (const k of ['title', 'menu', 'end', 'pick']) $(k).classList.remove('on'); setPause(false); shown = ''; refresh(true);
 }
 const save = () => { if (playing && S && !S.over) store.set(KEY, { S: { ...S, ev: [], shots: [] }, hist, seen }); };
-function toTitle() { playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
+function toTitle() { sound.calm(); playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
 function demo() { S = R.newGame(4, 1, { fac: [pref.me, pref.foe], map: pref.map }); for (const [id, t] of [['a', 'lumber'], ['b', 'forge'], ['c', 'barracks']]) Object.assign(R.site(S, id), { own: 0, type: t, linked: true, fire: 110 }); V.reset(); V.at.set(0, 0, 24); V.zoom = .86; ui.glow = []; ui.sel.clear(); }
 function setPause(p) { paused = p; $('bPause').innerHTML = ic(p ? 'play' : 'pause'); $('bPause').setAttribute('aria-label', p ? '繼續' : '暫停'); }
 
@@ -82,7 +82,7 @@ function events() {
   S.ev.length = 0;
 }
 function finish() {
-  const w = S.over.win === 0, a = S.side[0].stat, b = S.side[1].stat; rec(w ? '獲勝' : '落敗'); store.del(KEY); sound.play(w ? 'win0' : 'lose0', .8); V.shake = .8; const h = S.over.by && R.beacon(S, S.over.win) || R.site(S, w ? 'H' : 'h'); V.at.set(h.x, 0, h.z + (w ? 6 : 0)); close();
+  const w = S.over.win === 0, a = S.side[0].stat, b = S.side[1].stat; rec(w ? '獲勝' : '落敗'); store.del(KEY); sound.end(w); V.shake = .8; const h = S.over.by && R.beacon(S, S.over.win) || R.site(S, w ? 'H' : 'h'); V.at.set(h.x, 0, h.z + (w ? 6 : 0)); close();
   if (w) { pref.taught = true; savePref(); }
   setTimeout(() => { if (!S.over) return; const row = (n, x, y) => `<dt>${n}</dt><dd>${x}</dd><dd style="color:var(--foe)">${y}</dd>`;
     $('end').firstElementChild.innerHTML = `<h2>${S.over.by ? w ? '大燈塔照亮了整片大地' : '他們的大燈塔照亮了一切' : w ? '他們的火熄了' : '大篝火熄了'}</h2><p>${w ? `花了 ${mmss(S.t)}，撐過 ${S.cyc.n} 個長夜。` : `撐了 ${mmss(S.t)}。${a.cut > b.cut ? '你切得不錯，' : '試試先滅掉他們中間的據點，'}${b.cut ? '也記得派人守住自己連線的地方。' : '下次可以早一點帶熄火隊出門。'}`}</p><dl>${row('', '你', foeN())}${row('點亮據點', a.lit, b.lit)}${row('讓對方斷線', a.cut, b.cut)}${row('打倒隊伍', a.kill, b.kill)}${row('火被滅掉', a.out, b.out)}${row('勸降隊長', a.turn || 0, b.turn || 0)}</dl><button class="go" id="eAgain">再來一場</button><button class="sec" id="eLog">複製遊玩紀錄</button><button class="sec" id="eHome">回標題</button>`;
@@ -222,13 +222,22 @@ function overlay(dt) {
 // ---------- 主迴圈 ----------
 let lastT = 0, acc = 0, slow = 0, frames = 0;
 function advance(dt) { acc += dt; while (acc >= .05) { acc -= .05; think(S, 1, mind, .05); R.step(S, .05); if (S.over) break; } events(); }
+// 配樂跟著戰況疊：據點越多弦樂越滿，打起來加鼓和對手的樂器，入夜換長夜，我方大燈塔亮著就是大合奏
+let fightT = -9, mixT = 0;
+function music() {
+  if (S.over) return sound.mix({}); const n = S.sites.filter(s => s.own === 0 && s.linked && s.busy <= 0).length, war = S.t < fightT, foe = 's_war_' + S.fac[1], quiet = paused ? .5 : 1;
+  const m = S.cyc.night ? { s_night: .8, s_drum: war ? .55 : 0, amb_night: .22, amb_fire: .06 } : R.shining(S, 0) ? { s_beacon: .8, s_drum: war ? .35 : 0, amb_fire: .06 }
+    : war || R.shining(S, 1) ? { s_day: .28, s_drum: .42, [foe]: .64, amb_fire: .06 } : { s_day: .85, s_grow: .75 * Math.max(0, Math.min(1, (n - 2) / 4)), amb_fire: .1 };
+  for (const k in m) m[k] *= quiet; sound.mix(m, war ? .5 : 1.6);
+}
 function frame(dt) {
+  if (!playing && (mixT += dt) > .3) { mixT = 0; sound.mix({ s_day: .7, amb_fire: .1 }); }
   if (playing && !paused && !S.over) { advance(dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } }
   if (!playing) V.at.x = Math.sin(performance.now() / 9000) * 3;
   if (!drag && playing) { V.at.x += vel.x * dt; V.at.z += vel.z * dt; const k = Math.exp(-dt * 5); vel.x *= k; vel.z *= k; if (pan) { const f = Math.min(1, dt * 7); V.at.z += pan.z * f; pan.z *= 1 - f; if (Math.abs(pan.z) < .05) pan = null; } }
   if (playing && keys.size) { const v = dt * 26 * V.zoom; V.at.x += (keys.has('arrowright') - keys.has('arrowleft')) * v; V.at.z += (keys.has('arrowdown') - keys.has('arrowup')) * v; }
   ui.marks = ui.marks.filter(m => (m.t += dt) < .6);
-  V.frame(S, paused && playing ? 0 : dt, ui); if (playing) { overlay(paused ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); sound.mix(S.cyc.night ? { amb_night: .5, m_gate: .3, amb_fire: .15 } : f.length > 1 ? { amb_fire: .25, m_descent: .3 } : { amb_fire: .3, m_camp: .26 }); } }
+  V.frame(S, paused && playing ? 0 : dt, ui); if (playing) { overlay(paused ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); if (f.length > 1) fightT = S.t + 5; music(); } }
   toasts = toasts.filter(t => { t.t -= dt; if (t.t < .5) t.b.style.opacity = 0; if (t.t <= 0) { t.b.remove(); return false; } return true; });
 }
 function loop(t) { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; if (raw > 1 || raw <= 0) return; frame(Math.min(.1, raw)); // 跑不動就自動降畫質
@@ -245,6 +254,7 @@ $('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref
 // 電腦鍵盤：方向鍵移動、1～8 選隊伍、A 全選、H 回家、空白鍵暫停、Esc 取消
 const keys = new Set(); addEventListener('keydown', e => { if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(), blocked = ['menu', 'pick', 'end'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
   if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); ui.sel.clear(); refresh(); } else $('bMenu').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, 31); } else if (+k >= 1 && +k <= 8) { const q = mySq()[+k - 1]; if (q) $('chips').querySelector(`[data-q="${q.id}"]`)?.click(); } });
+$('title').addEventListener('pointerdown', () => sound.init());
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (playing && !S.over) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', save); addEventListener('resize', () => V && resize());
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
