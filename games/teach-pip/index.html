@@ -172,7 +172,7 @@
     <div id="pip-intro" style="font-size:clamp(90px,22vw,150px);line-height:1.1;animation:bob 2.4s ease-in-out infinite">👽</div>
     <div id="intro" class="zy"></div>
     <button id="start-btn" class="big-btn green zy" onclick="startRound()"></button>
-    <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+    <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
   </div>
 
   <!-- 上課 -->
@@ -310,7 +310,11 @@
         // Pip 說的、泡泡寫的、卡片上的，三個都一樣："Big F, little b!"
         bubble: caseName(item, true) + ", " + caseName(claim, false).toLowerCase() + "!",
         pipSays: function () {
-          sayCase(item, true, function () { pipSay(function () { sayCase(claim, false); }); });
+          var cur = lesson;
+          sayCase(item, true, function () {
+            // 他手快先按了：Pip 的後半句就不說了，不然會蓋掉老師的話
+            if (cur === lesson && !judged) pipSay(function () { sayCase(claim, false); });
+          });
         },
         answerText: item.upper + " " + item.lower,
         teach: {
@@ -518,15 +522,16 @@
         var trophy = awardTrophy("pip-teacher");
         say("Pip 畢業了！你是好老師！你得到一張貼紙！");
         notifyMilestone();
-        celebrate("🎓 Pip 畢業了！\n得到貼紙 " + sticker + (trophy ? "\n" + trophy : ""), "再教一堂", startRound);
+        celebrate("🎓 Pip 畢[ㄅㄧˋ]業[ㄧㄝˋ]了[˙ㄌㄜ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] " + sticker + (trophy ? "\n" + trophy : ""),
+          "再[ㄗㄞˋ]教[ㄐㄧㄠ]一[ㄧˋ]堂[ㄊㄤˊ]", startRound);
       } else {
         say("差一點點！我們再上一堂課！");
         var overlay = document.createElement("div");
         overlay.id = "celebrate-overlay";
-        overlay.innerHTML = '<div class="msg">💪 差一點點！<br>再上一堂課，貼紙就是你的！</div>';
+        overlay.innerHTML = '<div class="msg zy">' + zy("💪 差[ㄔㄚ]一[ㄧˋ]點[ㄉㄧㄢˇ]點[ㄉㄧㄢˇ]！\n再[ㄗㄞˋ]上[ㄕㄤˋ]一[ㄧˋ]堂[ㄊㄤˊ]課[ㄎㄜˋ]！") + "</div>";
         var btn = document.createElement("button");
         btn.className = "big-btn blue";
-        btn.textContent = "再上一堂";
+        setZy(btn, "再[ㄗㄞˋ]上[ㄕㄤˋ]一[ㄧˋ]堂[ㄊㄤˊ]");
         btn.onclick = function () { overlay.remove(); startRound(); };
         overlay.appendChild(btn);
         document.body.appendChild(overlay);

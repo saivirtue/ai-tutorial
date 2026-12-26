@@ -121,6 +121,7 @@ body {
   text-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
   animation: star-pop 0.6s ease;
   text-align: center;
+  white-space: pre-line;   /* 獎盃名字自己一行 */
 }
 
 .confetti {

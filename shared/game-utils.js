@@ -85,6 +85,12 @@ function dropConfetti(count = 80) {
 }
 
 // celebrate("太棒了！", 按鈕文字, 按下按鈕要做的事)
+// 有載入 zhuyin.js 的頁面，文字裡可以直接寫注音："過[ㄍㄨㄛˋ]關[ㄍㄨㄢ]！"
+function showText(element, text) {
+  if (typeof setZy === "function") setZy(element, text);
+  else element.textContent = text;
+}
+
 function celebrate(message, buttonText, onButton) {
   playSound("win");
   dropConfetti();
@@ -94,12 +100,12 @@ function celebrate(message, buttonText, onButton) {
 
   const msg = document.createElement("div");
   msg.className = "msg";
-  msg.textContent = message;
+  showText(msg, message);
   overlay.appendChild(msg);
 
   const btn = document.createElement("button");
   btn.className = "big-btn green";
-  btn.textContent = buttonText;
+  showText(btn, buttonText);
   btn.onclick = () => {
     overlay.remove();
     if (onButton) onButton();

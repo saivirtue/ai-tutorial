@@ -36,7 +36,7 @@
     #stage {
       position: relative;
       width: 100%;
-      height: min(44vh, 340px);
+      height: min(38vh, 340px);
       border-radius: 22px;
       overflow: hidden;
       box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
@@ -117,7 +117,12 @@
       flex-wrap: wrap;
       gap: 8px;
       justify-content: center;
-      width: min(94vw, 640px);
+      width: min(94vw, 1180px);
+      /* 貼紙多的時候在盤子裡捲就好，不要整頁捲——選好貼紙，舞台要還在眼前 */
+      max-height: 232px;
+      overflow-y: auto;
+      padding: 6px 0;
+      flex: none;
     }
 
     .pal {
@@ -170,7 +175,7 @@
     <button id="clear-btn" class="big-btn gray zy" onclick="clearAll()"></button>
   </div>
 
-  <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+  <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/voice-pack.js"></script>

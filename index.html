@@ -41,7 +41,7 @@
   </style>
 </head>
 <body>
-  <h1>🎪 小小遊戲樂園 🎪</h1>
+  <h1 data-zy="🎪 小[ㄒㄧㄠˇ]小[ㄒㄧㄠˇ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ] 🎪">🎪 小小遊戲樂園 🎪</h1>
 
   <h2 class="group" data-zy="🧠 動[ㄉㄨㄥˋ]動[ㄉㄨㄥˋ]腦[ㄋㄠˇ]">🧠 動動腦</h2>
   <div class="cards">
@@ -125,21 +125,8 @@
       <h2 data-zy="我[ㄨㄛˇ]的[˙ㄉㄜ]貼[ㄊㄧㄝ]紙[ㄓˇ]簿[ㄅㄨˋ]">我的貼紙簿</h2>
       <p>看看收集了什麼，集滿換 10 元！</p>
     </a>
-
-    <a class="game-card" href="games/forty-seven/">
-      <div class="icon">🔔</div>
-      <h2 data-zy="第[ㄉㄧˋ]四[ㄙˋ]十[ㄕˊ]七[ㄑㄧ]個[ㄍㄜˋ]">第四十七個</h2>
-      <p>井底下有敲鐵的聲音。下去，認出他們是誰</p>
-    </a>
   </div>
 
   <script src="shared/zhuyin.js"></script>
-  <script>
-    // 一年級小孩：遊戲名字加上注音，他才看得懂、自己找得到。
-    // （注音寫在每個 <h2> 的 data-zy 裡；這段失效的話，還是看得到原本的國字）
-    document.querySelectorAll("h2[data-zy]").forEach(function (h) {
-      setZy(h, h.dataset.zy);
-    });
-  </script>
 </body>
 </html>

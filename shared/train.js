@@ -156,7 +156,8 @@ function startTrain(spec) {
     notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
     var next = firstTry >= TRAIN_LEVEL_UP ? spec.modes[spec.modes.indexOf(mode) + 1] : null;
     say(next ? "火車滿載出發囉！你好厲害，挑戰更難的吧！" : "火車滿載出發囉！你得到一張新貼紙！");
-    celebrate("🎉 滿載出發！得到貼紙 " + sticker, next ? "🌶️ 挑戰更難的！" : "再玩一輪", function () {
+    celebrate("🎉 滿[ㄇㄢˇ]載[ㄗㄞˋ]出[ㄔㄨ]發[ㄈㄚ]！\n得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] " + sticker,
+      next ? "🌶️ 挑[ㄊㄧㄠˇ]戰[ㄓㄢˋ]更[ㄍㄥˋ]難[ㄋㄢˊ]的[˙ㄉㄜ]！" : "再[ㄗㄞˋ]玩[ㄨㄢˊ]一[ㄧˋ]輪[ㄌㄨㄣˊ]", function () {
       startMode(next || mode);
     });
   }

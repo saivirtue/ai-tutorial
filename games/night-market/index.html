@@ -437,8 +437,8 @@
   </style>
 </head>
 <body>
-  <div id="title">🎪 小夜市</div>
-  <div id="wallet">🎟️ 貼紙：<span id="sticker-count">0</span> 張</div>
+  <div id="title" data-zy="🎪 小[ㄒㄧㄠˇ]夜[ㄧㄝˋ]市[ㄕˋ]">🎪 小夜市</div>
+  <div id="wallet">🎟️ <span data-zy="貼[ㄊㄧㄝ]紙[ㄓˇ]">貼紙</span>：<span id="sticker-count">0</span> <span data-zy="張[ㄓㄤ]">張</span></div>
   <div id="hand-bar" hidden>🖐️ 鏡頭開著！可以站遠一點，用手玩</div>
   <button id="learn-toggle" class="big-btn blue" onclick="toggleLearn()"></button>
 
@@ -446,25 +446,25 @@
   <div id="stalls">
     <button class="stall" onclick="startGame('mole')">
       <div class="icon">🐹</div>
-      <h2>打地鼠</h2>
+      <h2 data-zy="打[ㄉㄚˇ]地[ㄉㄧˋ]鼠[ㄕㄨˇ]">打地鼠</h2>
       <p id="desc-mole"></p>
       <p class="hand-ok">🖐️ 可以用手打</p>
     </button>
     <button class="stall" onclick="startGame('balloon')">
       <div class="icon">🎈</div>
-      <h2>射氣球</h2>
+      <h2 data-zy="射[ㄕㄜˋ]氣[ㄑㄧˋ]球[ㄑㄧㄡˊ]">射氣球</h2>
       <p id="desc-balloon"></p>
       <p class="hand-ok">🖐️ 可以用手射</p>
     </button>
     <button class="stall" onclick="startGame('fish')">
       <div class="icon">🐠</div>
-      <h2>撈金魚</h2>
+      <h2 data-zy="撈[ㄌㄠ]金[ㄐㄧㄣ]魚[ㄩˊ]">撈金魚</h2>
       <p id="desc-fish"></p>
       <p class="hand-ok">🖐️ 可以用手撈</p>
     </button>
     <button class="stall" onclick="startGame('ring')">
       <div class="icon">🎯</div>
-      <h2>套圈圈</h2>
+      <h2 data-zy="套[ㄊㄠˋ]圈[ㄑㄩㄢ]圈[ㄑㄩㄢ]">套圈圈</h2>
       <p id="desc-ring"></p>
       <p class="hand-ok">🖐️ 可以用手丟</p>
     </button>
@@ -486,8 +486,8 @@
     <div id="lost-hint" hidden></div>
   </div>
 
-  <div id="status">玩一場要 1 張貼紙，贏了可以拿一個獎品 🎁</div>
-  <a class="home-link" href="../../">⬅ 回遊戲樂園</a>
+  <div id="status" data-zy="玩[ㄨㄢˊ]一[ㄧˋ]場[ㄔㄤˇ]要[ㄧㄠˋ] 1 張[ㄓㄤ]貼[ㄊㄧㄝ]紙[ㄓˇ]，贏[ㄧㄥˊ]了[˙ㄌㄜ]拿[ㄋㄚˊ]獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ] 🎁">玩一場要 1 張貼紙，贏了拿獎品 🎁</div>
+  <a class="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
 
   <script src="../../shared/game-utils.js"></script>
   <script src="../../shared/voice-pack.js"></script>
@@ -679,7 +679,7 @@
 
       if (!spendStickers(COST)) {
         playSound("miss");
-        statusEl.textContent = "貼紙不夠了！去玩學習遊戲賺貼紙再回來玩 😊";
+        setZy(statusEl, "貼[ㄊㄧㄝ]紙[ㄓˇ]不[ㄅㄨˊ]夠[ㄍㄡˋ]了[˙ㄌㄜ]！先[ㄒㄧㄢ]去[ㄑㄩˋ]玩[ㄨㄢˊ]別[ㄅㄧㄝˊ]的[˙ㄉㄜ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]賺[ㄓㄨㄢˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] 😊");
         say("貼紙不夠囉！");
         refreshWallet();
         return;
@@ -1366,15 +1366,15 @@
         if (!handBar.hidden) awardTrophy("night-market-hand");
         say("贏了！得到一個獎品！");
         notifyMilestone();
-        celebrate(`🎉 ${detail}，贏了！獎品 ${prize}`, "回攤位", function () {
+        celebrate(`🎉 贏[ㄧㄥˊ]了[˙ㄌㄜ]！\n獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ] ${prize}`, "回[ㄏㄨㄟˊ]攤[ㄊㄢ]位[ㄨㄟˋ]", function () {
           showStalls();
-          statusEl.textContent = "獎品收進貼紙簿了！集滿一整組就可以換 10 元 💰";
+          setZy(statusEl, "獎[ㄐㄧㄤˇ]品[ㄆㄧㄣˇ]放[ㄈㄤˋ]進[ㄐㄧㄣˋ]貼[ㄊㄧㄝ]紙[ㄓˇ]簿[ㄅㄨˋ]了[˙ㄌㄜ]！集[ㄐㄧˊ]滿[ㄇㄢˇ]可[ㄎㄜˇ]以[ㄧˇ]換[ㄏㄨㄢˋ] 10 元[ㄩㄢˊ] 💰");
         });
       } else {
         say("差一點點，再來一次！");
-        celebrate(`${detail}，差一點點！`, "回攤位", function () {
+        celebrate(`${detail}\n差[ㄔㄚ]一[ㄧˋ]點[ㄉㄧㄢˇ]點[ㄉㄧㄢˇ]！`, "回[ㄏㄨㄟˊ]攤[ㄊㄢ]位[ㄨㄟˋ]", function () {
           showStalls();
-          statusEl.textContent = "再玩一次！玩一場要 1 張貼紙 🎟️";
+          setZy(statusEl, "再[ㄗㄞˋ]玩[ㄨㄢˊ]一[ㄧˊ]次[ㄘˋ]！玩[ㄨㄢˊ]一[ㄧˋ]場[ㄔㄤˇ]要[ㄧㄠˋ] 1 張[ㄓㄤ]貼[ㄊㄧㄝ]紙[ㄓˇ] 🎟️");
         });
       }
     }
