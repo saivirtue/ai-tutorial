@@ -102,7 +102,7 @@ async function say(lines, o = {}) {
     let [who, text, x = {}] = L; if (typeof text !== 'string') continue; if (x.turn) turnX();
     const id = who === 'x' ? 'x47' : who; let a = who ? C[id] : null; if (who && !a) { if (x.alt && C[x.alt]) { a = C[x.alt]; who = x.alt; text = x.t2 || text; } else continue; }
     if (x.s) sfx(x.s, 0.6); if (x.q) duck(4);
-    if (x.cam && C[x.cam]) { shot([C[x.cam]], { d: 13 }); await wait(0.7); } if (x.camAt) { shot([{ x: x.camAt[0], z: x.camAt[1] }], { y: 0.8, d: 15, p: 0.6 }); await wait(0.5); }
+    if (x.cam && C[x.cam]) { shot([C[x.cam]], { d: 13 }); await wait(0.7); } if (x.camAt) { shot([{ x: x.camAt[0], z: x.camAt[1] }], { y: 0.8, d: wide() ? 19 : 15, p: 0.6 }); await wait(0.5); }
     if (a) {
       for (const k in C) { const b = C[k]; if (b === a || b.gen) continue; b.look(a); if (!b.sitting && !b.deco && !b.path.length && !o.still && W.dist(a, b) < 7) { const d = W.angTo(b, a) - (b.want ?? b.dir); if (Math.cos(d) < 0.45) b.face(a); } } const partner = prev && prev !== a && C[prev.key] === prev && W.dist(prev, a) < 5 ? prev : o.with && o.with !== a ? o.with : null; if (partner) { a.look(partner); if (!a.sitting && !a.gen && W.dist(a, partner) > 0.6 && !o.still) { const d = sideOn(a, partner); a.face(d); if (Math.abs(Math.cos(d - W.angTo(a, partner)) - 1) > 0.05) a.look(null); } }
       if (!x.cam && !x.camAt) shot(partner && W.dist(a, partner) < 5 ? [a, partner] : [a], { d: x.q ? 11.5 : undefined, p: x.q ? 0.36 : undefined }); a.talk(Math.min(2.2, text.length * 0.09)); if (x.a) { if (/Sit/.test(x.a)) { a.rest(x.a); a.sitting = true; } else a.once(x.a); }
@@ -402,8 +402,16 @@ $('bMap').onclick = async () => {
   if (mode !== 'free') return; mode = 'panel'; const LAY = [null, 'village', null, 'bakery', 'hall', 'tavern', 'yard', 'library', null, null, 'gate', null, 'river', 'forge', 'frost', null, S.been.includes('core') && S.ch !== 3 ? 'core' : null, null], cnt = id => { const L = [...G.BELOW, 'ella'].filter(p => P[p].room === id && S.met[p] && !S.awake[p]); return L.length ? '？'.repeat(L.length) : ''; };
   const max = S.ch === 1 ? 10 : 18, k = await U.sheet(`<h2>地圖</h2><p class="sub">點一下，直接過去</p><div class="mapg">${LAY.slice(0, S.ch === 1 ? 12 : 18).map(id => !id ? '<i></i>' : S.been.includes(id) && !(id === 'core') ? `<button data-k="${id}" class="${id === S.room ? 'here' : ''}">${ROOMS[id].n.replace('火裡的', '')}<small>${cnt(id)}</small></button>` : id === 'core' ? '<i></i>' : '<div class="q">？</div>').join('')}</div>`); mode = 'free'; if (!k || k === S.room) return; if (S.ch === 3 && !S.flag.homeDone) return U.toast('米拉還想跟大家說說話'); if (k === 'frost' && S.ch === 2 && !G.frostOpen(S)) return; run(() => go(k));
 };
-$('bMenu').onclick = async () => { if (mode !== 'free') return; mode = 'panel'; const k = await U.sheet(`<h2>第四十七個</h2><p class="sub">${saveNote()}</p><button class="row" data-k="mute"><b>${isMuted() ? '🔇 聲音關著' : '🔊 聲音開著'}</b></button><button class="row" data-k="log"><b>📋 複製遊玩紀錄</b><small>想告訴我哪裡好玩、哪裡卡住的時候用</small></button><button class="row" data-k="title"><b>回到開頭</b></button><p class="sub">模型：KayKit（Kay Lousberg，CC0）。聲音：Oculus Audio Pack 01（CC BY 4.0，剪短過）、Kenney（CC0），其餘是程式合成的。畫面：three.js。</p>`); mode = 'free'; if (k === 'mute') toggleMute(); if (k === 'title') { save(); return toTitle(); } if (k === 'log') { const t = logText(); try { await navigator.clipboard.writeText(t); U.toast('複製好了'); } catch (e) { mode = 'panel'; await U.sheet(`<h2>遊玩紀錄</h2><textarea readonly style="width:100%;height:50vh;font-size:13px;user-select:text;-webkit-user-select:text">${U.esc(t)}</textarea>`); mode = 'free'; } } };
-const saveNote = () => keep.cloud === 'on' ? '進度會自動存進你的帳號。隨時可以關掉，換手機、換瀏覽器都接得上。' : keep.local ? '進度會自動存在這個瀏覽器裡。隨時可以關掉，用同一個瀏覽器打開就接得上。' : '這裡存不了進度，關掉就要從頭玩。';
+$('bMenu').onclick = async () => { if (mode !== 'free') return; mode = 'panel'; const k = await U.sheet(`<h2>第四十七個</h2><p class="sub">${saveNote()}</p><button class="row" data-k="mute"><b>${isMuted() ? '🔇 聲音關著' : '🔊 聲音開著'}</b></button><button class="row" data-k="carry"><b>🎒 帶著進度換地方玩</b><small>拿到一個連結，在哪裡打開都從現在接著玩</small></button><button class="row" data-k="log"><b>📋 複製遊玩紀錄</b><small>想告訴我哪裡好玩、哪裡卡住的時候用</small></button><button class="row" data-k="title"><b>回到開頭</b></button><p class="sub">模型：KayKit（Kay Lousberg，CC0）。聲音：Oculus Audio Pack 01（CC BY 4.0，剪短過）、Kenney（CC0），其餘是程式合成的。畫面：three.js。</p>`); mode = 'free'; if (k === 'mute') toggleMute(); if (k === 'title') { save(); return toTitle(); } if (k === 'carry') { save(); mode = 'panel'; const got = await carry(true); mode = 'free'; if (got) return toTitle(); } if (k === 'log') { const t = logText(); try { await navigator.clipboard.writeText(t); U.toast('複製好了'); } catch (e) { mode = 'panel'; await U.sheet(`<h2>遊玩紀錄</h2><textarea readonly style="width:100%;height:50vh;font-size:13px;user-select:text;-webkit-user-select:text">${U.esc(t)}</textarea>`); mode = 'free'; } } };
+// 帶著進度換地方玩：給一個連結，也可以把別的地方的連結貼進來
+async function carry(out) {
+  const url = out ? await keep.link() : '';
+  return (await U.sheet(`<h2>${out ? '帶著進度換地方玩' : '接別的地方的進度'}</h2>${out ? `<p class="sub">把這個連結傳給自己，在另一台打開，就從現在的地方接著玩。</p><textarea class="lk" id="lkOut" readonly rows="2">${U.esc(url)}</textarea><button class="row lkb" id="lkCopy"><b>複製連結</b></button><p class="sub">或是，把別的地方拿到的連結貼在這裡：</p>` : '<p class="sub">在原本那邊的選單裡，按「帶著進度換地方玩」，把拿到的連結貼在這裡。</p>'}<textarea class="lk" id="lkIn" rows="2" placeholder="貼在這裡"></textarea><p class="sub" id="lkMsg"></p>`, el => {
+    const c = el.querySelector('#lkCopy'), o = el.querySelector('#lkOut'), i = el.querySelector('#lkIn'); if (c) c.onclick = () => { const ok = () => { c.firstChild.textContent = '複製好了'; }, pick = () => { o.focus(); o.select(); try { document.execCommand('copy') ? ok() : 0; } catch (e) { /* 自己長按複製 */ } }; navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url).then(ok, pick) : pick(); };
+    i.oninput = async () => { if (!i.value.trim()) return; if (await keep.bring(i.value)) U.closeSheet('got'); else el.querySelector('#lkMsg').textContent = '這段讀不出來。要整個連結一起貼上，不能少。'; };
+  })) === 'got';
+}
+const saveNote = () => keep.cloud === 'on' ? '進度會自動存進你的帳號。隨時可以關掉，換手機、換瀏覽器都接得上。' : keep.local ? '進度會自動存在這個瀏覽器裡，隨時可以關掉。要換手機、換電腦，或是怕很久沒玩被瀏覽器清掉，用下面的「帶著進度換地方玩」。' : '這裡存不了進度，關掉就要從頭玩。';
 const pretty = s => String(s).replace(/[a-z]{2,4}/g, w => NAMES[w] ? NAMES[w].n : D.WHO[w] ? D.WHO[w][0] : w);
 const logText = () => `第四十七個・遊玩紀錄\n玩了${Math.round(S.sec / 60)}分鐘，倒下${S.fell}次，認出${S.order.length}個人\n` + S.log.map(([t, k, v]) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')} ${pretty(k)}：${pretty(v)}`).join('\n');
 
@@ -423,7 +431,7 @@ async function boot() {
   if (Q.get('skipdraw')) W.view.skip = 1; // 測試用：不畫
   try { await W.loadAll(k => { const i = document.querySelector('#load i'); if (i) i.style.width = k * 100 + '%'; }); } catch (e) { $('ttBtn').innerHTML = '<p>載入失敗，請檢查網路</p><button class="go" onclick="location.reload()">再試一次</button>'; return; }
   requestAnimationFrame(tick); if (Q.get('dev')) { S = G.fresh(); return run(() => dev(Q.get('dev'))); }
-  if (keep.cloud === 'wait') { $('ttBtn').innerHTML = '<p>正在找你的進度……</p>'; await Promise.race([keep.ready, new Promise(r => setTimeout(r, 9000))]); } keep.onChange(titleBtns); title();
+  if (keep.cloud === 'wait') { $('ttBtn').innerHTML = '<p>正在找你的進度……</p>'; await Promise.race([keep.ready, new Promise(r => setTimeout(r, 9000))]); } const came = await keep.arrived; keep.onChange(titleBtns); title(); window.ready47 = true; try { sessionStorage.removeItem('forty-seven-again'); } catch (e) { /* 沒差 */ } if (came === 'bad') U.toast('這個連結讀不出來，進度沒有帶過來');
 }
 // 開頭畫面（玩完、或從選單回來，也是走這裡）
 let titled = false;
@@ -431,11 +439,14 @@ function title() {
   live.clear(); pend = false; keep.started(false); S = { ...G.fresh(), ch: 1 }; enterTitle(); const T = $('title'); T.hidden = false; T.classList.remove('off'); $('bMenu').hidden = $('hud').hidden = true; $('goal').innerHTML = ''; titled = true; titleBtns();
 }
 function titleBtns() {
-  if (!titled) return; const sv = keep.read(); S = sv || G.fresh(); const B = $('ttBtn'), en = sv ? sv.ends.length : 0, f = sv ? sv.flag : {}, over = !!(f.end && f.seen), go = sv && !over && sv.log.length; B.style.pointerEvents = '';
+  if (!titled) return; if (keep.given() && !((keep.read() || { log: [] }).log.length)) { keep.accept(true); U.toast('進度帶過來了'); } const sv = keep.read(); S = sv || G.fresh(); const B = $('ttBtn'), en = sv ? sv.ends.length : 0, f = sv ? sv.flag : {}, over = !!(f.end && f.seen), go = sv && !over && sv.log.length; B.style.pointerEvents = '';
   $('ttSub').textContent = over ? '謝謝你把大家叫回來' : sv && sv.ch === 4 ? '燈芯村・第二個冬天' : '燈芯村・冬至';
   const note = !keep.local && keep.cloud !== 'on' ? '這裡存不了進度，關掉就要從頭玩' : keep.cloud === 'wait' ? '還連不上你的帳號，先用這個瀏覽器裡的進度' : en ? `看過的結局　${en}／3` : go ? '' : '建議開聲音（手機不要切靜音）';
   B.innerHTML = (go ? '<button class="go" id="tGo">繼續</button><button class="s" id="tNew">從頭開始</button>' : `<button class="go" id="tNew">${en ? '從第一個冬天，再走一次' : '開始'}</button>`) + (note ? `<p>${note}</p>` : '');
+  if (!go) { const b = document.createElement('button'); b.className = 's'; b.textContent = '已經在別的地方玩過？接過來'; b.onclick = async () => { if (await carry()) titleBtns(); }; B.append(b); }
+  if (keep.given()) B.innerHTML = `<p>帶過來的進度，要接哪一邊？</p><button class="go" id="tGift">接帶過來的<small>${whereAt(keep.given())}</small></button><button id="tKeep">用這裡原本的<small>${whereAt(sv)}</small></button>`;
   const start = fresh => run(async () => { titled = false; keep.started(true); audioInit(); B.style.pointerEvents = 'none'; $('title').classList.add('off'); await U.blackOn(); mode = 'cut'; if (fresh) { const ends = S.ends || []; S = G.fresh(); S.ends = ends; save(1); } $('title').hidden = true; $('bMenu').hidden = false; $('goal').style.opacity = 1; if (fresh) { await U.blackSay(D.OPENING); return intro(); } await resume(); });
+  if ($('tGift')) { $('tGift').onclick = () => { keep.accept(true); titleBtns(); }; $('tKeep').onclick = () => { keep.accept(false); titleBtns(); }; return; }
   if ($('tGo')) $('tGo').onclick = () => start(false); let sure = !go; $('tNew').onclick = () => { if (!sure) { sure = true; $('tNew').textContent = '現在的進度會不見。再按一次確定'; return; } start(true); };
 }
 // 別的地方存了比較新的進度（同時在兩個地方玩）
@@ -461,6 +472,8 @@ async function dev(k) {
 }
 // 給自動測試用的把手
 window.G47 = { get S() { return S; }, get mode() { return mode; }, get panel() { return panelFor; }, get lead() { return lead(); }, lastHit: '', where: id => { const t = targets().find(t => t.id === id); if (!t) return null; const p = W.project(t.x, t.y + t.h * 0.7, t.z), [x, y] = t.k === 'exit' ? edge(p.x, p.y) : [p.x, p.y]; return { x, y, w: W.view.w, h: W.view.h }; }, C, targets: () => targets().map(t => ({ k: t.k, id: t.id })), act: id => { const t = targets().find(t => t.id === id); if (!t) return false; act(t); return true; }, rules: G, data: D, go: id => run(() => go(id)), save, keep, get busy() { return live.size; }, view: W.view, renderer: W.renderer, W, get room() { return room; }, blocked, get party() { return party; }, aim };
+addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (U.sheetOpen()) { if (document.querySelector('#sheetIn .x')) U.closeSheet(null); } else closePanel(); });
+if (matchMedia('(hover: hover)').matches) $('cv').addEventListener('pointermove', e => { $('cv').style.cursor = mode === 'free' && !panelFor && pick(e.clientX, e.clientY) ? 'pointer' : ''; });
 addEventListener('visibilitychange', () => { if (document.hidden) { if (S && mode !== 'title') save(); keep.flush(); } });
 addEventListener('pagehide', () => { if (S && mode !== 'title') save(); keep.flush(); });
 boot();

@@ -1,7 +1,7 @@
 // 從頭玩到尾。node bot.js 留下誰 種子 錯幾次 截圖前綴
 const { start } = require('./play.js'), watch = require('./watch.js'), WATCH = process.env.WATCH, STOP = +(process.env.STOP || 9); const [, , STAY = 'gren', WRONG = '1', PRE = ''] = process.argv, FFQ = process.env.FF || 16;
 (async () => {
-  const G = await start((process.env.Q || '?') + 'skipdraw=1&ff=' + FFQ, { w: 393, h: 741 }), p = G.p, t0 = Date.now(), T = () => ((Date.now() - t0) / 1000 | 0) + 's'; let shots = 0, lastMsg = '';
+  const G = await start((process.env.Q || '?') + 'skipdraw=1&ff=' + FFQ, { w: +(process.env.W || 393), h: +(process.env.H || 741) }), p = G.p, t0 = Date.now(), T = () => ((Date.now() - t0) / 1000 | 0) + 's'; let shots = 0, lastMsg = '';
   const st = () => p.evaluate(() => { const $ = i => document.getElementById(i), S = G47.S, vis = i => !$(i).hidden; return { mode: G47.mode, tap: vis('tap'), black: vis('black'), cho: [...document.querySelectorAll('#blackC button')].filter(b => !/gone|keep/.test(b.className)).map(b => b.textContent), knock: !!$('knock'), read: !!$('read'), sheet: vis('sheet'), panel: vis('panel') && G47.panel, title: !$('title').hidden, ch: S && S.ch, room: S && S.room, awake: S && Object.keys(S.awake), text: vis('bub') ? $('bubT').textContent : vis('cap') ? $('cap').textContent : $('blackT').textContent }; });
   const tap = () => p.evaluate(() => { const t = document.getElementById('tap'), b = document.getElementById('black'); if (!t.hidden) t.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); else if (!b.hidden) b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); });
   const click = s => p.evaluate(s => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, s);

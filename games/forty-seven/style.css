@@ -32,7 +32,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 @keyframes dn { 0%, 100% { opacity: .2; } 50% { opacity: .85; } }
 .ab { position: fixed; left: 0; top: 0; max-width: 58vw; background: rgba(251, 241, 220, .94); color: var(--ink); border-radius: 13px; padding: 5px 11px 6px; font-size: 15px; line-height: 1.4; pointer-events: none; opacity: 0; transition: opacity .25s; }
 .ab.on { opacity: 1; }
-#toast { position: fixed; left: 0; right: 0; top: calc(78px + var(--st)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 45; }
+#toast { position: fixed; left: 0; right: 0; top: calc(78px + var(--st)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 57; }
 #toast div { max-width: 88vw; background: var(--night); border-radius: 12px; padding: 7px 14px; font-size: 14px; color: #ffe9c4; animation: to 3.4s both; }
 @keyframes to { 0% { opacity: 0; transform: translateY(-10px); } 8%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 #hud { position: fixed; left: 14px; right: 14px; bottom: calc(14px + var(--sb)); display: flex; justify-content: space-between; pointer-events: none; }
@@ -51,7 +51,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #panel .bs .go { background: #c85a2c; color: #fff; font-weight: 600; flex: 1.35; }
 #panel .bs button:disabled { opacity: .4; }
 #panel .x { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; font-size: 19px; color: var(--dim); }
-#sheet { position: fixed; inset: 0; background: rgba(8, 5, 12, .6); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+#sheet { position: fixed; inset: 0; background: rgba(8, 5, 12, .6); z-index: 55; display: flex; align-items: flex-end; justify-content: center; }
 #sheetIn { width: 100%; max-width: 560px; max-height: 82vh; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; background: var(--paper); color: var(--ink); border-radius: 22px 22px 0 0; padding: 18px 16px calc(20px + var(--sb)); animation: up .22s ease-out; position: relative; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 #sheetIn h2 { font: 400 24px/1.35 var(--kai); margin: 0 44px 4px 2px; }
@@ -114,7 +114,22 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .tb button { min-height: 56px; border-radius: 18px; background: var(--night); border: 1px solid rgba(255, 235, 200, .4); font-size: 19px; }
 .tb button.go { background: #c85a2c; border-color: #ff9c64; font-weight: 600; }
 .tb button.s { min-height: 44px; font-size: 15px; background: none; border: 0; opacity: .75; }
-.tb p { text-align: center; font-size: 14px; opacity: .8; }
+.tb p { text-align: center; font-size: 14px; opacity: .92; text-shadow: 0 0 4px #000, 0 0 10px #000, 0 1px 14px #000; }
+.tb small { display: block; font-size: 14px; font-weight: 400; opacity: .85; padding-bottom: 6px; }
+.lk { width: 100%; font: 16px/1.4 ui-monospace, monospace; padding: 10px 12px; border-radius: 12px; border: 1px solid #cdb48c; background: #fffaf0; color: var(--ink); user-select: text; -webkit-user-select: text; touch-action: auto; resize: none; word-break: break-all; margin-bottom: 8px; }
+.lkb { background: #c85a2c; color: #fff; text-align: center; margin-bottom: 16px; }
 #load { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .18); overflow: hidden; }
 #load i { display: block; height: 100%; width: 0; background: var(--fire); transition: width .2s; }
 @media (prefers-reduced-motion: reduce) { .mk.poi > span, #tap::after { animation: none; opacity: .8; } }
+/* 電腦、平板：字大一點 */
+@media (min-width: 760px) and (min-height: 640px) {
+  #panel, #sheetIn, #hud button, .tb, #read, #blackC, #bMenu { zoom: 1.2; }
+  .mk.name > span, .mk.exit > span { font-size: 18px; }
+  .mk.who > span { width: 36px; height: 36px; font-size: 21px; }
+  #goal { font-size: 18px; } #goal b { font-size: 25px; }
+  #bub { max-width: 520px; padding: 11px 20px 14px; } #bub b { font-size: 16px; } #bub p { font-size: 24px; }
+  #cap, #knock p { font-size: 28px; } .ab { max-width: 420px; font-size: 19px; } #toast div { font-size: 17px; }
+  #blackT { font-size: 33px; } .tt h1 { font-size: 92px; } .tt p { font-size: 21px; }
+}
+/* 手機橫著拿：高度不夠 */
+@media (max-height: 480px) { .tt { padding-top: 4vh; } .tt h1 { font-size: 42px; } .tb { padding-bottom: 3vh; gap: 6px; } .tb button { min-height: 46px; } .tb button.s { min-height: 34px; } #blackT { font-size: 22px; } }

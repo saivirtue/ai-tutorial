@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0a0810">
 <title>第四十七個</title>
-<meta name="claude:search" content="第四十七個：一個可以在手機上玩的故事遊戲。冬天的燈芯村，井底下傳來敲鐵聲。走進井底的房間，看那些忘了自己的人在做什麼，回井口問認識他們的人，再叫出他們的名字。直式、單手、會自動存檔。">
+<meta name="claude:search" content="第四十七個：一個手機、電腦都能玩的故事遊戲。冬天的燈芯村，井底下傳來敲鐵聲。走進井底的房間，看那些忘了自己的人在做什麼，回井口問認識他們的人，再叫出他們的名字。手機直式單手，也可以用電腦點；會自動存檔。">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -30,6 +30,15 @@
   <div class="tt"><h1>第四十七個</h1><p id="ttSub">燈芯村・冬至</p></div>
   <div class="tb" id="ttBtn"><div id="load"><i></i></div></div>
 </div>
+<script>
+// 網站剛更新的時候，瀏覽器可能拿到一半新、一半舊的檔案，遊戲會開不起來：全部重抓一次，再打開
+let again = async () => {
+  if (window.ready47) return; again = () => {}; let n = 1; try { n = +(sessionStorage.getItem('forty-seven-again') || 0); sessionStorage.setItem('forty-seven-again', n + 1); } catch (e) { /* 不能記就不重來 */ }
+  if (n) { document.getElementById('ttBtn').innerHTML = '<p>打不開。過幾分鐘再試一次</p><button class="go" onclick="location.reload()">再試一次</button>'; try { sessionStorage.removeItem('forty-seven-again'); } catch (e) { /* 沒差 */ } return; }
+  await Promise.all(['main', 'world', 'actors', 'rooms', 'habits', 'data', 'state', 'ui', 'audio', 'crowd', 'keep'].map(f => fetch('js/' + f + '.js', { cache: 'reload' }).catch(() => 0))); location.reload();
+};
+addEventListener('error', () => again()); addEventListener('unhandledrejection', () => again());
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
