@@ -31,7 +31,8 @@ export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isAr
 
 const WHY = {
   nobroker: '配對服務沒有回應。先確認手機有網路，過幾分鐘再試一次。', noroom: '找不到這個房間。看一下房號有沒有打錯，還有對方的畫面是不是還停在房號那一頁。', full: '這個房間已經有人在玩了。', taken: '這個房號有人在用，再開一次就會換一個。',
-  blocked: '找到對方了，但是兩支手機連不起來。確認兩支都連同一個 Wi-Fi（不要用訪客網路），也先關掉 VPN，再試一次。', old: '兩支手機的遊戲版本不一樣。兩邊都重新整理網頁再試。',
+  silent: '房間還在，但是對方的手機沒有回應。請對方讓遊戲停在房號那一頁、螢幕不要關，再試一次。',
+  blocked: '找到對方了，但是兩支手機接不通。先把兩支的行動數據和 VPN 都關掉，只留同一個 Wi-Fi 再試；還是不行，就用其中一支開個人熱點給另一支連。', old: '兩支手機的遊戲版本不一樣。兩邊都重新整理網頁再試。',
 };
 
 // G：main.js 給的東西 { version, pref, start, title, demo, toast, setPause, sound, ic, get S, get cine, get paused, get playing }
@@ -45,13 +46,14 @@ export function createDuo(G) {
   function draw() {
     let h = ''; const back = '<button class="sec" data-k="back">回標題</button>', log = '<button class="sec" data-k="log">複製連線紀錄</button>';
     if (view === 'menu') h = `<h2>跟家人連線玩</h2><p>一人一支手機或電腦，連同一個 Wi-Fi。一個人開房間，另一個人加入。</p><button class="go" data-k="host">開房間</button><div class="join"><input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="四位數房號" aria-label="房號" value="${code}"><button data-k="join">加入</button></div>${back}`;
-    else if (view === 'busy') h = `<h2>${why}</h2><p>通常幾秒鐘就好。</p>${back}`;
+    else if (view === 'busy') h = `<h2>${why}</h2><p>通常幾秒鐘就好，最久半分鐘。兩支手機的螢幕都先不要關。</p>${back}`;
     else if (view === 'fail') h = `<h2>沒有連上</h2><p>${WHY[why] || '連線中斷了。'}</p><button class="go" data-k="again">再試一次</button>${log}${back}`;
-    else if (view === 'wait') h = `<h2>等對方加入</h2><div class="room">${code}</div><div id="qr"></div><p>另一支手機用相機掃這個圖，或打開遊戲按「跟家人連線玩」，輸入上面的房號。兩支都要連同一個 Wi-Fi，這一頁先不要關。</p>${back}`;
+    else if (view === 'wait') h = `<h2>等對方加入</h2>${why ? '<p class="miss">剛才有人要加入，但是兩支手機接不通。先關掉兩支的行動數據和 VPN，再請對方按「再試一次」。</p>' : ''}<div class="room">${code}</div><div id="qr"></div><p>另一支手機用相機掃這個圖，或打開遊戲按「跟家人連線玩」，輸入上面的房號。兩支都要連同一個 Wi-Fi，這一頁先不要關。</p>${why ? log : ''}${back}`;
     else if (view === 'room') { const me = D.host ? 0 : 1, f = fac[me], o = fac[1 - me], P = R.POWER[f], X = R.POST[R.FACTION[f].post], U = R.UNIT['h' + f];
-      h = `<h2>${L?.up ? '連上了' : '對方斷線了'}</h2><p>${L?.up ? `<span id="rtt">${L.rtt ? `延遲 ${L.rtt} 毫秒` : ''}</span>` : '等他連回來就能開始。'}</p><div class="pickrow"><span>你是</span>${seg('fac', names.map(k => [k, R.FACTION[k].n, k === o]), f)}<span>對方</span><b>${R.FACTION[o].n}</b><span>地圖</span>${D.host ? seg('map', R.MAPS.map((m, i) => [i, m.n]), map) : `<b>${R.MAPS[map].n}</b>`}</div><p class="about"><b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。</p>${D.host ? `<button class="go" data-k="start" ${L?.up && there ? '' : 'disabled'}>${there ? '點火開始' : '等對方回到房間'}</button>` : '<p>等房主按開始。</p>'}${log}${back}`; }
+      h = `<h2>${L?.up ? '連上了' : '對方斷線了'}</h2><p>${L?.up ? `<span id="rtt">${speed()}</span>` : '等他連回來就能開始。'}</p><div class="pickrow"><span>你是</span>${seg('fac', names.map(k => [k, R.FACTION[k].n, k === o]), f)}<span>對方</span><b>${R.FACTION[o].n}</b><span>地圖</span>${D.host ? seg('map', R.MAPS.map((m, i) => [i, m.n]), map) : `<b>${R.MAPS[map].n}</b>`}</div><p class="about"><b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。</p>${D.host ? `<button class="go" data-k="start" ${L?.up && there ? '' : 'disabled'}>${there ? '點火開始' : '等對方準備好'}</button>` : '<p>等房主按開始。</p>'}${log}${back}`; }
     box.innerHTML = h; if (view === 'wait') qr();
   }
+  const speed = () => L?.rtt ? `延遲 ${L.rtt} 毫秒${L.relay ? '。兩支手機不能直接互通，改走轉送站，會慢一點' : ''}` : '';
   const show = (v, w = '') => { view = v; why = w; el.classList.add('on'); $('title').classList.remove('on'); draw(); };
   async function qr() { const at = $('qr'), url = location.origin + location.pathname + '#r=' + code; try { const { qrcode } = await import('./vendor/qrcode.js'), q = qrcode(0, 'M'); q.addData(url); q.make(); at.innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); } catch { at.remove(); } }
   const banner = () => { const t = !D.on || !G.playing || !live || G.S?.over ? '' : cut ? '連線斷了，正在接回來' : away ? '對方離開畫面了，等他回來' : G.paused ? '暫停中，誰按繼續都可以' : !G.cine && !(ready && mineReady) ? '等對方準備好' : ''; if ($('duobar').textContent !== t) $('duobar').textContent = t; $('duobar').classList.toggle('on', !!t); };
@@ -60,7 +62,7 @@ export function createDuo(G) {
   function open(host) {
     L?.close(); D.on = true; D.host = host; live = cut = there = ready = mineReady = away = false; if (host) { fac = [G.pref.me, G.pref.foe]; map = G.pref.map; }
     L = new Link(code, host, {
-      state: (s, w) => { if (s === 'fail') { D.on = false; if (w === 'taken' && host) { code = String(1000 + Math.random() * 9000 | 0); return open(true); } live = false; if (G.playing) G.title(true); return show('fail', w); } if (live || view === 'room' && s !== 'wait') return; s === 'wait' ? show('wait') : show('busy', s === 'broker' ? '正在接上配對服務' : host ? '有人來了，正在連線' : '正在找對方'); },
+      state: (s, w) => { if (s === 'fail') { D.on = false; if (w === 'taken' && host) { code = String(1000 + Math.random() * 9000 | 0); return open(true); } live = false; if (G.playing) G.title(true); return show('fail', w); } if (live || view === 'room' && s !== 'wait') return; s === 'wait' ? show('wait', w) : show('busy', s === 'broker' ? '第 1 步：接上配對服務' : s === 'dial' && !host ? '第 2 步：找對方的房間' : '第 3 步：找到對方，正在接通'); },
       open: () => { cut = away = false; L.send({ t: 'hi', v: G.version, away: document.hidden }); if (host) { if (live) again(); else lobby(); } else if (!live) L.send({ t: 'here' }); if (!live) show('room'); },
       lost: () => { cut = true; there = false; if (!live) draw(); }, msg,
     });
@@ -74,7 +76,7 @@ export function createDuo(G) {
     else if (m.t === 'bye') { const was = live && G.playing && !G.S.over; D.quit(true); G.title(); G.toast('對方離開了' + (was ? '，這場就到這裡' : ''), 'bad'); }
     else if (m.t === 'pause') G.setPause(!!m.on, true); else if (m.t === 'away') away = !!m.on; else if (m.t === 'ready') ready = true;
     else if (D.host) {
-      if (m.t === 'here') { there = true; if (!live) { lobby(); draw(); } } else if (m.t === 'pick' && !live && names.includes(m.fac) && m.fac !== fac[0]) { fac[1] = m.fac; lobby(); scene(); draw(); }
+      if (m.t === 'here') { if (!live && !there) { there = true; lobby(); draw(); } } else if (m.t === 'pick' && !live && names.includes(m.fac) && m.fac !== fac[0]) { fac[1] = m.fac; lobby(); scene(); draw(); }
       else if (m.t === 'cmd' && live && !G.S.over) run(G.S, flip(m));
     } else if (m.t === 'room') { if (!Array.isArray(m.fac) || !m.fac.every(f => names.includes(f)) || !R.MAPS[m.map]) return; fac = m.fac; map = m.map; if (!live) { scene(); draw(); } }
     else if (m.t === 'start') { if (m.S?.sites) { fac = m.S.fac; map = m.S.map; begin(unpack(m.S), !!m.again); if (m.pause) G.setPause(true, true); } }
@@ -93,7 +95,7 @@ export function createDuo(G) {
   D.hold = () => D.on && live && !G.S.over && (cut || away || !ready || !mineReady);
   D.frame = dt => { // 每一格都會叫；回傳 true＝這支不用自己算規則
     if (!D.on || !live) return false; if (!mineReady && !G.cine) { mineReady = true; L.send({ t: 'ready' }); } banner();
-    if (D.host) { if ((wait += dt) >= SEND && !L.busy && L.up) { wait = 0; L.send({ t: 'snap', S: pack(G.S), ev, shots }, slim); ev = []; shots = []; } return false; }
+    if (D.host) { if ((wait += dt) >= (L.relay ? SEND * 3 : SEND) && !L.busy && L.up) { wait = 0; L.send({ t: 'snap', S: pack(G.S), ev, shots }, slim); ev = []; shots = []; } return false; }
     const S = G.S, k = 1 - Math.exp(-dt * 13); if (!G.paused && !D.hold()) { S.t += dt; for (const L of [S.squads, S.shadows, S.workers]) for (const e of L) if (e.tx !== undefined) { e.x += (e.tx - e.x) * k; e.z += (e.tz - e.z) * k; } } return true;
   };
   D.pause = on => { if (D.on && live) L.send({ t: 'pause', on }); };
@@ -101,7 +103,7 @@ export function createDuo(G) {
   D.quit = quiet => { if (L) { if (!quiet) L.send({ t: 'bye' }); L.close(); L = null; hash(''); } D.on = live = cut = away = false; el.classList.remove('on'); banner(); lock?.release?.().catch(() => {}); lock = null; };
   async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch { /* 不支援就算了 */ } } // 對戰時螢幕不要自己關掉
   document.addEventListener('visibilitychange', () => { if (!D.on) return; L?.send({ t: 'away', on: document.hidden }); if (!document.hidden && live) awake(); });
-  setInterval(() => { const r = $('rtt'); if (r && L?.rtt) r.textContent = `延遲 ${L.rtt} 毫秒`; }, 1000);
+  setInterval(() => { const r = $('rtt'); if (r) r.textContent = speed(); if (L?.up && !D.host && !live && view === 'room') L.send({ t: 'here' }); }, 1000); // 在房間裡的客人每秒報到一次：剛連上的第一句話偶爾會掉
 
   el.addEventListener('pointerdown', () => G.sound.init(G.pref.me));
   el.onclick = async e => {
