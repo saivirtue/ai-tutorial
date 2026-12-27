@@ -94,7 +94,7 @@ const say = (S, t, o = {}) => S.ev.push({ t, at: S.t, ...o }); // 給畫面、�
 export function newGame(seed = 1, diff = 1, o = {}) {
   const map = o.map || 0, fac = o.fac || ['keep', 'bone']; useMap(map); const [rx, rz] = MAPS[map].relic;
   const S = {
-    v: 2, map, fac, caps: [], seed: seed >>> 0, t: 0, diff, over: null, nid: 1, ev: [], cyc: { night: false, next: FIRST_NIGHT, n: 0, warned: false }, uses: [[], []],
+    v: 2, pvp: !!o.pvp, map, fac, caps: [], seed: seed >>> 0, t: 0, diff, over: null, nid: 1, ev: [], cyc: { night: false, next: FIRST_NIGHT, n: 0, warned: false }, uses: [[], []],
     sites: SITES.map(s => ({ id: s.id, x: s.x, z: s.z, land: s.land, own: -1, type: null, fire: 0, linked: false, busy: 0, hurt: 0, loot: s.land === 'ruin' ? 25 : 0, queue: [], cd: 0 })),
     idx: Object.fromEntries(SITES.map((s, i) => [s.id, i])),
     squads: [], workers: [], piles: [], shadows: [], shots: [],
@@ -240,6 +240,9 @@ export function order(S, own, ids, to) {
   });
 }
 
+// 收回剛下的命令：L 是下令前記下來的樣子
+export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest, duty: o.duty ? { k: o.duty.k, own: o.duty.own, t: o.duty.t } : null }); } }
+
 // ---------- 模擬 ----------
 function spawn(S, own, k, at) {
   const s = site(S, at), fac = S.fac[own], hp = Math.round(UNIT[k].hp * (1 + 0.12 * S.side[own].age)), pool = { keep: NAMES, bone: BONES, orc: ORCS }[fac], u = S.uses[own];
@@ -291,7 +294,7 @@ export function step(S, dt) {
   // --- 陣營：收入、升級 ---
   for (const own of [0, 1]) {
     const bc = beacon(S, own); if (bc && shining(S, own)) { if (!bc.hold) say(S, 'shine', { own, id: bc.id }); if (!contested(S, bc)) bc.hold += dt; if (bc.hold >= BEACON.hold) { S.over = { win: own, t: S.t, by: 'beacon' }; say(S, 'over', { win: own }); return; } }
-    const p = S.side[own], r = income(S, own), k = own ? [0.6, 0.74, 1.2][S.diff] + (S.map ? 0.08 : 0) : 1;
+    const p = S.side[own], r = income(S, own), k = own && !S.pvp ? [0.6, 0.74, 1.2][S.diff] + (S.map ? 0.08 : 0) : 1;
     p.wood = cl(p.wood + r.wood * (r.wood > 0 ? k : 1) * dt, 0, 400); p.iron = cl(p.iron + r.iron * k * dt, 0, 400); p.ember = cl(p.ember + r.ember * k * dt, 0, 300);
     if (p.back > 0 && (p.back -= dt) <= 0) { const q = callHero(S, own, homeId(own)); say(S, 'hero', { own, id: q.id }); }
     if (p.powT > 0) p.powT -= dt; else if (p.powCd > 0) p.powCd -= dt;
@@ -362,7 +365,7 @@ export function step(S, dt) {
     const aggro = U.quench ? 3 : q.mode === 'go' && q.obey > 0 ? U.range : tr === 'hot' ? 11 : 7.5, leash = tr === 'hot' ? 17 : 8.5;
     if (near && nd < aggro && (q.mode === 'go' || dist(near, g) < leash)) {
       q.foe = near.id; if (tr === 'hot' && dist(near, g) > 9 && q.mode !== 'go') chat(S, q, 'chase');
-      if (nd <= U.range) attack(S, q, near); else move(S, q, near, U.speed * (q.own === 1 ? 1 : 1.05), dt); continue;
+      if (nd <= U.range) attack(S, q, near); else move(S, q, near, U.speed * (q.own === 1 || S.pvp ? 1 : 1.05), dt); continue;
     }
     if (tr === 'kind' && q.mode === 'hold' && q.obey <= 0) { // 去幫附近被打的隊友
       const f = S.squads.find(o => o.own === q.own && o !== q && S.t - (o.hurt ?? -9) < 1.5 && dist(o, q) < 15 && dist(o, q) > 5);
