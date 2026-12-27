@@ -6,7 +6,7 @@ import { newMind, think, MOODS } from './ai.js';
 import { patrol, assign, isAuto, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
-const $ = id => document.getElementById(id), VERSION = '0.13';
+const $ = id => document.getElementById(id), VERSION = '0.14';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -41,9 +41,10 @@ function start(saved, given, rest) { // given：連線對戰的局面；rest：�
   look(); zoomTo = 0; $('far').innerHTML = ic('far'); playing = true; document.body.classList.remove('menu'); for (const k of ['title', 'menu', 'end', 'pick']) $(k).classList.remove('on'); setPause(false, true); shown = ''; refresh(true); if (!saved && !rest) opening();
 }
 const save = () => { if (playing && S && !S.over && !duo.on) store.set(KEY, { S: { ...S, ev: [], shots: [] }, hist, seen, slot: [...ui.slot] }); };
-function toTitle(keep) { if (keep !== true) duo.quit(); sound.title(); endCine(); outro = null; document.body.classList.remove('over', 'told'); playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
+function toTitle(keep) { if (keep !== true) duo.quit(); sound.title(); endCine(); outro = null; document.body.classList.remove('over', 'told'); playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2, 3].includes(s.S.v)); demo(); }
 // 平常的起始視角。獸人的前線離家遠，要一次看到兩邊
-function look() { const f = S.fac[0] === 'orc' && S.t < 5; V.at.set(0, 0, f ? 27 : 31); V.zoom = f ? 1.5 : 1.22; }
+function look() { const f = S.fac[0] === 'orc' && S.t < 5; V.at.set(0, 0, homeZ() - (f ? 11 : 6)); V.zoom = f ? 1.6 : 1.22; }
+const homeZ = () => R.site(S, 'h').z;
 // 片頭：先看對方的英雄，再看自己的英雄，各說一句他怎麼打；碰一下就跳過
 let cine = null, outro = null;
 function opening() { cine = { t: 0, side: -1 }; document.body.classList.add('cine'); film(0); }
@@ -56,7 +57,7 @@ function film(dt) {
     if ((outro.n += dt) > .45 && outro.t < 14) { outro.n = 0; const L = R.lit(S, S.over.win), s = L[Math.random() * L.length | 0]; if (s) V.burst(s.x, 2.5, s.z, 16, FIRE[S.fac[S.over.win]][S.side[S.over.win].age], 6, 1); } }
 }
 function demo(fac = [pref.me, pref.foe], map = pref.map) { S = R.newGame(4, 1, { fac, map }); V.reset(); ui.glow = []; ui.sel.clear(); // 選陣營時，兩邊的英雄就站在標題上面
-  S.squads = [0, 1].map(o => Object.assign(R.hero(S, o), { x: o ? 2.6 : -3.2, z: 14, face: o ? -.35 : .35 })); V.at.set(0, 0, 20.5); V.zoom = .52; }
+  S.squads = [0, 1].map(o => Object.assign(R.hero(S, o), { x: o ? 2.6 : -3.2, z: homeZ() - 9, face: o ? -.35 : .35 })); V.at.set(0, 0, homeZ() - 2.5); V.zoom = .52; }
 function setPause(p, quiet) { if (!quiet && p !== paused) duo.pause(p); paused = p; $('bPause').innerHTML = ic(p ? 'play' : 'pause'); $('bPause').setAttribute('aria-label', p ? '繼續' : '暫停'); }
 
 // ---------- 事件：提示、泡泡、聲音、紀錄 ----------
@@ -91,7 +92,7 @@ function events() {
       case 'night': sound.play('doom0', .6, .8); toast(`第 ${e.n} 個長夜`, 'night'); rec(`第 ${e.n} 個長夜`); break;
       case 'dawn': sound.jing('dawn', .8); toast('天亮了', 'good'); break;
       case 'grow': sound.play('power1', .5); if (mine) { rec('開始升級：' + R.AGE[e.age].opts[e.opt][0]); toast('火暗下來了，守住這一段', 'night'); } else { toast(`${foeN()}的火變暗了，現在正好打過去！`, 'good', R.site(S, 'H')); rec(foeN() + '開始升級'); } break;
-      case 'age': if (mine) { sound.jing('age', .9); toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, 37, 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else sound.play('power1', .5), toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
+      case 'age': if (mine) { sound.jing('age', .9); toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, homeZ(), 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else sound.play('power1', .5), toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
       case 'spy': if (mine) { const [n, d] = R.AGE[e.age].opts[e.opt]; toast(`看清楚了，${foeN()}選了「${n}」：${d}`, 'bad', R.site(S, 'H')); rec(`偵察到${foeN()}的${n}`); } break;
       case 'spy2': if (mine) { toast(`${foeN()}快要升級了。等他們的火一變暗，就打過去`, 'good', R.site(S, 'H')); rec(`偵察到${foeN()}快升級`); } break;
       case 'carry': if (mine && q) toast(`${who(q)}扛起古老火種，正往家裡搬`, 'good', q); else toast(`${foeN()}搬走了一顆古老火種`, 'bad', q); rec((mine ? '我方' : foeN()) + '扛起火種'); break;
@@ -198,7 +199,8 @@ let undo = null; const snap = q => ({ id: q.id, to: q.to, slot: q.slot, sp: q.sp
 const goal = to => to.site ? place(R.site(S, to.site)) : to.relic ? '古老火種' : to.wall ? '拆牆' : to.cap ? S.caps.find(c => c.id === to.cap)?.name : '空地';
 function send(ids, to) { undo = { S, t: performance.now(), L: ids.map(i => R.squad(S, i)).filter(Boolean).map(snap), txt: (ids.length > 1 ? `${ids.map(num).sort().join('、')} 號` : who(R.squad(S, ids[0]))) + '，去' + goal(to) + (to.site === 'h' && ids.some(i => !R.isHero(R.squad(S, i))) ? '休息，好了就去巡邏' : '') }; duo.act('order', ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to.wall ? mid(S.walls.find(w => w.id === to.wall)) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.wall ? '拆牆' : to.cap ? t.name : '空地'}`); }
 let chipKey = '';
-function refresh(force) {
+const LANDTIP = [['woods', R.inWoods, '進到密林了：走得比較慢，但敵人要靠很近才看得到你'], ['stones', R.onStones, '站上石陣了：看得更遠、打得更痛，弩手也射得更遠']]; // 第一次走進去時說明
+function refresh(force) { if (playing && !S.over) for (const [k, on, t] of LANDTIP) { if (seen[k]) continue; const q = mySq().find(on); if (q) { seen[k] = 1; toast(t, 'good', q); } }
   const p = me(), r = R.income(S, 0), res = (id, icon, n, v, rate) => { const h = `${ic(icon)}<div>${Math.floor(v)}<small>${rate >= 0 ? '+' : ''}${rate.toFixed(1)}/秒</small></div>`; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } $(id).classList.toggle('low', rate < 0 || (id === 'rw' && v < 1)); $(id).title = n; };
   res('rw', 'wood', '木柴', p.wood, r.wood); res('ri', 'iron', '鐵', p.iron, r.iron); res('re', 'ember', '餘燼', p.ember, r.ember);
   const c = S.cyc, left = Math.max(0, c.next - S.t); $('sky').className = c.night ? 'night' : c.warned ? 'warn' : ''; $('sky').innerHTML = ic(c.night ? 'moon' : 'sun') + (c.night ? '天亮 ' : '入夜 ') + mmss(left);
@@ -234,12 +236,12 @@ const ptr = new Map(); let drag = null, vel = { x: 0, z: 0 };
 const cv = $('cv');
 cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }, ui.aim = ui.sel.size && playing && !S.over && !covered(e.clientY) ? aim(e.clientX, e.clientY) : null, ui.touch = !ui.sel.size && playing && !S.over && !covered(e.clientY) ? hit(e.clientX, e.clientY).q || null : null; else if (drag) { ui.aim = ui.touch = null; drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
 cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p || !drag || !playing) return; p.x = e.clientX; p.y = e.clientY;
-  if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) zoomTo = 0, V.zoom = Math.min(FAR, Math.max(.6, drag.z * drag.d / d)); return; }
+  if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) zoomTo = 0, V.zoom = Math.min(FAR(), Math.max(.6, drag.z * drag.d / d)); return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (e.pointerType === 'mouse' ? 6 : 14)) return; if (!drag.moved) { drag.moved = true; ui.aim = ui.touch = null; drag.g = V.pick(e.clientX, e.clientY); return; }
   const g = V.pick(e.clientX, e.clientY), dx = drag.g.x - g.x, dz = drag.g.z - g.z; V.at.x += dx; V.at.z += dz; vel = { x: dx * 28, z: dz * 28 }; V.camera(); drag.g = V.pick(e.clientX, e.clientY); });
 const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') { Object.assign(mapTap, { x: drag.x, y: drag.y, t: performance.now() }); tap(drag.x, drag.y); } drag = null; ui.aim = ui.touch = null; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { zoomTo = 0; V.zoom = Math.min(FAR, Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
+cv.addEventListener('wheel', e => { zoomTo = 0; V.zoom = Math.min(FAR(), Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
 const near = (L, x, y, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
 const things = (x, y) => [near(S.sites, x, y, 52, o => o.type === 'home' ? 2.2 : 1), near(S.relics.filter(r => r.home < 0 && !r.by), x, y, 40, () => 1), near(S.caps, x, y, 40, () => 1.2)];
 // 已經選了人時，這一點會派去哪裡。自己的別隊不算目標：下令時絕不會改到選了誰
@@ -263,10 +265,12 @@ function tap(x, y) {
   if (s) { sound.play('click0', .4); open = { id: s.o.id }; shown = ''; refresh(); const p = V.proj(s.o.x, 0, s.o.z), lim = H - $('dock').offsetHeight - 40; if (p.y > lim) { const a = V.pick(W / 2, p.y), b = V.pick(W / 2, lim - 30); pan = { x: 0, z: a.z - b.z }; } } else close(), refresh();
 }
 let pan = null;
-const miniGo = e => { const r = mini.getBoundingClientRect(); V.at.x = ((e.clientX - r.left) / r.width - .5) * 58; V.at.z = ((e.clientY - r.top) / r.height - .5) * 100 + 4; }; mini.addEventListener('pointerdown', e => { try { mini.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } miniGo(e); }); mini.addEventListener('pointermove', e => { if (e.buttons) miniGo(e); });
+const miniW = () => R.W * 2 + 10, miniH = () => R.H * 2 + 4, miniGo = e => { const r = mini.getBoundingClientRect(); V.at.x = ((e.clientX - r.left) / r.width - .5) * miniW(); V.at.z = ((e.clientY - r.top) / r.height - .5) * miniH() + 4; }; mini.addEventListener('pointerdown', e => { try { mini.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } miniGo(e); }); mini.addEventListener('pointermove', e => { if (e.buttons) miniGo(e); });
 function drawMini() {
-  const w = 148, h = 224, X = x => (x / 58 + .5) * w, Z = z => (z / 100 + .5) * h; mc.clearRect(0, 0, w, h);
-  for (const s of S.sites) if (s.own >= 0) { const r = R.radius(S, s) / 58 * w, g = mc.createRadialGradient(X(s.x), Z(s.z), 0, X(s.x), Z(s.z), r), c = color(s.own, S.side[s.own].age); g.addColorStop(0, c + 'aa'); g.addColorStop(1, c + '00'); mc.fillStyle = g; mc.fillRect(X(s.x) - r, Z(s.z) - r, r * 2, r * 2); }
+  const w = 148, h = 224, mw = miniW(), X = x => (x / mw + .5) * w, Z = z => (z / miniH() + .5) * h; mc.clearRect(0, 0, w, h);
+  for (const l of R.LINES) { mc.lineWidth = l.w * 2 / mw * w; mc.strokeStyle = l.k === 'gully' ? '#4a3020' : '#8a8088'; mc.beginPath(); if (l.k === 'gully') for (const p of l.pts) mc.lineTo(X(p.x), Z(p.z)); else for (const s of R.BLOCK) if (s.k === l.k) { mc.moveTo(X(s.a.x), Z(s.a.z)); mc.lineTo(X(s.b.x), Z(s.b.z)); } mc.stroke(); }
+  for (const s of R.ZONES) { mc.beginPath(); mc.arc(X(s.x), Z(s.z), s.r / mw * w, 0, 7); if (s.k === 'woods') { mc.fillStyle = '#3f6a3a'; mc.fill(); } else { mc.strokeStyle = '#d8ccb8'; mc.lineWidth = 2.5; mc.setLineDash([4, 4]); mc.stroke(); mc.setLineDash([]); } }
+  for (const s of S.sites) if (s.own >= 0) { const r = R.radius(S, s) / mw * w, g = mc.createRadialGradient(X(s.x), Z(s.z), 0, X(s.x), Z(s.z), r), c = color(s.own, S.side[s.own].age); g.addColorStop(0, c + 'aa'); g.addColorStop(1, c + '00'); mc.fillStyle = g; mc.fillRect(X(s.x) - r, Z(s.z) - r, r * 2, r * 2); }
   mc.lineWidth = 2.5; for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), k = a.own >= 0 && a.own === b.own; mc.strokeStyle = k ? (a.linked && b.linked ? color(a.own, S.side[a.own].age) : '#ff4020') : '#ffffff22'; mc.beginPath(); mc.moveTo(X(a.x), Z(a.z)); mc.lineTo(X(b.x), Z(b.z)); mc.stroke(); }
   for (const s of S.sites) { mc.fillStyle = s.own < 0 ? '#8a7f78' : color(s.own, S.side[s.own].age); mc.beginPath(); mc.arc(X(s.x), Z(s.z), s.land === 'home' ? 8 : 4.5, 0, 7); mc.fill(); if (S.t - s.hurt < 3 && s.own === 0 && S.t % .6 < .3) { mc.strokeStyle = '#ff5030'; mc.lineWidth = 4; mc.beginPath(); mc.arc(X(s.x), Z(s.z), 13, 0, 7); mc.stroke(); } }
   mc.lineWidth = 4; for (const w of S.walls) if (w.busy <= 0) { mc.strokeStyle = w.own ? hex(RING[S.fac[1]]) : '#fff0cf'; mc.beginPath(); for (const p of w.pts) mc.lineTo(X(p.x), Z(p.z)); mc.stroke(); }
@@ -274,7 +278,7 @@ function drawMini() {
   const a = V.pick(0, 60), b = V.pick(W, 60), c = V.pick(W, H), d = V.pick(0, H); mc.strokeStyle = '#ffffffb0'; mc.lineWidth = 2; mc.beginPath(); for (const p of [a, b, c, d]) mc.lineTo(X(p.x), Z(p.z)); mc.closePath(); mc.stroke();
 }
 // ---------- 疊在 3D 上面的字：血條、火力條、泡泡 ----------
-const GOLD = '#ffd27a', FAR = 2.7;
+const GOLD = '#ffd27a', FAR = () => 2.7 * Math.max(R.W / 24, R.H / 48); // 拉到最遠剛好看得到整張地圖
 function badge(k, own, x, y, r, on) { // 我方是圓的、米色邊；敵方是菱形、對方火的顏色
   cx.save(); cx.translate(x, y); cx.beginPath(); if (own) { const d = r * 1.32; cx.moveTo(0, -d); cx.lineTo(d, 0); cx.lineTo(0, d); cx.lineTo(-d, 0); cx.closePath(); } else cx.arc(0, 0, r, 0, 7);
   cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = '#0c0a10d8'; cx.stroke(); cx.lineWidth = 3; cx.strokeStyle = own ? hex(RING[S.fac[1]]) : on ? GOLD : '#fff0cf'; cx.stroke(); cx.fillStyle = UI[k][0]; cx.fill(); const s = r * (own ? 1.05 : 1.25) / 24; cx.scale(s, s); cx.translate(-12, -12); cx.fillStyle = '#fff'; cx.fill(UP[k]); cx.restore(); }
@@ -286,6 +290,7 @@ function overlay(dt) {
     if (s.own < 0) { if ((R.canLight(S, 0, s) || R.canCamp(S, 0, s)) && !S.workers.some(w => w.own === 0 && w.to === s.id)) txt(R.LAND[s.land], p.x, p.y + 8, '#e8d6bd'); continue; }
     if (V.zoom < 1.9 || s.type === 'home' || s.type === 'beacon' || R.POST[s.type]?.fac) txt(place(s), p.x, p.y + 8, hex(FIRE[S.fac[s.own]][2])); const v = s.fire / R.fireMax(S, s); if (v < .98 || s.type === 'home') bar(p.x, p.y + 18, s.type === 'home' ? 64 : 42, v, s.linked ? color(s.own, S.side[s.own].age) : '#ff4a2c');
     if (!s.linked) txt('斷線', p.x, p.y + 34, '#ff8a70'); if (tgt?.has(s.id)) { F(14, 700); txt('會跟著斷', p.x, p.y - 26, '#ff8a70'); } if (s.queue.length && s.own === 0) bar(p.x, p.y + 27, 42, s.queue[0].t / R.UNIT[s.queue[0].k].time, '#e8d6bd', 3); }
+  if (V.zoom < 1.9) for (const z of R.ZONES) { const p = V.proj(z.x, 0, z.z + z.r); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) { F(12); txt(z.k === 'woods' ? '密林' : '石陣', p.x, p.y + 4, z.k === 'woods' ? '#a8c890' : '#d8ccb8'); } }
   for (const w of S.walls) if (w.busy > 0 ? w.own === 0 : w.hp < w.max * .98) { const m = mid(w), p = V.proj(m.x, 3, m.z); bar(p.x, p.y, 44, w.busy > 0 ? 1 - w.busy / WALL.time : w.hp / w.max, w.busy > 0 ? '#e8d6bd' : w.own ? hex(RING[S.fac[1]]) : '#d8c8a8'); }
   for (const w of S.workers) if (w.own === 0) { const p = V.proj(w.x, 2.8, w.z); F(12); txt('點火人', p.x, p.y - 9, '#ffd9a8'); if (w.prog) bar(p.x, p.y, 34, w.prog / R.BUILD_T, '#ffb060'); }
   const B = []; ui.pos.clear(); for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, R.isHero(q) ? 5 : 3.1, q.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q, x: p.x, y: p.y }); } for (const c of S.caps) { const p = V.proj(c.x, 3.1, c.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q: c, c, x: p.x, y: p.y }); }
@@ -340,10 +345,10 @@ $('bSnd').onclick = () => { pref.snd = !pref.snd; sound.set(pref.snd); savePref(
 $('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref.diff = +b.dataset.d; savePref(); labels(); } }; $('bNew').onclick = () => { sound.init(pref.me); start(); $('bNew').blur(); }; $('bCont').onclick = () => { sound.init(); const s = store.get(KEY); if (!s || !R.restore(s.S)) { store.del(KEY); toTitle(); return; } start(s); setPause(true); toast('接回上一場，按右上角繼續'); }; $('grow').onclick = () => { if (!me().grow) growPick(); };
 $('pow').onclick = () => { if (!playing || S.over) return; const p = me(), P = R.POWER[S.fac[0]]; if (duo.act('usePower')) { seen.pow = 1; events(); } else { sound.play('no0', .5); toast(p.powT > 0 ? `${P.n}正在生效` : !R.hero(S, 0) ? `${R.UNIT['h' + S.fac[0]].n}倒下了，回來才能用${P.n}` : p.powCd > 0 ? `${P.n}還要等 ${Math.ceil(p.powCd)} 秒` : `${P.n}要 ${R.POW_COST} 餘燼。${P.d}`); } refresh(true); };
 // 一鍵拉遠看整張地圖，再按一次回到原本的距離；兩指捏合也可以
-let zoomTo = 0, zoomWas = 1.22, atWas = null; $('far').onclick = () => { const f = (zoomTo || V.zoom) > FAR - .5, A = V.at; pan = null; vel.x = vel.z = 0; if (!f) { zoomWas = V.zoom; atWas = { x: A.x, z: A.z }; A.x = 0; A.z = 4; } else if (atWas && !A.x && A.z === 4) { A.x = atWas.x; A.z = atWas.z; } zoomTo = f ? Math.min(zoomWas, FAR - .6) : FAR; };
+let zoomTo = 0, zoomWas = 1.22, atWas = null; $('far').onclick = () => { const f = (zoomTo || V.zoom) > FAR() - .5, A = V.at; pan = null; vel.x = vel.z = 0; if (!f) { zoomWas = V.zoom; atWas = { x: A.x, z: A.z }; A.x = 0; A.z = 4; } else if (atWas && !A.x && A.z === 4) { A.x = atWas.x; A.z = atWas.z; } zoomTo = f ? Math.min(zoomWas, FAR() - .6) : FAR(); };
 // 電腦鍵盤：方向鍵移動、1～8 選隊伍、A 全選、H 回家、空白鍵暫停、Esc 取消
 const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) { e.preventDefault(); return endCine(); } if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = /^Digit\d$/.test(e.code) ? e.code[5] : e.key.toLowerCase(), blocked = ['menu', 'pick', 'end', 'duo'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
-  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if (k === 'e') $('chips').querySelector('.hero')?.click(); else if (k === 'q') { if (!e.repeat) $('pow').click(); } else if (k === 'z') { if (!e.repeat) $('far').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, 31); } else if (+k >= 1 && +k <= 8) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
+  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if (k === 'e') $('chips').querySelector('.hero')?.click(); else if (k === 'q') { if (!e.repeat) $('pow').click(); } else if (k === 'z') { if (!e.repeat) $('far').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, homeZ() - 6); } else if (+k >= 1 && +k <= 8) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
 $('title').addEventListener('pointerdown', () => sound.init(pref.me));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (playing && !S.over && !duo.on) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', save); addEventListener('resize', () => V && resize());

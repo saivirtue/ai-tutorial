@@ -184,6 +184,8 @@ export function prop(kind, i = 0) {
   if (kind === 'pine') tree(b, 0, 0, 1.15); if (kind === 'dead') tree(b, 0, 0, 1.1, true);
   if (kind === 'rock') { b.rock(.8, 0x6a6460, 0, .3, 0, { s: [1.2, .8, 1] }).rock(.4, 0x7b746e, .8, .15, .3); }
   if (kind === 'grass') for (let q = 0; q < 6; q++) { const a = q / 6 * 6.28; b.cyl(0, .05, rr(.35, .6), 3, 0x7d8452, Math.cos(a) * .16, .2, Math.sin(a) * .16, Math.sin(a) * .35, 0, -Math.cos(a) * .35); }
+  if (kind === 'menhir') { b.box(1, 2.5, .7, 0x9a928a, 0, 1.15, 0, 0, 0, .06, { j: .14 }).box(1.5, .3, 1.2, 0x7b746e, 0, .1, 0, 0, .2, 0, { j: .08 }).box(.12, .9, .4, 0xffd890, .5, 1.5, 0, 0, 0, .06, { glow: .5 }); }
+  if (kind === 'bridge') { for (let q = 0; q < 14; q++) b.box(6, .3, .53, q % 2 ? 0x8a5a34 : 0x7a4e2e, 0, -.14, -3.71 + q * .571, 0, 0, 0, { j: .02 }); for (const s of [-1, 1]) { b.box(.22, .22, 8, 0x5c3a24, s * 2.95, .75, 0); for (let q = -2; q < 3; q++) b.box(.26, 1.1, .26, 0x5c3a24, s * 2.95, .4, q * 1.85); b.box(.4, .5, 8, 0x4a2f1e, s * 2.2, -.5, 0); } } // 長 8、寬 6，擺的時候再拉長
   if (kind === 'relic') { b.cyl(.55, .4, .3, 7, 0xb48a48, 0, .15, 0).cyl(.12, .12, .5, 6, 0xb48a48, 0, .5, 0).cyl(.55, .22, .4, 8, 0xd9b36a, 0, .9, 0).rock(.34, 0xffd890, 0, 1.25, 0, { glow: 1.6, d: 1 }); }
   if (kind === 'ember') { for (let q = 0; q < 5; q++) b.rock(rr(.12, .22), 0xff7a2a, rr(-.35, .35), .14, rr(-.35, .35), { glow: 1.3 }); }
   if (kind === 'white') { b.cyl(.05, .06, 2.4, 5, 0x6a4a30, 0, 1.2, 0).box(.95, .7, .05, 0xf4ecdc, .5, 2, 0, 0, .15, .06, { j: .04 }); }
