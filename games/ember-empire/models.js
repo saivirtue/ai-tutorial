@@ -1,6 +1,7 @@
 // 手工模型：全部用程式把方塊、圓柱、石頭拼起來，合併成一個網格（一座建築只畫一次）。
 // 沒有貼圖，顏色存在頂點上；glow＝自己會發光的地方（窗、爐口、礦脈）。
 import * as THREE from './vendor/three.bundle.js';
+import { WALL, arc } from './walls.js';
 
 let seed = 7; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const rr = (a, b) => a + R() * (b - a);
@@ -146,6 +147,7 @@ const make = {
     for (let i = 0; i < 9; i++) { if (i === 3) continue; const a = i / 9 * 6.283; b.rock(rr(.3, .44), i % 2 ? 0x77726c : 0x5a5650, Math.cos(a) * 1.15, .14, Math.sin(a) * 1.15); }
     b.cyl(1, 1.05, .12, 10, 0x34302e, 0, .05, 0).cyl(.12, .14, 1.4, 6, 0x322b28, .2, .24, .1, 1.4, .5).cyl(.11, .13, 1.1, 6, 0x2a2422, -.3, .22, -.1, 1.5, -.9);
   },
+  wall(b, P, own) { rampart(b, P, own, WALL.r); }, wallh(b, P, own) { rampart(b, P, own, WALL.home); },
   wood(b) { for (let i = 0; i < 3; i++) tree(b, [-1.6, 3.9, 1.4][i], [-4.9, -3.4, -5.3][i], rr(.9, 1.2)); b.log(.26, 2.4, PAL[0], 3.9, .26, .8, Math.PI / 2, 0, .4); b.cyl(.4, .5, .5, 8, 0x8a5a34, -4.2, .22, -.6); },
   iron(b) { for (const [x, z, r] of [[-3.9, -3.9, 1.3], [-4.8, -2.4, .8], [4, -3.4, 1.1], [4.7, -1.8, .6]]) { b.rock(r, 0x645c5c, x, r * .5, z, { s: [1, 1.15, 1] }); for (let i = 0; i < 4; i++) b.rock(r * .24, 0xe0743c, x + rr(-.6, .6) * r, r * rr(.5, 1.25), z + r * rr(.5, .85), { glow: .28 }); } },
   ruin(b) {
@@ -155,6 +157,20 @@ const make = {
   },
   plain(b) { b.box(1.9, .12, 1, 0x7a5636, -3.8, .75, -2.4, 0, .5, .2).cyl(.6, .6, .12, 10, 0x5c3a24, -3.3, .6, -1.6, 1.4, 0, .4).cyl(.55, .55, .12, 10, 0x5c3a24, -4.9, .08, -1.5).rock(.6, 0x6c665f, 3.9, .3, -2.8).rock(.35, 0x7d766e, 4.5, .2, -2.1); for (let i = 0; i < 3; i++) b.box(.12, 1.1, .12, 0x5c3a24, 2.4 + i * 1.1, .5, -4.2, 0, 0, rr(-.15, .15)); b.box(2.6, .1, .08, 0x7a5636, 3.5, .75, -4.2, 0, 0, .06); },
 };
+// 城牆：沿著規則裡那條折線排，正中間是自己人走的門。守火人砌石牆、骷髏插骨頭、獸人立尖木樁
+function rampart(b, P, own, r) {
+  const L = arc(0, { x: 0, z: 0, type: r === WALL.home ? 'home' : 'wall' });
+  for (let i = 1; i < L.length; i++) { const p = L[i - 1], q = L[i], dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz), ry = -Math.atan2(dz, dx), at = t => [p.x + dx * t, p.z + dz * t], n = Math.round(len / (own ? .62 : 1.2));
+    for (let k = 0; k < n; k++) { const [x, z] = at((k + .5) / n);
+      if (own === 0) { b.box(len / n * 1.02, 1.7, .8, k % 2 ? P.stone : P.stone2, x, .85, z, 0, ry, 0, { j: .06 }); b.box(len / n * .55, .5, .84, P.stone, x, 1.95, z, 0, ry, 0, { j: .05 }); }
+      else if (own === 1) b.cyl(.05, .2, rr(1.9, 2.7), 5, k % 3 ? P.trim : 0xb8b098, x, 1.1, z, rr(-.14, .14), 0, rr(-.14, .14), { j: .04 });
+      else b.cyl(.2, .27, rr(1.9, 2.3), 6, k % 2 ? P.wood : P.dark, x, 1, z, rr(-.05, .05), 0, rr(-.05, .05), { j: .04 }).cyl(0, .22, .6, 5, P.light, x, 2.4, z); }
+    if (own) { const [x, z] = at(.5); b.box(len, .16, .14, own === 1 ? P.dark : P.light, x, 1.15, z + .2, 0, ry, 0, { j: .03 }); }
+    const [x, z] = [p.x, p.z]; if (own === 0) b.cyl(.62, .74, 2.5, 8, P.stone2, x, 1.25, z, 0, 0, 0, { j: .05 }).cyl(.75, .62, .3, 8, P.trim, x, 2.6, z); else if (own === 1) b.cyl(.2, .26, 2.7, 6, P.dark, x, 1.35, z).rock(.4, P.trim, x, 2.85, z); else b.log(.34, 3, P, x, 1.5, z).cyl(0, .16, .8, 5, P.trim, x, 3.3, z, -.4);
+  }
+  const m = L[3], e = L[6]; b.cyl(own ? .26 : .62, own ? .34 : .74, 2.6, 7, own ? P.dark : P.stone2, e.x, 1.3, e.z);
+  for (const s of [-1, 1]) b.box(.95, 2, .3, P.wood, m.x + s * .5, 1, m.z - .55, 0, 0, 0, { j: .03 }).box(.95, .16, .36, P.metal, m.x + s * .5, 1.4, m.z - .58).rock(.24, own === 1 ? 0x54e07a : own ? 0xff5aa6 : 0xffb45a, m.x + s * 1.35, 2.75, m.z - .3, { glow: 1.2 });
+}
 function tree(b, x, z, s = 1, dead = false) {
   const h = 1.3 * s; b.cyl(.13 * s, .24 * s, h * (dead ? 2.4 : 1), 6, 0x584034, x, h * (dead ? 1.2 : .5), z, rr(-.05, .05), 0, rr(-.05, .05), { j: .04 });
   if (dead) { for (let i = 0; i < 5; i++) { const a = rr(0, 6.28), y = h * rr(1.1, 2.1); b.cyl(.03, .08, 1.1 * s, 5, 0x584034, x + Math.cos(a) * .4 * s, y + .3, z + Math.sin(a) * .4 * s, Math.sin(a) * .9, 0, -Math.cos(a) * .9); } return; }

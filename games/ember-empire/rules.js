@@ -2,6 +2,7 @@
 // 0＝玩家、1＝電腦；各自是哪個陣營記在 S.fac（守火人 keep、骷髏 bone、獸人 orc）。座標單位＝3D 世界單位，時間單位＝秒。
 // 狀態 S 只放純資料（用 id 互相指），所以可以直接 JSON 存檔。
 
+import { nav, parted, hitWall, wallStep, closest } from './walls.js'; // 城牆和繞路
 export const W = 24, H = 48; // 地圖半寬、半高
 // 地圖只寫下半（自己這邊），上半用點對稱鏡射，兩邊條件一樣。小寫＝下半、大寫＝上半、o＝正中央
 export const MAPS = [
@@ -97,7 +98,7 @@ export function newGame(seed = 1, diff = 1, o = {}) {
     v: 2, map, fac, caps: [], seed: seed >>> 0, t: 0, diff, over: null, nid: 1, ev: [], cyc: { night: false, next: FIRST_NIGHT, n: 0, warned: false }, uses: [[], []],
     sites: SITES.map(s => ({ id: s.id, x: s.x, z: s.z, land: s.land, own: -1, type: null, fire: 0, linked: false, busy: 0, hurt: 0, loot: s.land === 'ruin' ? 25 : 0, queue: [], cd: 0 })),
     idx: Object.fromEntries(SITES.map((s, i) => [s.id, i])),
-    squads: [], workers: [], piles: [], shadows: [], shots: [],
+    squads: [], workers: [], piles: [], shadows: [], shots: [], walls: [], wrev: 0,
     relics: [{ id: 'r1', x: rx, z: rz, by: 0, home: -1 }, { id: 'r2', x: -rx, z: -rz, by: 0, home: -1 }],
     side: [0, 1].map(() => ({ wood: 130, iron: 80, ember: 0, age: 0, opts: [], grow: 0, stat: { kill: 0, lost: 0, lit: 0, out: 0, ember: 0, cut: 0, turn: 0 } })),
   };
@@ -122,7 +123,7 @@ function callHero(S, own, at) { const k = 'h' + S.fac[own], s = site(S, at), q =
 export function restore(S) {
   if (!S || S.over) return null;
   if (S.v === 1) { Object.assign(S, { v: 2, map: 0, fac: ['keep', 'bone'], caps: [] }); for (const q of S.squads) q.fac = S.fac[q.own]; for (const p of S.side) p.stat.turn = 0; }
-  if (S.v !== 2 || !MAPS[S.map]) return null; useMap(S.map); for (const own of [0, 1]) if (!hero(S, own) && !S.side[own].back) callHero(S, own, homeId(own)); return S;
+  if (S.v !== 2 || !MAPS[S.map]) return null; useMap(S.map); S.walls ||= []; S.wrev ||= 0; for (const own of [0, 1]) if (!hero(S, own) && !S.side[own].back) callHero(S, own, homeId(own)); return S;
 }
 
 // ---------- 查詢 ----------
@@ -235,7 +236,7 @@ export function order(S, own, ids, to) {
   const L = S.squads.filter(q => q.own === own && ids.includes(q.id)); if (!L.length) return;
   const sp = Math.min(...L.map(q => UNIT[q.k].speed)), n = L.length;
   L.forEach((q, i) => {
-    q.to = to.site ? { site: to.site } : to.relic ? { relic: to.relic } : to.cap ? { cap: to.cap } : { x: cl(to.x, -W, W), z: cl(to.z, -H, H) };
+    q.to = to.site ? { site: to.site } : to.relic ? { relic: to.relic } : to.cap ? { cap: to.cap } : to.wall ? { wall: to.wall } : { x: cl(to.x, -W, W), z: cl(to.z, -H, H) };
     q.slot = isHero(q) && to.site ? 4 : n === 1 && !to.site ? 0 : i + 1; q.sp = sp; q.obey = 5; q.mode = 'go'; q.rest = false;
   });
 }
@@ -255,6 +256,7 @@ function goal(S, q) { // 目的地：據點旁依編號站開
   const t = q.to;
   if (t.relic) { const r = S.relics.find(r => r.id === t.relic); return { x: r.x, z: r.z }; }
   if (t.cap) { const c = S.caps.find(c => c.id === t.cap); if (c) return { x: c.x, z: c.z + 1 }; q.to = { x: q.x, z: q.z }; q.slot = 0; return q.to; }
+  if (t.wall) { const w = S.walls.find(w => w.id === t.wall); if (w) return closest(w, q); q.to = { x: q.x, z: q.z }; q.slot = 0; q.mode = 'hold'; return q.to; } // 專程去拆的牆
   if (!t.site) return q.slot ? { x: t.x + [0, 2.6, -2.6, 0, 2.6, -2.6, 0, 5][(q.slot - 1) % 8], z: t.z + (q.slot > 3 ? (q.own ? -2.6 : 2.6) : 0) } : t;
   const s = site(S, t.site), en = s.own === 1 - q.own, a = (q.own ? -Math.PI / 2 : Math.PI / 2) + [0, .75, -.75, 1.5, -1.5, 2.25, -2.25, 3.1][(q.slot - 1 + 8) % 8], r = q.k === 'snuff' && en ? 3.4 : s.type === 'home' ? 6 : q.k === 'bow' ? 5 : 4.2;
   return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
@@ -268,6 +270,10 @@ function hit(S, t, dmg, by) { // 傷害：自己的火光裡比較耐打
 function move(S, q, g, sp, dt) {
   const dx = g.x - q.x, dz = g.z - q.z, d = Math.hypot(dx, dz); if (d < 0.25) return true;
   const st = Math.min(d, sp * dt); q.x += dx / d * st; q.z += dz / d * st; q.face = Math.atan2(dx, dz); q.act = 'run'; return false;
+}
+function walk(S, q, g, sp, dt) { // 隊伍走路：遇到對方的牆會繞，或停下來拆
+  const n = nav(S, q, g); if (n.w) { hitWall(S, q, n.w, has(S, q.own, 'temper') ? 1.25 : 1); return false; }
+  const done = move(S, q, n.p, sp, dt); return done && n.p === g;
 }
 export function step(S, dt) {
   if (S.over) return; S.t += dt;
@@ -331,9 +337,9 @@ export function step(S, dt) {
   }
   // --- 隊伍 ---
   for (const q of S.squads) {
-    if (q.hp <= 0) continue; const U = UNIT[q.k], tr = q.trait; q.act = 'idle'; q.obey -= dt; q.cd -= dt; q.foe = 0;
+    if (q.hp <= 0) continue; q.px = q.x; q.pz = q.z; const U = UNIT[q.k], tr = q.trait; q.act = 'idle'; q.obey -= dt; q.cd -= dt; q.foe = 0;
     const foes = [...S.squads.filter(e => e.own === 1 - q.own && e.hp > 0), ...S.workers.filter(e => e.own === 1 - q.own), ...(S.shadows)];
-    let near = null, nd = 1e9; for (const e of foes) { const d = dist(e, q); if (d < nd) { nd = d; near = e; } }
+    let near = null, nd = 1e9; for (const e of foes) { const d = dist(e, q); if (d < nd && !(S.walls.length && d > U.range && d < 20 && parted(S, q, e))) { nd = d; near = e; } }
     const g = goal(S, q), gd = dist(q, g);
     let sp = q.mode === 'go' ? Math.min(q.sp, U.speed) : U.speed; if (q.carry) sp *= 0.75;
     if (S.fac[q.own] === 'bone' && !inLight(S, 0, q) && !inLight(S, 1, q)) sp *= power(S, q.own, 'bone') ? 1.4 : 1.15; // 骷髏在暗處走得快
@@ -342,13 +348,13 @@ export function step(S, dt) {
     q.drain = null; if (q.k === 'hbone') { const s = S.sites.filter(s => s.own === 1 - q.own && s.fire > 0 && dist(s, q) < DRAIN_R).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (s) { s.fire -= (s.type === 'home' ? 2.2 : 3.2) * ward(S, s) * dt; if (S.t - s.hurt > 6) say(S, 'drain', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.drain = s.id; } }
     // 休息：在自己的火邊回血
     if (nd > 7 && inLight(S, q.own, q)) q.hp = Math.min(q.max, q.hp + 3.2 * dt);
-    if (q.rest) { if (q.hp >= q.max * 0.95) { q.rest = false; chat(S, q, 'back'); } else { if (move(S, q, g, U.speed * 1.1, dt) && near && nd < U.range) attack(S, q, near); continue; } }
+    if (q.rest) { if (q.hp >= q.max * 0.95) { q.rest = false; chat(S, q, 'back'); } else { if (walk(S, q, g, U.speed * 1.1, dt) && near && nd < U.range) attack(S, q, near); continue; } }
     if (tr === 'careful' && q.obey <= 0 && q.hp < q.max * 0.35 && nd < 9) {
       const b = lit(S, q.own).filter(s => !S.squads.some(e => e.own !== q.own && dist(e, s) < 7)).sort((a, b) => dist(a, q) - dist(b, q))[0];
       if (b) { q.rest = b.id; chat(S, q, 'retreat'); continue; }
     }
     // 聖物
-    if (q.carry) { const h = site(S, homeId(q.own)), r = S.relics.find(r => r.id === q.carry); if (near && nd < U.range) attack(S, q, near); r.x = q.x; r.z = q.z; if (dist(q, h) < 6) { r.home = q.own; r.by = 0; q.carry = null; q.to = { site: h.id }; q.mode = 'hold'; say(S, 'relic', { own: q.own, id: q.id }); } else move(S, q, h, sp, dt); continue; }
+    if (q.carry) { const h = site(S, homeId(q.own)), r = S.relics.find(r => r.id === q.carry); if (near && nd < U.range) attack(S, q, near); r.x = q.x; r.z = q.z; if (dist(q, h) < 6) { r.home = q.own; r.by = 0; q.carry = null; q.to = { site: h.id }; q.mode = 'hold'; say(S, 'relic', { own: q.own, id: q.id }); } else walk(S, q, h, sp, dt); continue; }
     if (q.to.relic) { const r = S.relics.find(r => r.id === q.to.relic); if (r.home >= 0 || r.by) { q.to = { x: q.x, z: q.z }; q.slot = 0; q.mode = 'hold'; } else if (dist(q, r) < 2 && nd > 6) { r.by = q.id; q.carry = r.id; say(S, 'carry', { own: q.own, id: q.id }); continue; } }
     // 勸降（對方的人）或接回（自己的人）
     if (q.to.cap) { const c = S.caps.find(c => c.id === q.to.cap); if (c && dist(q, c) < 2.6 && nd > 6) { q.act = 'talk'; q.face = Math.atan2(c.x - q.x, c.z - q.z); c.t = Math.max(c.t, 2); c.talk = (c.talk || 0) + dt; c.by = q.own; if (c.talk >= TALK_T) persuade(S, q, c); continue; } }
@@ -356,20 +362,21 @@ export function step(S, dt) {
     if (U.quench && q.to.site) {
       const s = site(S, q.to.site);
       if (s.own === 1 - q.own && s.fire > 0 && dist(q, s) < 4.6) { const m = S.side[s.own].grow > 0 || s.type === 'beacon' ? 1.5 : 1; s.fire -= U.quench * m * ward(S, s) * dt * (0.4 + 0.6 * q.hp / q.max); if (S.t - s.hurt > 6) say(S, 'quench', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.act = 'cast'; q.face = Math.atan2(s.x - q.x, s.z - q.z); q.mode = 'hold'; continue; }
-      if (q.mode === 'go') { move(S, q, g, sp, dt); if (gd < 0.6) q.mode = 'hold'; continue; }
+      if (q.mode === 'go') { walk(S, q, g, sp, dt); if (gd < 0.6) q.mode = 'hold'; continue; }
     }
     // 打得到就打；追不追看個性
     const aggro = U.quench ? 3 : q.mode === 'go' && q.obey > 0 ? U.range : tr === 'hot' ? 11 : 7.5, leash = tr === 'hot' ? 17 : 8.5;
     if (near && nd < aggro && (q.mode === 'go' || dist(near, g) < leash)) {
       q.foe = near.id; if (tr === 'hot' && dist(near, g) > 9 && q.mode !== 'go') chat(S, q, 'chase');
-      if (nd <= U.range) attack(S, q, near); else move(S, q, near, U.speed * (q.own === 1 ? 1 : 1.05), dt); continue;
+      if (nd <= U.range) attack(S, q, near); else walk(S, q, near, U.speed * (q.own === 1 ? 1 : 1.05), dt); continue;
     }
+    if (q.to.wall) { const w = S.walls.find(w => w.id === q.to.wall); if (w && w.own !== q.own && gd < Math.min(U.range, 5)) { hitWall(S, q, w, has(S, q.own, 'temper') ? 1.25 : 1); continue; } }
     if (tr === 'kind' && q.mode === 'hold' && q.obey <= 0) { // 去幫附近被打的隊友
       const f = S.squads.find(o => o.own === q.own && o !== q && S.t - (o.hurt ?? -9) < 1.5 && dist(o, q) < 15 && dist(o, q) > 5);
-      if (f) { chat(S, q, 'help'); move(S, q, f, U.speed, dt); continue; }
+      if (f) { chat(S, q, 'help'); walk(S, q, f, U.speed, dt); continue; }
     }
-    if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); move(S, q, pl, U.speed, dt); continue; } }
-    if (move(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold';
+    if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); walk(S, q, pl, U.speed, dt); continue; } }
+    if (walk(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold';
   }
   // --- 黑影：啃據點的火，也咬人 ---
   for (const m of S.shadows) {
@@ -381,6 +388,7 @@ export function step(S, dt) {
   // --- 隊伍之間不要疊在一起 ---
   const all = [...S.squads, ...S.shadows];
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const a = all[i], b = all[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.01, m = a.own === b.own ? 2.1 : 1.3; if (d < m) { const k = (m - d) * 2 * dt / d; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k; } }
+  if (S.walls.length) { for (const q of S.squads) if (q.px !== undefined && parted(S, { ...q, x: q.px, z: q.pz }, q)) { q.x = q.px; q.z = q.pz; } wallStep(S, dt); } // 不能被擠過牆
   // --- 餘燼：沒有敵人在旁邊才撿得走；自己火光裡的會慢慢飄回家 ---
   for (const p of S.piles) {
     const L = S.squads.filter(q => q.hp > 0 && dist(q, p) < 3.4), o = L[0] && L.every(q => q.own === L[0].own) ? L[0] : null;
