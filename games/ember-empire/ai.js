@@ -70,7 +70,8 @@ export function think(S, own, M, dt) {
   // 用兵
   const threat = mine.map(s => ({ s, e: [...en, ...S.shadows].filter(e => dist(e, s) < 11) })).filter(x => x.e.length).sort((x, y) => (y.s.type === 'home') - (x.s.type === 'home') || y.e.length - x.e.length)[0];
   // 燭婆婆不出征：哪座被攻擊就去哪座，平常站在斷了最痛的那座
-  if (keep && hr && !hr.carry) { const s = threat ? threat.s : mine.map(s => ({ s, v: s.type === 'beacon' ? 99 : R.behind(S, s.id).length * 2 - dist(s, site(S, R.homeId(foe))) * 0.05 + (hr.to.site === s.id ? 0.5 : 0) })).sort((x, y) => y.v - x.v)[0].s; if (hr.to.site !== s.id) R.order(S, own, [hr.id], { site: s.id }); }
+  const dull = own === 1 && !S.pvp && S.diff < 2; // 輕鬆和普通的電腦反應慢：她幾乎都待在大篝火，據點被打不會趕去，不然太難打
+  if (keep && hr && !hr.carry) { const s = threat && !dull ? threat.s : mine.map(s => ({ s, v: s.type === 'beacon' ? 99 : R.behind(S, s.id).length * 2 - dist(s, site(S, R.homeId(foe))) * 0.05 + (hr.to.site === s.id ? 0.5 : 0) })).sort((x, y) => y.v - x.v)[0].s; if (hr.to.site !== s.id) R.order(S, own, [hr.id], { site: s.id }); }
   if (!sq.length) return;
   const free = sq.filter(q => !q.rest && !q.carry), core = free.filter(q => q.k !== 'snuff'), hurt = free.filter(q => q.hp < q.max * 0.4);
   const go = (L, to) => { const I = L.filter(q => to.site ? q.to.site !== to.site : true).map(q => q.id); if (I.length) R.order(S, own, I, to); };
