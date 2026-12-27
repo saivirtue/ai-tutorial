@@ -6,6 +6,7 @@ import * as THREE from './vendor/three.bundle.js';
 import { model, prop } from './models.js';
 import * as R from './rules.js';
 import { WALL, mid, closest } from './walls.js';
+import { MAX_W, MAX_H, BLOCK, offLine } from './maps.js';
 const { GLTFLoader, cloneSkinned } = THREE;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
 // 火的顏色：守火人 橙→藍→白；骷髏一直是鬼火綠、獸人一直是洋紅，只是越來越亮，才不會認錯
@@ -30,7 +31,7 @@ function gear(k) {
   if (k === 'horc') { add(cyl(.13, .15, 4.4, 6), 3, [1.5, 2.6, .5], [.12, 0, -.12]); add(box(2.2, 1.25, 1.25), 4, [1.75, 4.6, .75], [.12, 0, -.12]); for (const x of [-1, 1]) add(box(.22, 1.45, 1.45), 5, [1.75 + x * .8, 4.6 - x * .1, .75], [.12, 0, -.12]); add(cyl(.07, .07, 5.4, 5), 3, [-.7, 2.9, -.8]); add(slab([[0, 0], [-1.7, -.15], [-1.4, -.8], [-1.7, -1.5], [0, -1.7]], .06), 11, [-.7, 5.5, -.8]); for (const x of [-1, 1]) add(new THREE.ConeGeometry(.24, 1, 5), 12, [x * 1, 3, 0], [0, 0, -x * .8]); }
   return o;
 }
-const WALL_T = WALL.time, LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
+const WALL_T = WALL.time, LX = 2 * (MAX_W + 12), LZ = 2 * (MAX_H + 8); // 光圖大小（1 格＝1 世界單位），放得下最大的地圖
 
 export class View {
   constructor(cv) {
@@ -40,7 +41,7 @@ export class View {
     this.scene = new THREE.Scene(); this.bg = new THREE.Color(0x15121f); this.scene.background = this.bg; this.scene.fog = new THREE.Fog(0x15121f, 60, 130);
     this.cam = new THREE.PerspectiveCamera(38, 1, 1, 340); this.at = V(0, 0, 30); this.zoom = 1; this.q = 2; this.shake = 0;
     this.hemi = new THREE.HemisphereLight(0x9aa6d8, 0x4a3a3c, 1.0); this.moon = new THREE.DirectionalLight(0xb9c4ff, 1.35); this.moon.position.set(-34, 60, 18); this.moon.castShadow = true;
-    const sc = this.moon.shadow.camera; sc.left = -46; sc.right = 46; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 160; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.002; this.moon.shadow.normalBias = 0.05;
+    const sc = this.moon.shadow.camera; sc.left = -MAX_W - 16; sc.right = MAX_W + 16; sc.top = MAX_H + 6; sc.bottom = -MAX_H - 6; sc.near = 1; sc.far = 160; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.002; this.moon.shadow.normalBias = 0.05;
     this.scene.add(this.hemi, this.moon, this.moon.target);
     this.lm = new Float32Array(LX * LZ * 4); this.lb = new Uint8Array(LX * LZ * 4); this.lt = new THREE.DataTexture(this.lb, LX, LZ); this.lt.minFilter = this.lt.magFilter = THREE.LinearFilter; this.lt.needsUpdate = true;
     this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 } };
@@ -69,22 +70,33 @@ export class View {
     m.customProgramCacheKey = () => 'lm' + glow + ground; return m;
   }
   ground() {
-    const g = new THREE.PlaneGeometry(150, 190, 100, 126).toNonIndexed(); g.rotateX(-Math.PI / 2); const P = g.attributes.position, C = [], c = new THREE.Color(), n = (x, z) => Math.sin(x * .31 + z * .17) * .5 + Math.sin(x * .13 - z * .29 + 2) * .5 + Math.sin(x * .71 + z * .53) * .22;
+    const gw = R.W * 2 + 102, gh = R.H * 2 + 94, g = new THREE.PlaneGeometry(gw, gh, Math.round(gw / 1.5), Math.round(gh / 1.5)).toNonIndexed(); g.rotateX(-Math.PI / 2); const P = g.attributes.position, C = [], c = new THREE.Color(), n = (x, z) => Math.sin(x * .31 + z * .17) * .5 + Math.sin(x * .13 - z * .29 + 2) * .5 + Math.sin(x * .71 + z * .53) * .22;
     const near = (x, z) => { let d = 99; for (const s of R.SITES) d = Math.min(d, Math.hypot(s.x - x, s.z - z)); return d; };
     const road = (x, z) => { let d = 9; for (const [a, b] of this.edges ||= R.EDGES.map(e => e.map(i => R.SITES.find(s => s.id === i)))) { const vx = b.x - a.x, vz = b.z - a.z, t = cl(((x - a.x) * vx + (z - a.z) * vz) / (vx * vx + vz * vz), 0, 1); d = Math.min(d, Math.hypot(a.x + vx * t - x, a.z + vz * t - z)); } return d; };
-    for (let i = 0; i < P.count; i++) { let x = P.getX(i), z = P.getZ(i); const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0); P.setXYZ(i, x + n(z, x) * .5, o > 0 ? Math.min(13, o * .9 + n(x * 2, z * 2) * Math.min(3, o * .5)) : n(x, z) * .12 * cl(near(x, z) - 4, 0, 1), z + n(x, z) * .4); }
+    // 地形：乾溝往下挖、山壁往上推；off＝離最近的溝或山多遠（負的＝在裡面）
+    const gullies = R.LINES.filter(l => l.k === 'gully'), cliffs = BLOCK.filter(s => s.k === 'cliff'), dG = (x, z) => gullies.reduce((d, l) => Math.min(d, offLine({ x, z }, l.pts).d - l.w), 99), dC = (x, z) => cliffs.reduce((d, s) => Math.min(d, offLine({ x, z }, [s.a, s.b]).d - s.w), 99), off = (x, z) => Math.min(dG(x, z), dC(x, z)), zone = (k, x, z) => R.ZONES.reduce((d, s) => s.k === k ? Math.min(d, Math.hypot(s.x - x, s.z - z) - s.r) : d, 99);
+    const terr = (x, z) => { const a = cl((.3 - dG(x, z)) / 1.5, 0, 1), b = cl((.4 - dC(x, z)) / 1.3, 0, 1); return b * (3 + n(x * 2.3, z * 2.1) * 1.1) - a * 3.6; };
+    for (let i = 0; i < P.count; i++) { let x = P.getX(i), z = P.getZ(i); const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0); P.setXYZ(i, x + n(z, x) * .5, o > 0 ? Math.min(13, o * .9 + n(x * 2, z * 2) * Math.min(3, o * .5)) : n(x, z) * .12 * cl(near(x, z) - 4, 0, 1) + terr(x, z), z + n(x, z) * .4); }
     for (let i = 0; i < P.count; i += 3) { const x = (P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3, z = (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3, y = P.getY(i), k = n(x * 1.7, z * 1.7);
-      c.setHex(y > .8 ? 0x4c4650 : 0x5e5149); if (y <= .8) c.lerp(this._g ||= new THREE.Color(0x686a4c), cl(k * .8 + .3, 0, .9)); if (y < .8) { const d = near(x, z), w = road(x, z); if (d < 5.5) c.lerp(new THREE.Color(0x8a7460), .75 - d * .1); else if (w < 1.3) c.lerp(new THREE.Color(0x8a7460), .55); }
+      c.setHex(y > .8 ? 0x4c4650 : y < -.5 ? 0x33261f : 0x5e5149); if (y <= .8 && y >= -.5) c.lerp(this._g ||= new THREE.Color(0x686a4c), cl(k * .8 + .3, 0, .9)); if (y > .8 && dC(x, z) < 1) c.setHex(k > .1 ? 0x9a8b88 : 0x82757a); if (y < .8 && y >= -.5 && dG(x, z) < 1.6) c.setHex(0x9c8468); if (y < .8 && y >= -.5 && dG(x, z) >= 1.6) { const d = near(x, z), w = road(x, z); if (zone('woods', x, z) < .4) c.lerp(new THREE.Color(0x2f4a2c), .75); else if (zone('stones', x, z) < .3) c.lerp(new THREE.Color(0xa39a90), .6); if (d < 5.5) c.lerp(new THREE.Color(0x8a7460), .75 - d * .1); else if (w < 1.3) c.lerp(new THREE.Color(0x8a7460), .55); }
       const v = 1 + (Math.sin(x * 12.9 + z * 78.2) * 43758.5 % 1) * .06; for (let q = 0; q < 3; q++) C.push(c.r * v, c.g * v, c.b * v); }
     g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, this.gmat ||= this.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true)); m.receiveShadow = true; this.gm = m; this.world.add(m); this.near = near; this.road = road;
+    const m = new THREE.Mesh(g, this.gmat ||= this.patch(new THREE.MeshLambertMaterial({ vertexColors: true }), false, true)); m.receiveShadow = true; this.gm = m; this.world.add(m); this.near = near; this.road = road; this.off = off; this.zone = zone;
   }
   scatter() { // 樹、石頭、草：避開據點和道路
-    let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0);
-    for (const [k, i, n, dn, dr, a, b] of [['pine', 0, 70, 8, 2.6, .8, 1.5], ['pine', 1, 60, 8, 2.6, .7, 1.3], ['dead', 0, 34, 6.5, 2.4, .8, 1.3], ['rock', 0, 46, 6, 2.2, .5, 1.4], ['grass', 0, 260, 4.5, 1.2, .8, 1.6]]) {
-      const im = new THREE.InstancedMesh(prop(k, i), this.mat, n); let c = 0, g = 0; while (c < n && g++ < 6000) { const e = k === 'pine' && r() < .55, x = (r() * 2 - 1) * (R.W + (e ? 9 : 3)), z = (r() * 2 - 1) * (R.H + (e ? 9 : 3)); if (this.near(x, z) < dn || this.road(x, z) < dr || (k === 'pine' && !e && r() < .5)) continue; const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0), w = a + r() * (b - a); im.setMatrixAt(c++, M.compose(V(x, o * .85 - .05, z), Q.setFromAxisAngle(Y, r() * 6.28), V(w, w * (.85 + r() * .3), w))); }
-      im.count = c; im.castShadow = k !== 'grass'; im.frustumCulled = false; this.world.add(im);
+    let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647, M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), area = R.W * R.H / 1152;
+    const many = (geo, all, shade = true) => { for (let b = 0; b < 5; b++) { const L = all.filter(p => cl(Math.floor((p[2] / R.H + 1) * 2.5), 0, 4) === b); if (!L.length) continue; const im = new THREE.InstancedMesh(geo, this.mat, L.length); L.forEach(([x, y, z, w, ry = r() * 6.28, h = w], i) => im.setMatrixAt(i, M.compose(V(x, y, z), Q.setFromAxisAngle(Y, ry), V(w, h, w)))); im.castShadow = shade; im.computeBoundingSphere(); this.world.add(im); } }; // 由北到南切五段，畫面外的那幾段就不用畫
+    for (const [k, i, n0, dn, dr, a, b] of [['pine', 0, 70, 8, 2.6, .8, 1.5], ['pine', 1, 60, 8, 2.6, .7, 1.3], ['dead', 0, 34, 6.5, 2.4, .8, 1.3], ['rock', 0, 46, 6, 2.2, .5, 1.4], ['grass', 0, 260, 4.5, 1.2, .8, 1.6]]) {
+      const n = Math.round(n0 * area), L = []; let c = 0, g = 0; while (c < n && g++ < 6000) { const e = k === 'pine' && r() < .55, x = (r() * 2 - 1) * (R.W + (e ? 9 : 3)), z = (r() * 2 - 1) * (R.H + (e ? 9 : 3)); if (this.near(x, z) < dn || this.road(x, z) < dr || this.off(x, z) < 1 || this.zone('stones', x, z) < .5 || (k === 'pine' && !e && r() < .5)) continue; const o = Math.max(Math.abs(x) - R.W - 2, Math.abs(z) - R.H - 2, 0), w = a + r() * (b - a); c++; L.push([x, o * .85 - .05, z, w, r() * 6.28, w * (.85 + r() * .3)]); }
+      many(prop(k, i), L, k !== 'grass');
     }
+    // 密林、石陣、山壁上的碎石、過溝的橋
+    const T = [[], []], St = [], Rk = [];
+    for (const s of R.ZONES) if (s.k === 'woods') { const L = []; for (let g = 0; g < 400 && L.length < s.r * s.r * 1.1; g++) { const a = r() * 6.28, d = Math.sqrt(r()) * s.r, x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; if (this.road(x, z) < 1.4 || L.some(p => Math.hypot(p[0] - x, p[2] - z) < 1.45)) continue; L.push([x, 0, z, .5 + r() * .3]); } L.forEach((p, i) => T[i % 2].push(p)); }
+      else for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283 + .2, x = s.x + Math.cos(a) * s.r, z = s.z + Math.sin(a) * s.r; if (this.road(x, z) > 1.2) St.push([x, 0, z, .85 + r() * .4, -a]); }
+    for (const s of BLOCK) if (s.k === 'cliff') { const l = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z); for (let d = .5; d < l; d += 1.7) Rk.push([s.a.x + (s.b.x - s.a.x) * d / l + r() * 2 - 1, 2.3, s.a.z + (s.b.z - s.a.z) * d / l + r() * 2 - 1, .9 + r() * .8]); }
+    many(prop('pine', 0), T[0]); many(prop('pine', 1), T[1]); many(prop('menhir'), St); many(prop('rock'), Rk);
+    for (const b of R.BRIDGES) { const m = new THREE.Mesh(prop('bridge'), this.mat); m.position.set(b.x, 0, b.z); m.rotation.y = b.ang; m.scale.set(b.w / 6, 1, b.len / 8); m.receiveShadow = true; this.world.add(m); }
     for (const t of R.SITES) if (t.land !== 'home') { const m = new THREE.Mesh(model(t.land), this.mat); m.position.set(t.x, 0, t.z); m.castShadow = true; this.world.add(m); }
   }
   // ---------- 特效用的實例網格 ----------

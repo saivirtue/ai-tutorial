@@ -19,8 +19,8 @@ export function think(S, own, M, dt) {
   if (S.over) return; M.t += dt; if (M.t < M.next) return;
   const hard = own ? S.diff : 1; M.next = M.t + (M.style === 'smart' ? [3.2, 2, 1.3][hard] : M.style === 'casual' ? 4 : 3);
   if (M.style === 'mash') return mash(S, own);
-  const sneak = M.mood === 'sneak', wall = M.mood === 'wall' && S.t < R.FADE, rich = M.mood === 'rich' && S.side[own].age < 2, pace = sneak ? 0.35 : wall ? 2.5 : rich ? 1.3 : 1;
-  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), hr = R.hero(S, own), sq = S.squads.filter(q => q.own === own && !(q === hr && S.fac[own] === 'keep')), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
+  const sneak = M.mood === 'sneak', wall = M.mood === 'wall' && S.t < R.FADE + R.late(S), rich = M.mood === 'rich' && S.side[own].age < 2, pace = sneak ? 0.35 : wall ? 2.5 : rich ? 1.3 : 1;
+  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), hr = R.hero(S, own), sq = S.squads.filter(q => q.own === own && !(q === hr && S.fac[own] === 'keep')), en = S.squads.filter(q => q.own === foe && (!R.inWoods(q) || R.seen(S, own, q))); if (!mine.length) return;
   const n = t => mine.filter(s => s.type === t).length + S.workers.filter(w => w.own === own && w.type === t).length, inc = R.income(S, own);
   const fac = S.fac[own], keep = fac === 'keep', bone = fac === 'bone', orc = fac === 'orc'; // 三個陣營打法不同：守火人圍成一片、骷髏等天黑、獸人小隊到處搶
   if (M.style === 'smart' || rand() < 0.4) cast(S, own, M, mine, sq, en);
@@ -30,12 +30,12 @@ export function think(S, own, M, dt) {
     const o = Object.keys(a.opts); R.grow(S, own, o[Math.floor(rand() * o.length)]);
   }
   // 蓋據點
-  const maxPosts = M.style === 'smart' ? [6, 8, 10][hard] : 8;
+  const maxPosts = M.style === 'smart' ? [8, 11, 14][hard] : 10;
   if (mine.length - 1 + S.workers.filter(w => w.own === own).length < maxPosts && p.wood >= R.buildCost(S, own) && S.workers.filter(w => w.own === own).length < 2) {
     const c = S.sites.filter(s => R.canLight(S, own, s) && !S.workers.some(w => w.own === own && w.to === s.id) && !en.some(e => dist(e, s) < 8))
       .map(s => ({ s, v: (s.land === 'ruin' ? (rich ? 15 : 9) : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + R.NEI[s.id].filter(x => site(S, x).own === own).length * (keep ? 3 : 1.5) + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
     if (c) { const s = c.s; let t = s.land === 'wood' ? 'lumber' : s.land === 'iron' ? 'forge' : null;
-      const front = his.some(h => R.NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < 45;
+      const front = his.some(h => R.NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < R.H * .94;
       if (wall && mine.length > 3 && n('barracks') > 0 && n('tower') < 4 && (front || !t)) t = 'tower';
       if (!t) t = n('barracks') < 1 ? 'barracks' : front && n('tower') < (sneak ? 1 : 3) ? 'tower' : inc.wood < 1.2 ? 'lumber' : inc.iron < 1.6 ? 'forge' : n('barracks') < 3 ? 'barracks' : 'tower';
       const sp = R.FACTION[fac].post; // 專屬據點：薪火堂放在家和前線之間，墓穴放在會打起來的地方；戰營在出征路上蓋
@@ -44,13 +44,13 @@ export function think(S, own, M, dt) {
   }
   if (wall && n('barracks') > 0 && n('tower') < 3 && p.wood > 80 && S.walls.some(w => w.own === own)) { const s = mine.filter(s => s.linked && s.busy <= 0 && ['lumber', 'forge'].includes(s.type) && n(s.type) > 1).sort((x, y) => dist(x, site(S, R.homeId(foe))) - dist(y, site(S, R.homeId(foe))))[0]; if (s) R.convert(S, own, s.id, 'tower'); } // 愛死守：重複的生產據點改成塔
   // 戰營：隊伍旁邊有冷火堆、離家又遠，就地蓋一座當前線
-  if (orc && p.wood >= R.buildCost(S, own)) { const hm = site(S, R.homeId(own)), s = S.sites.filter(s => dist(s, hm) > 34 && R.canPut(S, own, s, 'warcamp') && !S.workers.some(w => w.to === s.id) && !en.some(e => dist(e, s) < 6)).sort((x, y) => dist(y, hm) - dist(x, hm))[0]; if (s) R.light(S, own, s.id, 'warcamp'); }
+  if (orc && p.wood >= R.buildCost(S, own)) { const hm = site(S, R.homeId(own)), s = S.sites.filter(s => dist(s, hm) > R.H * .7 && R.canPut(S, own, s, 'warcamp') && !S.workers.some(w => w.to === s.id) && !en.some(e => dist(e, s) < 6)).sort((x, y) => dist(y, hm) - dist(x, hm))[0]; if (s) R.light(S, own, s.id, 'warcamp'); }
   // 築牆：木柴和鐵有剩，就護住最靠前、斷了最痛的那座
   if (M.style === 'smart' && S.t > (M.mood === 'wall' ? 75 : [240, 170, 110][hard]) && p.wood > (M.mood === 'wall' ? WALL.wood + 15 : R.buildCost(S, own) + WALL.wood * .6) && p.iron > WALL.iron + (M.mood === 'wall' ? 15 : 45) && !S.cyc.warned) {
     const w = mine.filter(s => canWall(S, own, s.id)).map(s => ({ s, v: R.behind(S, s.id).length * 2 + (s.type === 'beacon' ? 12 : s.type === 'home' ? S.t / 150 : 0) - Math.min(...his.map(h => dist(h, s))) * .12 + rand() })).sort((x, y) => y.v - x.v)[0]; if (w && w.v > 0) buildWall(S, own, w.s.id);
   }
   // 大燈塔：白焰、資源夠、局面穩就把最靠後的瞭望塔改建
-  if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > (wall ? 480 : 570) && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
+  if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > (wall ? 480 : 570) + R.late(S) && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
     const hm = site(S, R.homeId(own)), t = mine.filter(s => R.canBeacon(S, own, s)).sort((x, y) => dist(x, hm) - dist(y, hm))[0];
     if (t) R.raiseBeacon(S, own, t.id); else if (p.wood > 190 && !mine.some(s => s.type === 'tower' && R.midland(s))) { const s = mine.filter(s => s.linked && R.midland(s) && s.type !== 'home' && s.busy <= 0).sort((x, y) => dist(x, hm) - dist(y, hm))[0]; if (s) R.convert(S, own, s.id, 'tower'); }
   }
@@ -81,7 +81,7 @@ export function think(S, own, M, dt) {
   if (away.length) { const home = q => !away.includes(q.id); for (const L of [free, core, hurt]) L.splice(0, L.length, ...L.filter(home)); }
   if (threat && core.length) { const need = Math.max(1, Math.ceil(threat.e.length * 1.3)); go(core.sort((x, y) => dist(x, threat.s) - dist(y, threat.s)).slice(0, M.style === 'casual' ? 1 + (rand() * 3 | 0) : need), { site: threat.s.id }); return; }
   for (const q of hurt) go([q], { site: mine.sort((x, y) => dist(x, q) - dist(y, q))[0].id });
-  const r = S.relics.filter(r => r.home < 0 && !r.by && dist(r, site(S, R.homeId(own))) < 62 && !en.some(e => dist(e, r) < 9)).sort((x, y) => dist(x, core[0] || sq[0]) - dist(y, core[0] || sq[0]))[0];
+  const r = S.relics.filter(r => r.home < 0 && !r.by && dist(r, site(S, R.homeId(own))) < R.H * 1.3 && !en.some(e => dist(e, r) < 9)).sort((x, y) => dist(x, core[0] || sq[0]) - dist(y, core[0] || sq[0]))[0];
   if (r && S.t > (rich ? 20 : 100) && core.length > (rich ? 0 : 1) && !S.cyc.night && !sq.some(q => q.to.relic || q.carry)) { const q = core.filter(q => q.hp > q.max * 0.7).sort((x, y) => dist(x, r) - dist(y, r))[0]; if (q) { R.order(S, own, [q.id], { relic: r.id }); return; } }
   // 跪在地上的隊長：近的話派最近的一隊去談
   const cp = S.caps.filter(c => (c.own === own || p.ember >= R.TALK_COST) && !en.some(e => dist(e, c) < 9) && !sq.some(q => q.to.cap === c.id)).map(c => ({ c, q: core.filter(q => dist(q, c) < c.t * 2.2).sort((x, y) => dist(x, c) - dist(y, c))[0] })).find(x => x.q);
@@ -89,7 +89,7 @@ export function think(S, own, M, dt) {
   // 進攻：挑「滅掉它，後面斷最多」而且守得最少的那一座；對方升級火變暗時特別想打
   const fit = free.filter(q => q.hp > q.max * (R.beacon(S, foe) ? 0.4 : 0.65) && !q.to.relic && !q.to.cap), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff'), bc = R.beacon(S, foe);
   if (!M.plan && !(wall && S.t < 240 && !dim) && sn && fit.length >= (bc ? 2 : dim || sneak ? 3 : [5, 4, 4][hard] - (orc ? 1 : 0) + (wall ? 2 : 0)) && (!bone || sneak || S.cyc.night || M.t > M.wait + 25 || dim || bc) && (M.t > M.wait || dim || bc) && !(S.cyc.warned && own === 0)) {
-    const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) : true).map(h => {
+    const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) + R.late(S) * .5 : true).map(h => {
       const g = en.filter(e => dist(e, h) < 12), d = Math.min(...mine.map(m => dist(m, h)));
       return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) + (h.type === 'beacon' ? 25 : bc && R.behind(S, h.id).includes(bc.id) ? 18 : 0) - power(g) * (sneak && h.type !== 'home' ? 4 : orc ? 2.6 : 1.6) - d * (orc || sneak ? 0.05 : 0.14) - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
     }).sort((x, y) => y.v - x.v)[0];

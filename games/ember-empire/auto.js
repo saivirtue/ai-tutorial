@@ -5,7 +5,7 @@ import * as R from './rules.js';
 const { dist, site } = R, IDLE = 12, SPY_R = 14;
 export const isAuto = q => !q.duty && !q.carry && !R.isHero(q);
 const mem = (S, own) => S.side[own].auto ||= { t: 0, spy: 140, seen: -99, opts: [], near: -1 };
-const sees = (S, own, e) => R.inLight(S, own, e) || S.squads.some(q => q.own === own && q.hp > 0 && dist(q, e) < 8.5);
+const sees = (S, own, e) => R.seen(S, own, e);
 
 // 玩家下令之後呼叫：記住這是哪一種交代
 export function assign(S, own, ids, to) {
