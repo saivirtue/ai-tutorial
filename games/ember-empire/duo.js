@@ -2,6 +2,7 @@
 // 房主每 0.1 秒把整個局面傳給客人；客人把局面「轉半圈、敵我對調」後再畫，所以兩邊都覺得自己是下方的 0 號，main.js 和 view.js 不用分誰是誰。
 import * as R from './rules.js';
 import { Link } from './net.js';
+import { assign } from './auto.js';
 const $ = id => document.getElementById(id), SEND = .1, fresh = n => typeof n === 'number' && isFinite(n);
 
 // ---------- 換邊：靠欄位名稱判斷，規則新增的欄位照同樣的命名就會自動換 ----------
@@ -22,9 +23,11 @@ const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeo
 const CHECK = {
   light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id), buildWall: ([id]) => isSite(id),
   grow: ([k]) => ['long', 'temper', 'blaze', 'heir'].includes(k), usePower: () => true, order: ([ids, to], S) => Array.isArray(ids) && ids.length < 30 && isTo(to, S),
-  recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest))),
+  recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest)) && (!o.duty || ['home', 'job', 'stay'].includes(o.duty.k) && [-1, 0, 1].includes(o.duty.own) && fresh(o.duty.t))),
 };
-export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isArray(m.a) && CHECK[m.k](m.a, S) ? R[m.k](S, 1, ...m.a) : false; } catch { return false; } }
+// 下指令：派兵時順便記住是玩家交代的，巡邏才不會把人叫走（auto.js）
+const give = (S, own, k, a) => { const ok = R[k](S, own, ...a); if (k === 'order') assign(S, own, ...a); return ok; };
+export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isArray(m.a) && CHECK[m.k](m.a, S) ? give(S, 1, m.k, m.a) : false; } catch { return false; } }
 
 const WHY = {
   nobroker: '配對服務沒有回應。先確認手機有網路，過幾分鐘再試一次。', noroom: '找不到這個房間。看一下房號有沒有打錯，還有對方的畫面是不是還停在房號那一頁。', full: '這個房間已經有人在玩了。', taken: '這個房號有人在用，再開一次就會換一個。',
@@ -86,7 +89,7 @@ export function createDuo(G) {
     Object.assign(S, N); if (Array.isArray(m.ev)) S.ev.push(...flip(m.ev)); if (Array.isArray(m.shots)) S.shots.push(...flip(m.shots));
   }
   D.tap = S => { if (!D.on || !D.host || !live) return; for (const e of S.ev) if (ev.length < 300) ev.push(e); for (const s of S.shots) if (!s.sent) { s.sent = true; if (shots.length < 60) { const { sent, ...o } = s; shots.push(o); } } }; // 畫面用掉事件之前，先留一份給客人
-  D.act = (k, ...a) => { const S = G.S, ok = R[k](S, 0, ...a); if (guest()) { S.ev.length = 0; if (ok !== false) L.send({ t: 'cmd', k, a }); } return ok; }; // 客人先自己照做一次，按下去馬上有反應；真正的結果以房主為準
+  D.act = (k, ...a) => { const S = G.S, ok = give(S, 0, k, a); if (guest()) { S.ev.length = 0; if (ok !== false) L.send({ t: 'cmd', k, a }); } return ok; }; // 客人先自己照做一次，按下去馬上有反應；真正的結果以房主為準
   D.hold = () => D.on && live && !G.S.over && (cut || away || !ready || !mineReady);
   D.frame = dt => { // 每一格都會叫；回傳 true＝這支不用自己算規則
     if (!D.on || !live) return false; if (!mineReady && !G.cine) { mineReady = true; L.send({ t: 'ready' }); } banner();

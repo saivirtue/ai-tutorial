@@ -243,7 +243,7 @@ export function order(S, own, ids, to) {
 }
 
 // 收回剛下的命令：L 是下令前記下來的樣子
-export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest }); } }
+export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest, duty: o.duty ? { k: o.duty.k, own: o.duty.own, t: o.duty.t } : null }); } }
 
 // ---------- 模擬 ----------
 function spawn(S, own, k, at) {
