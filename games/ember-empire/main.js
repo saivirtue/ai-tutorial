@@ -84,7 +84,7 @@ function events() {
       case 'born': if (mine && q) { sound.jing('born', .6); toast(`${who(q)}帶${R.UNIT[q.k].n}報到，${seen.born ? `個性${R.TRAIT[q.trait].n}` : '會自己去巡邏；點他就能改派'}`, 'good', q); seen.born = 1; } break;
       case 'quench': if (mine) { sound.play('hiss', .55, 1, 3); sound.jing('alarm', .7, 14); toast(`${place(s)}的火被潑水了！`, 'bad', s); } break;
       case 'gnaw': if (mine) { sound.play('whisper0', .5, 1, 3); toast(`黑影在啃${place(s)}的火`, 'night', s); } break;
-      case 'out': { const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
+      case 'out': { if (!e.dark) V.gags.won(S, 1 - e.own, s); const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
       case 'cut': if (!seen['c' + e.id + Math.floor(S.t / 8)]) { seen['c' + e.id + Math.floor(S.t / 8)] = 1; if (mine) toast(`${place(s)}斷線了，火會慢慢熄`, 'bad', s); else toast(`${foeN()}的${place(s)}斷線了`, 'good', s); rec(`${mine ? '我方' : foeN()} ${s.id} 斷線`); } break;
       case 'relink': if (mine) toast(`${place(s)}接回來了`, 'good', s); break;
       case 'wdie': if (mine) toast('點火人在路上被殺了', 'bad', s); break;
@@ -106,7 +106,7 @@ function events() {
       case 'smash': if (R.visible(S, { own: e.own, x: e.x, z: e.z })) { V.wave(e.x, e.z, 4.5, 0xff8ac0, .35); V.burst(e.x, .4, e.z, 5, 0xc8a090, 4, .3); } break;
       case 'drain': if (mine) { sound.jing('alarm', .7, 14); toast(`${R.UNIT.hbone.n}在吸${place(s)}的火！`, 'bad', s); } else if (!seen.drain) { seen.drain = 1; toast(`${R.UNIT.hbone.n}在吸他們的火了`, 'good', s); } break;
       case 'hero': toast(mine ? `${q.name}回來了` : `${foeN()}的${q.name}回來了`, mine ? 'good' : 'bad', mine ? q : undefined); break;
-      case 'rise': V.burst(R.site(S, e.at2).x, 1, R.site(S, e.at2).z, 22, 0x54e07a, 4, .4); if (mine && q) toast(`${who(q)}從墓穴爬起來了`, 'good', q); else if (!seen.rise) { seen.rise = 1; toast('敵人的墓穴會讓倒下的人爬起來，先滅掉它', 'bad', R.site(S, e.at2)); } break;
+      case 'rise': V.gags.rise(e.id); V.burst(R.site(S, e.at2).x, 1, R.site(S, e.at2).z, 22, 0x54e07a, 4, .4); if (mine && q) toast(`${who(q)}從墓穴爬起來了`, 'good', q); else if (!seen.rise) { seen.rise = 1; toast('敵人的墓穴會讓倒下的人爬起來，先滅掉它', 'bad', R.site(S, e.at2)); } break;
       case 'raise': V.burst(e.x, .5, e.z, 14, 0x54e07a, 3, .4); if (!seen.raise) { seen.raise = 1; toast(`${S.fac[0] === 'bone' ? '你的骷髏' : '骷髏'}把倒下的人補進隊伍了`, '', e); } break;
       case 'fade': toast('燒太久了，兩邊的大篝火都會越來越弱，黑影也會來啃', 'night'); rec('大篝火開始變弱'); break;
       case 'loot2': if (mine) toast('獸人搶到一批木柴、鐵和餘燼', 'good', s); break;
@@ -371,7 +371,7 @@ load.addEventListener('pointerdown', () => sound.init(pref.me)); load.addEventLi
 
 try {
   $('ver0').textContent = 'v' + VERSION; load.querySelector('span').textContent = '正在生火';
-  V = new View(cv); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
+  V = new View(cv); V.gags.sfx = (n, v, r) => sound.play(n, v, r, .4); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
   await V.load(k => { $('load').querySelector('b').style.width = k * 100 + '%'; });
   toTitle(); const back = duo.resume(); if (back || duo.invited() || location.hash === '#test' || matchMedia('(prefers-reduced-motion:reduce)').matches) load.remove(); else { setTimeout(landed, SPLASH * 1000 + 800); splash = { t: performance.now(), zoom: V.zoom, z: V.at.z }; document.body.classList.add('splash'); load.classList.add('film'); load.querySelector('span').textContent = '點一下跳過'; } if (!back && duo.invited()) duo.menu(); if (location.hash !== '#test') requestAnimationFrame(loop);
   if (location.hash === '#test' || globalThis.EMBER_BROKER) Object.assign(window, { T: { R, V, ui, frame, advance, refresh, tap, hit, start, think, newMind, send, patrol, get S() { return S; }, set S(v) { S = v; } } }); // 自動測試用：自己控制時間
