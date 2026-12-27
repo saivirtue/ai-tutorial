@@ -5,6 +5,7 @@
 import * as THREE from './vendor/three.bundle.js';
 import { model, prop } from './models.js';
 import * as R from './rules.js';
+import { WALL, mid, closest } from './walls.js';
 const { GLTFLoader, cloneSkinned } = THREE;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
 // 火的顏色：守火人 橙→藍→白；骷髏一直是鬼火綠、獸人一直是洋紅，只是越來越亮，才不會認錯
@@ -29,7 +30,7 @@ function gear(k) {
   if (k === 'horc') { add(cyl(.13, .15, 4.4, 6), 3, [1.5, 2.6, .5], [.12, 0, -.12]); add(box(2.2, 1.25, 1.25), 4, [1.75, 4.6, .75], [.12, 0, -.12]); for (const x of [-1, 1]) add(box(.22, 1.45, 1.45), 5, [1.75 + x * .8, 4.6 - x * .1, .75], [.12, 0, -.12]); add(cyl(.07, .07, 5.4, 5), 3, [-.7, 2.9, -.8]); add(slab([[0, 0], [-1.7, -.15], [-1.4, -.8], [-1.7, -1.5], [0, -1.7]], .06), 11, [-.7, 5.5, -.8]); for (const x of [-1, 1]) add(new THREE.ConeGeometry(.24, 1, 5), 12, [x * 1, 3, 0], [0, 0, -x * .8]); }
   return o;
 }
-const LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
+const WALL_T = WALL.time, LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
 
 export class View {
   constructor(cv) {
@@ -44,7 +45,7 @@ export class View {
     this.lm = new Float32Array(LX * LZ * 4); this.lb = new Uint8Array(LX * LZ * 4); this.lt = new THREE.DataTexture(this.lb, LX, LZ); this.lt.minFilter = this.lt.magFilter = THREE.LinearFilter; this.lt.needsUpdate = true;
     this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 } };
     this.mat = this.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
-    this.squads = new Map(); this.sites = {}; this.parts = []; this.shotL = []; this.waves = []; this.dead = []; this.dirt = 0; this.night = 0;
+    this.squads = new Map(); this.walls = new Map(); this.sites = {}; this.parts = []; this.shotL = []; this.waves = []; this.dead = []; this.dirt = 0; this.night = 0;
     this.initFx(); this.land();
   }
   // 換地圖：地面、路、樹、地景重做
@@ -158,7 +159,7 @@ export class View {
     const cx = x + LX / 2, cz = z + LZ / 2, x0 = Math.max(0, cx - r | 0), x1 = Math.min(LX - 1, Math.ceil(cx + r)), z0 = Math.max(0, cz - r | 0), z1 = Math.min(LZ - 1, Math.ceil(cz + r)), a = this.lm, ir = 1 / (r * r);
     for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const d = ((i + .5 - cx) ** 2 + (j + .5 - cz) ** 2) * ir; if (d >= 1) continue; const f = (1 - d) * (1 - d) * k, o = (j * LX + i) * 4; a[o] += col.r * f; a[o + 1] += col.g * f; a[o + 2] += col.b * f; a[o + 3] = Math.max(a[o + 3], f); }
   }
-  reset() { this.land(); for (const v of this.squads.values()) v.m.forEach(c => this.drop(c)); this.squads.clear(); this.dead.forEach(c => this.drop(c)); this.dead = []; this.parts = []; this.shotL = []; this.waves = []; for (const k in this.sites) { this.sites[k].m?.removeFromParent(); } this.sites = {}; }
+  reset() { this.land(); for (const v of this.squads.values()) v.m.forEach(c => this.drop(c)); this.squads.clear(); this.dead.forEach(c => this.drop(c)); this.dead = []; this.parts = []; this.shotL = []; this.waves = []; for (const m of this.walls.values()) m.removeFromParent(); this.walls.clear(); for (const k in this.sites) { this.sites[k].m?.removeFromParent(); } this.sites = {}; }
   frame(S, dt, ui) {
     const T = this.U.uT.value += dt, c1 = this._c ||= new THREE.Color(), M = this._m ||= new THREE.Matrix4(), Q = this._q ||= new THREE.Quaternion(), Y = V(0, 1, 0);
     this.night = lerp(this.night, S.cyc.night ? 1 : 0, 1 - Math.exp(-dt * 1.4)); const N = this.night, du = S.cyc.warned ? .35 : 0;
@@ -182,6 +183,11 @@ export class View {
       if (S.t - s.hurt < 1 && Math.random() < dt * 14) this.dot(s.x + Math.random() - .5, 1, s.z + Math.random() - .5, 0, 2.5, 0, 1.2, .9, 0x384450);
       if (!s.linked) this.dc.put([s.x, .09, s.z, 7], [1, .2, .1, .4 + .4 * Math.sin(T * 7)], [1, 0, 7, 0]);
     }
+    // 城牆：蓋的時候從地上升起來，被拆就越來越矮
+    for (const w of S.walls) { const key = w.id + w.site + w.own, s = R.site(S, w.site); let m = this.walls.get(key); if (!m) { m = new THREE.Mesh(model(s.type === 'home' ? 'wallh' : 'wall', FI[S.fac[w.own]]), this.mat); m.position.set(s.x, 0, s.z); m.rotation.y = w.own ? Math.PI : 0; m.castShadow = true; m.h = 0; this.scene.add(m); this.walls.set(key, m); }
+      const h = w.busy > 0 ? .15 + .85 * (1 - w.busy / WALL_T) : .45 + .55 * w.hp / w.max; if (Math.abs(h - m.h) > .04) { m.h = h; this.r.shadowMap.needsUpdate = true; } m.scale.y = h;
+      if ((w.busy > 0 || S.t - w.hurt < 1) && Math.random() < dt * 16) { const p = w.busy > 0 ? w.pts[Math.random() * 7 | 0] : closest(w, S.squads.find(q => S.t - (q.ram ?? -9) < 1.2 && closest(w, q).d < 6) || mid(w)); this.dot(p.x + Math.random() - .5, 1, p.z + Math.random() - .5, (Math.random() - .5) * 3, 2.5, (Math.random() - .5) * 3, .8, .4, 0xb09a80, 7); } }
+    for (const [id, m] of this.walls) if (!S.walls.some(w => w.id + w.site + w.own === id)) { m.removeFromParent(); this.walls.delete(id); this.r.shadowMap.needsUpdate = true; }
     // 據點連線
     for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), both = a.own >= 0 && a.own === b.own, L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
       if (both) { const on = a.linked && b.linked; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
@@ -202,7 +208,7 @@ export class View {
       if (R.isHero(q)) this.aura(S, q, v.m[0], T, dt, c1); c1.setHex(RING[S.fac[q.own]]); this.dc.put([q.x, .08, q.z, 4.4], [c1.r, c1.g, c1.b, sel ? .28 : .1], [3, 0, 4.4, 0]); this.dc.put([q.x, .09, q.z, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4], sel ? [1, .97, .85, 1] : [c1.r, c1.g, c1.b, .75], [1, 0, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4, 0]);
       const lug = R.power(S, q.own, 'orc'); this.light(q.x, q.z, lug ? 8 : 5.5, c1.setHex(RING[S.fac[q.own]]), lug ? .8 : q.own ? .14 : .36); if (lug) for (const c of v.m) this.fl.put([c.x, 2.3, c.z, 1.2], [c1.r, c1.g, c1.b, .3]); // 扛火：每個人頭上一把火
       if (q.act === 'cast' && Math.random() < dt * 26) { const s = R.site(S, q.to.site || 'o'), a = v.m[Math.random() * v.m.length | 0]; if (a) { const k = 1.7; this.dot(a.x, 1.7, a.z, (s.x - a.x) * k, 1.6, (s.z - a.z) * k, .62, .6, 0x4aa8e8, 4); } }
-      if (sel || ui.last?.has(q.id)) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to.cap ? S.caps.find(c => c.id === q.to.cap) || q : q.to, L = R.dist(q, t); if (L > 5) this.dc.put([(q.x + t.x) / 2, .12, (q.z + t.z) / 2, L - 2], [1, .95, .8, .55], [2, -Math.atan2(t.z - q.z, t.x - q.x), .5, L / 2]); } }
+      if (sel || ui.last?.has(q.id)) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to.cap ? S.caps.find(c => c.id === q.to.cap) || q : q.to.wall ? closest(S.walls.find(w => w.id === q.to.wall) || { pts: [q, q] }, q) : q.to; let a = q; for (const b of q.nav ? [...q.nav.L.slice(0, -1), t] : [t]) { const L = R.dist(a, b); if (L > (b === t && a === q ? 5 : 1)) this.dc.put([(a.x + b.x) / 2, .12, (a.z + b.z) / 2, L - (b === t ? 2 : 0)], [1, .95, .8, .55], [2, -Math.atan2(b.z - a.z, b.x - a.x), .5, L / 2]); a = b; } } }
     let tn = 0; for (const w of S.workers) { const v = upd(w, 'work' + S.fac[w.own], 1); walk({ ...w, foe: 0 }, v, 1); if (!v.vis) continue; const c = v.m[0]; c1.setHex(fire(S, w.own)); this.torch.setMatrixAt(tn++, M.makeTranslation(c.x + .45, .9, c.z + .2)); this.fl.put([c.x + .45, 1.95, c.z + .2, .75], [c1.r, c1.g, c1.b, .3]); this.light(c.x, c.z, 5, c1, .5); if (w.prog) { this.fl.put([R.site(S, w.to).x, .2, R.site(S, w.to).z, 1.7 * w.prog / R.BUILD_T], [c1.r, c1.g, c1.b, .5]); } }
     this.torch.count = tn; this.torch.instanceMatrix.needsUpdate = true;
     let wn = 0; for (const c of S.caps) { const v = upd({ ...c, own: 2 }, c.k + c.fac, 1); walk({ ...c, foe: 0, act: 'idle', face: .3 }, v, 1); v.m[0].root.rotation.x = .3; v.m[0].root.position.y = -.25; this.white.setMatrixAt(wn++, M.makeTranslation(c.x + .9, 0, c.z - .2)); this.dc.put([c.x, .09, c.z, 3.4], [1, .96, .84, .6 + .3 * Math.sin(T * 4)], [1, 0, 3.4, 0]); this.light(c.x, c.z, 4, c1.setHex(0xfff0d8), .35); }

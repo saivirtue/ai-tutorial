@@ -18,9 +18,9 @@ const pack = S => { const { ev, shots, idx, seed, uses, ...o } = S; return o; },
 export function unpack(m) { const S = flip(m); S.idx = Object.fromEntries(S.sites.map((s, i) => [s.id, i])); S.ev = []; S.shots = []; S.seed = 1; S.uses = [[], []]; return S; }
 
 // ---------- 客人下的指令：房主檢查過才執行 ----------
-const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeof t === 'object' && (isSite(t.site) || S.relics.some(r => r.id === t.relic) || S.caps.some(c => c.id === t.cap) || fresh(t.x) && fresh(t.z));
+const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeof t === 'object' && (isSite(t.site) || S.relics.some(r => r.id === t.relic) || S.caps.some(c => c.id === t.cap) || S.walls.some(w => w.id === t.wall) || fresh(t.x) && fresh(t.z));
 const CHECK = {
-  light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id),
+  light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id), buildWall: ([id]) => isSite(id),
   grow: ([k]) => ['long', 'temper', 'blaze', 'heir'].includes(k), usePower: () => true, order: ([ids, to], S) => Array.isArray(ids) && ids.length < 30 && isTo(to, S),
   recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest))),
 };

@@ -1,6 +1,7 @@
 // 電腦怎麼想：每隔一小段時間看一次局面，用跟玩家一樣的指令下令。
 // style：'smart'＝電腦對手；模擬時也拿來代打玩家（'casual' 是比較散漫的打法，'mash' 是亂按）
 import * as R from './rules.js';
+import { WALL, canWall, buildWall } from './walls.js';
 const { dist, site } = R;
 const rand = Math.random;
 export function newMind(style = 'smart') { return { style, t: 0, next: 0, plan: null, wait: 45 }; }
@@ -35,6 +36,10 @@ export function think(S, own, M, dt) {
   }
   // 戰營：隊伍旁邊有冷火堆、離家又遠，就地蓋一座當前線
   if (orc && p.wood >= R.buildCost(S, own)) { const hm = site(S, R.homeId(own)), s = S.sites.filter(s => dist(s, hm) > 34 && R.canPut(S, own, s, 'warcamp') && !S.workers.some(w => w.to === s.id) && !en.some(e => dist(e, s) < 6)).sort((x, y) => dist(y, hm) - dist(x, hm))[0]; if (s) R.light(S, own, s.id, 'warcamp'); }
+  // 築牆：木柴和鐵有剩，就護住最靠前、斷了最痛的那座
+  if (M.style === 'smart' && S.t > [240, 170, 110][hard] && p.wood > R.buildCost(S, own) + WALL.wood * .6 && p.iron > WALL.iron + 45 && !S.cyc.warned) {
+    const w = mine.filter(s => canWall(S, own, s.id)).map(s => ({ s, v: R.behind(S, s.id).length * 2 + (s.type === 'beacon' ? 12 : s.type === 'home' ? S.t / 150 : 0) - Math.min(...his.map(h => dist(h, s))) * .12 + rand() })).sort((x, y) => y.v - x.v)[0]; if (w && w.v > 0) buildWall(S, own, w.s.id);
+  }
   // 大燈塔：白焰、資源夠、局面穩就把最靠後的瞭望塔改建
   if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > 570 && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
     const hm = site(S, R.homeId(own)), t = mine.filter(s => R.canBeacon(S, own, s)).sort((x, y) => dist(x, hm) - dist(y, hm))[0];
