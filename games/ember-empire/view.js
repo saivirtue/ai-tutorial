@@ -193,7 +193,7 @@ export class View {
       if (both) { const on = a.linked && b.linked; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
       const flip = both && R.dist(a, R.site(S, R.homeId(a.own))) > R.dist(b, R.site(S, R.homeId(a.own))) ? Math.PI : 0; this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
     // 隊伍、點火人、黑影
-    const live = new Set(), upd = (e, kind, n) => { live.add(e.id); let v = this.squads.get(e.id); if (!v) { v = { m: [], kind, x: e.x, z: e.z }; this.squads.set(e.id, v); }
+    const live = new Set(), upd = (e, kind, n) => { live.add(e.id); let v = this.squads.get(e.id); if (v && v.kind !== kind) { v.m.forEach(c => this.drop(c)); v = null; } if (!v) { v = { m: [], kind, x: e.x, z: e.z }; this.squads.set(e.id, v); }
       const vis = e.own === 2 || this.all || R.visible(S, e); v.vis = vis; while (v.m.length < n) { const c = this.char(kind); c.i = v.m.length; c.x = e.x + (Math.random() - .5) * 2; c.z = e.z + (Math.random() - .5) * 2; c.face = e.face || 0; v.m.push(c); } while (v.m.length > n) { const c = v.m.pop(); vis ? this.kill(c) : this.drop(c); } return v; };
     const foe = id => S.squads.find(q => q.id === id) || S.shadows.find(q => q.id === id) || S.workers.find(q => q.id === id);
     const walk = (e, v, n) => { const f = e.foe ? foe(e.foe) : null, mel = f && e.act === 'hit' && e.k !== 'bow' && e.k !== 'snuff', ca = Math.cos(e.face || 0), sa = Math.sin(e.face || 0);

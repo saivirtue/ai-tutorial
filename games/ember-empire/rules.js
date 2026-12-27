@@ -381,6 +381,8 @@ export function step(S, dt) {
       if (f) { chat(S, q, 'help'); walk(S, q, f, U.speed, dt); continue; }
     }
     if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); walk(S, q, pl, U.speed, dt); continue; } }
+    // 連線對戰：位子被先到的隊友站走了，就站在旁邊，不要一直在原地跑（單人的難度是照舊的走法調的，先不動）
+    if (S.pvp && gd < 5 && !q.to.relic && !q.to.cap && !q.to.wall && S.squads.some(o => o !== q && o.own === q.own && o.mode === 'hold' && dist(o, q) < 2.3 && dist(o, g) < gd && dist(o, g) < 2)) { q.mode = 'hold'; continue; }
     if (walk(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold';
   }
   // --- 黑影：啃據點的火，也咬人 ---
