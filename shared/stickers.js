@@ -36,6 +36,7 @@ var TROPHIES = {
   "robot-all":                  "🏆 程式小大師",
   "robot-loop":                 "🏆 重複魔法師",
   "robot-abc":                  "🏆 會拼英文的機器人",
+  "dungeon-all":                "🏆 地下城勇者",
   "zhuyin-full":                "🏆 注音小達人",
   "zhuyin-whole":               "🏆 拼音高手",
   "zhuyin-hanzi":               "🏆 國字小達人",

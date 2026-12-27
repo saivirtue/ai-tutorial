@@ -1,0 +1,206 @@
+/* 機器人地圖和排指令的樣子：指令小機器人、機器人地下城共用
+   （程式在 shared/robot-map.js；各遊戲自己的東西寫在自己的頁面裡） */
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  overflow: auto;
+}
+
+#title {
+  font-size: clamp(24px, 4vw, 40px);
+  font-weight: bold;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+
+#playfield {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+}
+
+.hidden { display: none !important; }
+
+/* ===== 選關按鈕 ===== */
+.level-btn {
+  position: relative;
+  min-width: 68px;
+  padding: 12px 8px;
+  font-size: 30px;
+}
+
+.level-btn .got { position: absolute; top: -12px; right: -8px; font-size: 26px; }
+.level-btn.next { outline: 5px solid var(--star); animation: next-pulse 1.2s ease-in-out infinite; }
+
+@keyframes next-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+#play { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* ===== 地圖 ===== */
+/* 寬高由 JS 依每一關的地圖算出來（地圖大小、形狀每關不同） */
+#grid {
+  position: relative;
+  display: grid;
+  background: #244a2c;
+  border-radius: 16px;
+  padding: 6px;
+  gap: 6px;
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
+}
+
+.cell {
+  background: #3e7a49;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: inherit;   /* 大小跟著 #grid 走（由 JS 依地圖大小算） */
+}
+
+/* 這一格沒有地板——地圖就不會是方方正正的一塊 */
+.cell.void {
+  background: transparent;
+}
+
+/* 機器人蓋在格子上面，用 transform 移動才有滑順的動畫 */
+#robot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: inherit;   /* 跟格子一樣大 */
+  transition: transform 0.45s ease;
+  z-index: 5;
+  pointer-events: none;
+}
+
+#robot .bot { display: block; }
+#robot .hop { animation: hop 0.5s ease; }
+
+@keyframes hop {
+  50% { transform: translateY(-0.7em) scale(1.25); }
+}
+
+/* ===== 指令區 ===== */
+#controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(94vw, 480px);
+}
+
+#queue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-content: flex-start;
+  min-height: 56px;
+  width: 100%;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 16px;
+  padding: 8px;
+}
+
+#queue .hint {
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 18px;
+  align-self: center;
+  margin: auto;
+}
+
+.cmd-chip {
+  position: relative;
+  font-size: 36px;
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+
+/* 指令方塊右上角的小 ✕，提示「點一下可以刪掉」 */
+.cmd-chip .x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 14px;
+  font-weight: bold;
+  border-radius: 999px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cmd-chip.running {
+  background: var(--star);
+  transform: scale(1.15);
+}
+
+#block-count { font-size: 20px; line-height: 1.8; }
+#block-count.full { color: var(--star); font-weight: bold; }
+
+.cmd-buttons, .action-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.cmd-buttons .big-btn {
+  font-size: 34px;
+  padding: 12px 22px;
+  line-height: 1.2;
+}
+
+.action-buttons .big-btn { font-size: 24px; padding: 10px 20px; line-height: 1.7; }
+
+/* 有連上鏡頭時才出現的提示條 */
+#hand-bar {
+  font-size: 16px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 999px;
+  padding: 6px 16px;
+  color: var(--star);
+  text-align: center;
+}
+
+#hand-bar[hidden] { display: none; }
+
+#message {
+  font-size: 22px;
+  min-height: 1.9em;
+  line-height: 1.9;
+  font-weight: bold;
+  color: var(--star);
+  text-align: center;
+}
+
+.home-link {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 18px;
+  text-decoration: none;
+}
+
+.link-btn { background: none; border: none; cursor: pointer; line-height: 1.9; }
+
+/* 手機直拿：四個方向要排在同一排 */
+@media (max-width: 500px) {
+  .cmd-buttons { gap: 8px; }
+  .cmd-buttons .big-btn { font-size: 28px; padding: 10px 0; width: 21vw; }
+  .action-buttons .big-btn { font-size: 21px; padding: 8px 14px; }
+  #message { font-size: 19px; }
+}

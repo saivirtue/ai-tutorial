@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, target-densitydpi=device-dpi">
+  <title>機器人地下城</title>
+  <link rel="stylesheet" href="../../shared/style.css">
+  <link rel="stylesheet" href="../../shared/robot-map.css">
+  <style>
+    body { background: #231c3d; }
+
+    /* ===== 選樓層：從上往下，越下面越難 ===== */
+    #floors {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      width: min(92vw, 520px);
+      margin: auto 0;
+    }
+
+    #floors .level-btn {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 18px;
+      font-size: clamp(22px, 3.4vh, 30px);
+      line-height: 1.9;
+      text-align: left;
+    }
+
+    #floors .icon { font-size: 1.4em; line-height: 1.2; }
+    #floors .part { margin-left: auto; font-size: 1.2em; line-height: 1.2; }
+
+    /* ===== 要找的東西 ===== */
+    #target {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: inherit;
+      font-size: clamp(38px, 7.5vh, 64px);
+      font-weight: bold;
+      line-height: 1.5;
+      background: #fff6d8;
+      color: #4a2c00;
+      border: none;
+      border-radius: 20px;
+      padding: 0 24px;
+      cursor: pointer;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    #target .zy { line-height: 1.7; }
+    #target .zy rt { color: #a14b00; font-size: 0.42em; }
+    #target .arrow { font-size: 0.7em; margin: 0 0.3em; }
+    #target .blank { color: #d43a3a; }
+    #target .speaker { font-size: 0.5em; }
+
+    /* 算式的圓點：走錯一次才出現 */
+    .dots {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 5px;
+      background: rgba(0, 0, 0, 0.3);
+      border-radius: 14px;
+      padding: 8px 12px;
+    }
+
+    .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--star); }
+    .dot.second { background: #5fb4ff; }
+    .dot.gone { background: transparent; border: 3px dashed rgba(255, 255, 255, 0.45); }
+
+    /* 走對一間就亮一顆寶石 */
+    #gems { font-size: 0.8em; margin-left: 10px; letter-spacing: 2px; }
+    #gems .off { opacity: 0.3; filter: grayscale(1); }
+
+    /* ===== 地圖：地下城的顏色 ===== */
+    #grid { background: #15102a; }
+    .cell { background: #4b4272; }
+
+    .door {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      background: #fff6d8;
+      color: #2b1a00;
+      font-weight: bold;
+      line-height: 1;
+      border: 0.1em solid #b0702a;
+      border-bottom-width: 0.16em;
+      border-radius: 0.6em 0.6em 0.15em 0.15em;   /* 上面圓圓的，看起來像一扇門 */
+      box-shadow: 0 0 0.4em rgba(255, 200, 90, 0.7);
+      font-size: 1.12em;
+    }
+
+    .door.number { font-size: 1em; }
+    .door.open { background: #15102a; box-shadow: none; animation: star-pop 0.4s ease; }
+    .door.open.win { background: var(--good); }
+
+    /* ===== 魔王 ===== */
+    #boss { display: flex; align-items: center; gap: 12px; font-size: clamp(40px, 8vh, 66px); line-height: 1.1; }
+    #boss .hearts { font-size: 0.5em; letter-spacing: 3px; }
+    #boss .hearts .off { opacity: 0.25; filter: grayscale(1); }
+    #boss .dragon { display: inline-block; }
+
+    #quest { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 22px; }
+
+    /* ===== 零件（跳、衝）：先按零件，再按方向 ===== */
+    #block-count { white-space: nowrap; }
+    #part-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+    #parts { display: flex; gap: 12px; justify-content: center; }
+    #parts .big-btn { font-size: 26px; padding: 6px 24px; line-height: 1.8; }
+    #parts .on { background: var(--star); color: #4a2c00; outline: 5px solid #fff; }
+    #parts .on .zy rt, #parts .on rt { color: #4a2c00; }
+    #parts .next { outline: 5px solid var(--star); animation: next-pulse 1.2s ease-in-out infinite; }
+
+    .cmd-chip .part-icon { font-size: 0.8em; }
+
+    /* 手機：題目、地圖、按鈕要在同一個畫面裡，不用捲來捲去 */
+    @media (max-width: 500px), (max-height: 500px) {
+      body { gap: 6px; padding: 8px; }
+      #title { font-size: 22px; line-height: 1.8; }
+      #target { font-size: 32px; padding: 0 14px; gap: 8px; }
+      #boss { font-size: 34px; gap: 6px; }
+      #boss .hearts { letter-spacing: 0; }
+      #quest { gap: 6px 12px; }
+      #play { gap: 6px; }
+      #playfield { gap: 10px; }
+      #controls { gap: 8px; }
+      #queue { min-height: 48px; padding: 6px; }
+      .cmd-chip { font-size: 26px; padding: 4px 9px; }
+      #block-count { font-size: 17px; }
+      #part-row { gap: 10px; }
+      .dots { gap: 4px; padding: 6px 10px; }
+      .dot { width: 14px; height: 14px; }
+      #parts .big-btn { font-size: 21px; padding: 3px 18px; }
+      .cmd-buttons { flex-wrap: nowrap; }
+      .cmd-buttons .big-btn { font-size: 26px; padding: 8px 0; width: min(21vw, 90px); }
+      .action-buttons { flex-wrap: nowrap; }
+      .action-buttons .big-btn { font-size: 20px; padding: 6px 18px; }
+      #undo-btn span { display: none; }        /* 只留 ⌫，三顆按鈕才排得進一排 */
+    }
+
+    /* 手機橫拿：左邊整塊都是地圖，題目和按鈕疊在右邊 */
+    @media (orientation: landscape) and (max-height: 500px) {
+      #play:not(.hidden) { display: grid; grid-template-columns: auto 390px; column-gap: 14px; row-gap: 4px; align-content: center; min-height: calc(100vh - 16px); }
+      #playfield { display: contents; }
+      #grid { grid-column: 1; grid-row: 1 / span 4; align-self: center; justify-self: center; }
+      #hand-bar, #quest, #message, #controls { grid-column: 2; width: 390px; }
+      #message { font-size: 17px; }
+      .playing #title { display: none; }
+      #floors { gap: 6px; }
+      #floors .level-btn { font-size: 19px; line-height: 1.6; padding: 4px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="title"></div>
+
+  <!-- 選樓層 -->
+  <div id="floors"></div>
+
+  <!-- 玩一間 -->
+  <div id="play" class="hidden">
+    <div id="hand-bar" hidden>🖐️ 鏡頭開著！朝上下左右揮手排指令，手往前揮＝執行</div>
+    <div id="quest">
+      <div id="boss" class="hidden"></div>
+      <button id="target" onclick="hearTarget()"></button>
+      <div id="help" class="hidden"></div>
+    </div>
+    <div id="message"></div>
+
+    <div id="playfield">
+      <div id="grid"></div>
+
+      <div id="controls">
+        <div id="queue"></div>
+        <div id="part-row">
+          <div id="block-count" class="hidden"></div>
+          <div id="parts" class="hidden"></div>
+        </div>
+
+        <div class="cmd-buttons">
+          <button class="big-btn blue" onclick="addCommand('up')">⬆️</button>
+          <button class="big-btn blue" onclick="addCommand('down')">⬇️</button>
+          <button class="big-btn blue" onclick="addCommand('left')">⬅️</button>
+          <button class="big-btn blue" onclick="addCommand('right')">➡️</button>
+        </div>
+
+        <div class="action-buttons">
+          <button class="big-btn green" id="run-btn" onclick="runProgram()" data-zy="▶️ 執[ㄓˊ]行[ㄒㄧㄥˊ]！"></button>
+          <button class="big-btn blue" id="undo-btn" onclick="undoCommand()">⌫<span data-zy=" 退[ㄊㄨㄟˋ]一[ㄧˊ]步[ㄅㄨˋ]"></span></button>
+          <button class="big-btn gray" onclick="clearQueue()">🗑️</button>
+        </div>
+
+        <button class="home-link link-btn" id="floors-btn" onclick="showFloors()" data-zy="⬅ 選[ㄒㄩㄢˇ]樓[ㄌㄡˊ]層[ㄘㄥˊ]"></button>
+      </div>
+    </div>
+  </div>
+
+  <a class="home-link" id="home-link" href="../../" data-zy="⬅ 回[ㄏㄨㄟˊ]遊[ㄧㄡˊ]戲[ㄒㄧˋ]樂[ㄌㄜˋ]園[ㄩㄢˊ]">⬅ 回遊戲樂園</a>
+
+  <script src="../../shared/game-utils.js"></script>
+  <script src="../../shared/voice-pack.js"></script>
+  <script src="../../shared/speech.js"></script>
+  <script src="../../shared/stickers.js"></script>
+  <script src="../../shared/vision-client.js"></script>
+  <script src="../../shared/zhuyin.js"></script>
+  <script src="../../shared/progress.js"></script>
+  <script src="../../shared/english-exam.js"></script>
+  <script src="../../shared/robot-map.js"></script>
+  <script src="floors.js"></script>
+  <script src="questions.js"></script>
+  <script>
+    /* 機器人地下城
+       ────────────────────────────────────────────────
+       沒有跳出來的考卷：上面寫著要找什麼，地圖上有三扇門，
+       他排指令把機器人開到哪一扇，就是回答哪一個。
+       走錯門不扣分：跑出一隻青蛙說「這是免費的免」，機器人回起點再找。
+
+       大人可以幫忙點，他負責唸指令：沒有倒數計時，指令排成一排，
+       按執行之前可以一起檢查。
+
+       地圖和零件在 floors.js，題目在 questions.js，
+       怎麼畫地圖在 shared/robot-map.js（跟指令小機器人共用）。
+
+       最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
+       「最外層 let/const」有相容性 bug（函式讀不到）。 */
+
+    var MAX_COMMANDS = 20;                 // 沒寫 limit 的房間最多排幾個
+    var STEP_MS = 600;                     // 走一步多久
+    var NEXT_ROOM_MS = 1800;               // 走對了至少停多久，讓他看清楚答案
+
+    // 上面多了題目，地圖要矮一點。手機橫拿時題目和按鈕都在右邊（見 CSS），地圖可以頂到底
+    mapSpace = function (wide, high) {
+      if (wide > high && high <= 500) return { w: wide - 420, h: high - 30 };
+      if (wide > 860) return { w: Math.min(wide - 540, 760), h: Math.min(high * 0.6, high - 230) };
+      return { w: wide * 0.92, h: high * 0.39 };
+    };
+
+    /* ===== 遊戲狀態 ===== */
+    var floorIndex = -1;                   // -1：在選樓層
+    var roomIndex = 0;
+    var kinds = [];                        // 這一層每一間考什麼
+    var map = null;                        // 這一間的地圖（可能左右翻過來）
+    var q = null;                          // 這一間的題目（questions.js）
+    var doors = {};                        // 地圖上的 "1" "2" "3" → 題目的哪一扇門
+    var wrongs = 0;                        // 這一間走錯幾次門
+    /* 排好的指令：{ dir: "up", part: "jump" }，沒有 part 就是走一步 */
+    var queue = [];
+    var part = null;                       // 按了「跳」或「衝」，等他按方向
+    var partUsed = false;                  // 新零件用過了沒（還沒用過就一直閃）
+    var running = false;
+    var runTicket = 0;                     // 每執行一次、每換一間就加一：舊的看到號碼變了就停
+    var talkTicket = 0;                    // 每講一段新的就加一，同樣的道理
+
+    var titleEl = document.getElementById("title");
+    var targetEl = document.getElementById("target");
+    var messageEl = document.getElementById("message");
+    var queueEl = document.getElementById("queue");
+    var countEl = document.getElementById("block-count");
+    var partsEl = document.getElementById("parts");
+    var helpEl = document.getElementById("help");
+    var bossEl = document.getElementById("boss");
+
+    /* ===== 過了哪幾層（存在這台裝置） ===== */
+
+    var CLEARED_KEY = "dungeonCleared";
+    var TROPHY = "dungeon-all";
+    var cleared = [];                      // 過關的樓層（從 0 開始）
+    try { cleared = JSON.parse(localStorage.getItem(CLEARED_KEY)) || []; } catch (e) {}
+
+    function isCleared(i) { return !!(getCollection().trophies || {})[TROPHY] || cleared.indexOf(i) >= 0; }
+    function isOpen(i) { return i === 0 || isCleared(i) || isCleared(i - 1); }
+
+    function markCleared(i) {
+      if (cleared.indexOf(i) < 0) cleared.push(i);
+      try { localStorage.setItem(CLEARED_KEY, JSON.stringify(cleared)); } catch (e) {}
+    }
+
+    /* ===== 說話 ===== */
+
+    // 一句接一句唸。中途又要講別的，剩下的就不唸了（也不會叫 onDone）
+    function talk(steps, onDone) {
+      const mine = ++talkTicket;
+      function next(i) {
+        if (mine !== talkTicket) return;
+        if (i >= steps.length) {
+          if (onDone) onDone();
+          return;
+        }
+        steps[i](function () { setTimeout(function () { next(i + 1); }, 150); });
+      }
+      next(0);
+    }
+
+    function setMessage(markup) { setZy(messageEl, markup || ""); }
+
+    // 畫面上寫什麼就唸什麼
+    function tell(markup) {
+      setMessage(markup);
+      talk([sayLine(markup)]);
+    }
+
+    function hearTarget() {
+      if (running) return;
+      playSound("click");
+      talk(q.hear || q.ask);
+    }
+
+    /* ===== 選樓層 ===== */
+
+    function showFloors() {
+      talkTicket++;
+      stopSpeaking();
+      runTicket++;
+      running = false;
+      floorIndex = -1;
+      map = null;
+      setZy(titleEl, "🏰 機[ㄐㄧ]器[ㄑㄧˋ]人[ㄖㄣˊ]地[ㄉㄧˋ]下[ㄒㄧㄚˋ]城[ㄔㄥˊ]");
+      document.getElementById("play").classList.add("hidden");
+      document.body.classList.remove("playing");
+      document.getElementById("home-link").classList.remove("hidden");
+      const holder = document.getElementById("floors");
+      holder.classList.remove("hidden");
+      holder.innerHTML = "";
+      let nextFound = false;
+      FLOORS.forEach(function (floor, i) {
+        const btn = document.createElement("button");
+        const open = isOpen(i);
+        const done = isCleared(i);
+        btn.className = "big-btn level-btn " + (done ? "green" : open ? "blue" : "gray");
+        btn.dataset.floor = i;
+        btn.innerHTML = "<span>" + (i + 1) + "</span>" +
+          '<span class="icon">' + (open ? floor.icon : "🔒") + "</span>" +
+          '<span class="zy">' + zy(floor.name) + "</span>" +
+          '<span class="part">' + (floor.gift ? (done ? PARTS[floor.gift].icon : "🎁") : "") + "</span>" +
+          (done ? '<span class="got">⭐</span>' : "");
+        if (open && !done && !nextFound) {
+          nextFound = true;
+          btn.classList.add("next");
+        }
+        btn.disabled = !open;
+        btn.onclick = function () { playSound("click"); startFloor(i); };
+        holder.appendChild(btn);
+      });
+    }
+
+    function startFloor(i) {
+      floorIndex = i;
+      kinds = currentFloor().rooms.map(function () { return currentFloor().kind; });
+      if (currentFloor().kind === "mix") kinds = shuffle(Object.keys(QUESTION_MAKERS));   // 四種各一次
+      partUsed = false;
+      document.getElementById("floors").classList.add("hidden");
+      document.getElementById("home-link").classList.add("hidden");
+      document.getElementById("play").classList.remove("hidden");
+      document.body.classList.add("playing");
+      loadRoom(0);
+    }
+
+    /* ===== 進一間房間 ===== */
+
+    function currentFloor() { return FLOORS[floorIndex]; }
+    function currentRoom() { return currentFloor().rooms[roomIndex]; }
+    function currentMap() { return map; }
+
+    // 左右翻過來：同一張地圖再玩一次，路就不一樣了
+    function flip(rows) {
+      const width = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+      return rows.map(function (r) {
+        while (r.length < width) r += TILE_VOID;
+        return r.split("").reverse().join("");
+      });
+    }
+
+    function loadRoom(index) {
+      roomIndex = index;
+      runTicket++;
+      running = false;
+      queue = [];
+      part = null;
+      wrongs = 0;
+      map = Math.random() < 0.5 ? flip(currentRoom().map) : currentRoom().map;
+      q = makeQuestion(kinds[index]);
+      const mixed = shuffle(q.doors);
+      doors = { "1": mixed[0], "2": mixed[1], "3": mixed[2] };
+
+      drawTitle();
+      drawBoss();
+      targetEl.innerHTML = "<span>" + q.show + '</span><span class="speaker">🔊</span>';
+      helpEl.classList.add("hidden");
+      drawMap(paintDoor);
+      drawParts();
+      drawQueue();
+      setMessage(q.task);
+
+      // 第一次用新零件：先說怎麼用，再出題
+      const teach = newPart();
+      if (teach) {
+        setMessage(PARTS[teach].how);
+        talk([sayLine(PARTS[teach].how)].concat([function (done) { setMessage(q.task); done(); }], q.ask));
+      } else {
+        talk(q.ask);
+      }
+    }
+
+    // 這一間要教的新零件（剛進這一層、還沒用過）
+    function newPart() {
+      const parts = currentFloor().parts;
+      const before = floorIndex > 0 ? FLOORS[floorIndex - 1].gift : null;
+      return before && parts.indexOf(before) >= 0 && !partUsed ? before : null;
+    }
+
+    function drawTitle() {
+      const total = currentFloor().rooms.length;
+      let gems = "";
+      if (!currentFloor().boss) {
+        for (let i = 0; i < total; i++) gems += '<span class="' + (i < roomIndex ? "on" : "off") + '">💎</span>';
+      }
+      titleEl.classList.add("zy");
+      titleEl.innerHTML = currentFloor().icon + " " + (floorIndex + 1) + "　" + zy(currentFloor().name) + '<span id="gems">' + gems + "</span>";
+    }
+
+    // 魔王有幾顆心就要走對幾扇門
+    function drawBoss() {
+      bossEl.classList.toggle("hidden", !currentFloor().boss);
+      if (!currentFloor().boss) return;
+      let hearts = "";
+      currentFloor().rooms.forEach(function (r, i) { hearts += '<span class="' + (i < roomIndex ? "off" : "on") + '">❤️</span>'; });
+      bossEl.innerHTML = '<span class="dragon">🐲</span><span class="hearts">' + hearts + "</span>";
+    }
+
+    function paintDoor(cell, tile) {
+      const door = doors[tile];
+      if (!door) return;
+      const el = document.createElement("span");
+      el.className = "door" + (/^\d+$/.test(door.html) ? " number" : "");
+      el.innerHTML = door.html;
+      el.dataset.correct = door.correct ? "1" : "0";     // 測試用
+      cell.appendChild(el);
+      // 直接點門：門不會開，告訴他要怎麼過去
+      cell.onclick = function () {
+        if (!running) tell("排[ㄆㄞˊ]指[ㄓˇ]令[ㄌㄧㄥˋ]，讓[ㄖㄤˋ]機[ㄐㄧ]器[ㄑㄧˋ]人[ㄖㄣˊ]走[ㄗㄡˇ]過[ㄍㄨㄛˋ]去[ㄑㄩˋ]！");
+      };
+    }
+
+    function goToStart() {
+      robot = findTile("S");
+      robotEl.style.transitionDuration = "";
+      placeRobot();
+    }
+
+    /* ===== 排指令 ===== */
+
+    function blockLimit() { return currentRoom().limit || MAX_COMMANDS; }
+
+    function noRoom() {
+      if (queue.length < blockLimit()) return false;
+      playSound("miss");
+      if (currentRoom().limit) {
+        tell("方[ㄈㄤ]塊[ㄎㄨㄞˋ]用[ㄩㄥˋ]完[ㄨㄢˊ]了[˙ㄌㄜ]！火[ㄏㄨㄛˇ]箭[ㄐㄧㄢˋ]一[ㄧˊ]次[ㄘˋ]可[ㄎㄜˇ]以[ㄧˇ]走[ㄗㄡˇ]很[ㄏㄣˇ]遠[ㄩㄢˇ]喔[ㄛ]！");
+      }
+      return true;
+    }
+
+    // 「跳」「衝」：先按零件，再按方向；再按一次零件就取消
+    function choosePart(id) {
+      if (running) return;
+      if (part !== id && noRoom()) return;
+      playSound("pop");
+      part = part === id ? null : id;
+      drawParts();
+    }
+
+    function addCommand(dir) {
+      if (!map || running || noRoom()) return;
+      playSound("click");
+      queue.push({ dir: dir, part: part });
+      if (part && part === newPart()) partUsed = true;
+      part = null;
+      drawParts();
+      drawQueue();
+    }
+
+    function removeCommand(index) {
+      if (running) return;
+      playSound("click");
+      queue.splice(index, 1);
+      drawQueue();
+    }
+
+    function undoCommand() {
+      if (running) return;
+      if (part) choosePart(part);          // 只按了零件還沒按方向：先取消零件
+      else if (queue.length) removeCommand(queue.length - 1);
+    }
+
+    function clearQueue() {
+      if (running) return;
+      playSound("click");
+      queue = [];
+      part = null;
+      drawParts();
+      drawQueue();
+    }
+
+    function drawParts() {
+      const parts = currentFloor().parts;
+      partsEl.classList.toggle("hidden", parts.length === 0);
+      partsEl.innerHTML = "";
+      parts.forEach(function (id) {
+        const btn = document.createElement("button");
+        btn.className = "big-btn orange" + (part === id ? " on" : newPart() === id ? " next" : "");
+        btn.dataset.part = id;
+        btn.innerHTML = PARTS[id].icon + ' <span class="zy">' + zy(PARTS[id].verb) + "</span>";
+        btn.onclick = function () { choosePart(id); };
+        partsEl.appendChild(btn);
+      });
+    }
+
+    function drawQueue() {
+      queueEl.innerHTML = "";
+      queue.forEach(function (cmd, i) {
+        const chip = document.createElement("span");
+        chip.className = "cmd-chip";
+        chip.innerHTML = (cmd.part ? '<span class="part-icon">' + PARTS[cmd.part].icon + "</span>" : "") +
+          CMD_ICONS[cmd.dir] + '<span class="x">✕</span>';
+        chip.onclick = function () { removeCommand(i); };
+        queueEl.appendChild(chip);
+      });
+      if (queue.length === 0) {
+        queueEl.innerHTML = '<span class="hint zy">' + zy("按[ㄢˋ]下[ㄒㄧㄚˋ]面[ㄇㄧㄢˋ]的[˙ㄉㄜ]按[ㄢˋ]鈕[ㄋㄧㄡˇ]排[ㄆㄞˊ]指[ㄓˇ]令[ㄌㄧㄥˋ]") + " 👇</span>";
+      }
+      const limit = currentRoom().limit;
+      countEl.classList.toggle("hidden", !limit);
+      if (limit) {
+        countEl.classList.toggle("full", queue.length >= limit);
+        setZy(countEl, "方[ㄈㄤ]塊[ㄎㄨㄞˋ] " + queue.length + " / " + limit);
+      }
+    }
+
+    /* ===== 執行：一個指令一個指令做 ===== */
+
+    // 做一個指令，回傳走了幾格；0 表示撞到、或跳過去沒有地方站
+    function doCommand(cmd) {
+      const move = MOVES[cmd.dir];
+      let steps = 0;
+      if (cmd.part === "dash") {
+        // 一直衝到前面沒路，或衝進一扇門
+        while (canStand(robot.x + move.x * (steps + 1), robot.y + move.y * (steps + 1))) {
+          steps++;
+          if (doors[tileAt(robot.x + move.x * steps, robot.y + move.y * steps)]) break;
+        }
+      } else {
+        const far = cmd.part === "jump" ? 2 : 1;
+        if (canStand(robot.x + move.x * far, robot.y + move.y * far)) steps = far;
+      }
+      if (steps === 0) return 0;
+
+      robot.x += move.x * steps;
+      robot.y += move.y * steps;
+      robotEl.style.transitionDuration = cmd.part === "dash" ? 0.12 * steps + "s" : "";
+      if (cmd.part === "jump") robotAct("hop", 500);
+      playSound(cmd.part ? "pop" : "step");
+      placeRobot();
+      return steps;
+    }
+
+    function lightUp(i) {
+      for (let n = 0; n < queueEl.children.length; n++) queueEl.children[n].classList.toggle("running", n === i);
+    }
+
+    function runProgram() {
+      if (!map || running || queue.length === 0) return;
+      running = true;
+      part = null;
+      drawParts();
+      talkTicket++;
+      stopSpeaking();
+      setMessage("");
+      goToStart();
+      const mine = ++runTicket;
+
+      function step(i) {
+        if (mine !== runTicket) return;
+        lightUp(i);
+        if (i >= queue.length) {
+          // 指令做完了，還沒走到門：機器人留在那裡，看得出來還差幾步
+          playSound("miss");
+          tell("還[ㄏㄞˊ]沒[ㄇㄟˊ]走[ㄗㄡˇ]到[ㄉㄠˋ]門[ㄇㄣˊ]口[ㄎㄡˇ]，再[ㄗㄞˋ]加[ㄐㄧㄚ]幾[ㄐㄧˇ]個[˙ㄍㄜ]指[ㄓˇ]令[ㄌㄧㄥˋ]！");
+          running = false;
+          return;
+        }
+        const cmd = queue[i];
+        const steps = doCommand(cmd);
+        setTimeout(function () {
+          if (mine !== runTicket) return;
+          if (steps === 0) { crash(cmd); return; }
+          const door = doors[tileAt(robot.x, robot.y)];
+          if (door) openDoor(door);
+          else step(i + 1);
+        }, STEP_MS);
+      }
+
+      setTimeout(function () { step(0); }, 400);
+    }
+
+    // 撞到了：回起點，指令留著給他改（這就是除錯！）
+    function crash(cmd) {
+      playSound("crash");
+      robotAct("shake", 400);
+      tell(cmd.part === "jump"
+        ? "跳[ㄊㄧㄠˋ]過[ㄍㄨㄛˋ]去[ㄑㄩˋ]沒[ㄇㄟˊ]有[ㄧㄡˇ]地[ㄉㄧˋ]方[ㄈㄤ]站[ㄓㄢˋ]！改[ㄍㄞˇ]一[ㄧˋ]改[ㄍㄞˇ]指[ㄓˇ]令[ㄌㄧㄥˋ]再[ㄗㄞˋ]試[ㄕˋ]一[ㄧˊ]次[ㄘˋ]！"
+        : "哎[ㄞ]呀[ㄧㄚ]，撞[ㄓㄨㄤˋ]到[ㄉㄠˋ]了[˙ㄌㄜ]！改[ㄍㄞˇ]一[ㄧˋ]改[ㄍㄞˇ]指[ㄓˇ]令[ㄌㄧㄥˋ]再[ㄗㄞˋ]試[ㄕˋ]一[ㄧˊ]次[ㄘˋ]！");
+      const mine = runTicket;
+      setTimeout(function () {
+        if (mine !== runTicket) return;
+        lightUp(-1);
+        goToStart();
+        running = false;
+      }, 900);
+    }
+
+    /* ===== 走到門了 ===== */
+
+    function openDoor(door) {
+      const el = cellAt(robot.x, robot.y).querySelector(".door");
+      lightUp(-1);
+      if (wrongs === 0) recordAnswer(q.id, door.correct);     // 只記第一次走的那扇
+      el.classList.add("open");
+      if (door.correct) rightDoor(el);
+      else wrongDoor(door, el);
+    }
+
+    // 走錯：青蛙跳出來說這是什麼，機器人回起點。門開著，看得出來這扇不是
+    function wrongDoor(door, el) {
+      wrongs++;
+      el.textContent = "🐸";
+      playSound("bonk");
+      setMessage("🐸 " + door.text);
+      talk(door.say);
+      const mine = runTicket;
+      setTimeout(function () {
+        if (mine !== runTicket) return;
+        goToStart();
+        queue = [];                     // 要去別扇門了，指令重新排
+        drawQueue();
+        if (q.help) {
+          helpEl.innerHTML = q.help;
+          helpEl.classList.remove("hidden");
+        }
+        running = false;
+      }, 1300);
+    }
+
+    function rightDoor(el) {
+      const boss = currentFloor().boss;
+      el.classList.add("win");
+      el.textContent = boss ? "⚡" : "💎";
+      targetEl.firstChild.innerHTML = q.solved;
+      setMessage(q.rightText);
+      playSound("pop");
+      dropConfetti(20);
+      if (boss) {
+        const hearts = bossEl.querySelectorAll(".hearts span");
+        hearts[roomIndex].className = "off";
+        bossEl.querySelector(".dragon").classList.add("shake");
+      } else {
+        document.querySelectorAll("#gems span")[roomIndex].className = "on";
+      }
+
+      // 唸完、而且看夠久了，才去下一間
+      const mine = runTicket;
+      let waiting = 2;
+      function ready() {
+        waiting--;
+        if (waiting === 0 && mine === runTicket) nextRoom();
+      }
+      setTimeout(ready, NEXT_ROOM_MS);
+      talk(q.right, ready);
+    }
+
+    function nextRoom() {
+      if (roomIndex + 1 < currentFloor().rooms.length) loadRoom(roomIndex + 1);
+      else floorClear();
+    }
+
+    function floorClear() {
+      const i = floorIndex;
+      const floor = currentFloor();
+      const last = i === FLOORS.length - 1;
+      runTicket++;
+      markCleared(i);
+      const sticker = awardSticker();
+      const prize = "得[ㄉㄜˊ]到[ㄉㄠˋ]貼[ㄊㄧㄝ]紙[ㄓˇ] " + sticker;
+      if (last) {
+        awardTrophy(TROPHY);
+        notifyMilestone();   // 通知伺服器：讓 SwitchBot 按一下實體按鈕！
+        talk([sayLine("魔王投降了！牠要跟你做朋友！還得到一張新貼紙！")]);
+        celebrate("🐲💕🤖\n魔[ㄇㄛˊ]王[ㄨㄤˊ]投[ㄊㄡˊ]降[ㄒㄧㄤˊ]了[˙ㄌㄜ]！\n" + prize, "選[ㄒㄩㄢˇ]樓[ㄌㄡˊ]層[ㄘㄥˊ]", showFloors);
+        return;
+      }
+      const gift = floor.gift ? PARTS[floor.gift] : null;
+      if (gift) talk([sayLine("過關！機器人得到新零件，" + gift.name + "！")]);
+      else talk([sayLine(randomFrom(CHEERS) + "得到貼紙一張！")]);
+      celebrate("🎉 過[ㄍㄨㄛˋ]關[ㄍㄨㄢ]！\n" + (gift ? gift.icon + " " + gift.name + "！\n" : "") + prize,
+        "下[ㄒㄧㄚˋ]一[ㄧˋ]層[ㄘㄥˊ]", function () { startFloor(i + 1); });
+    }
+
+    /* ===== 用手玩（沒開鏡頭伺服器就自動跳過）：朝哪邊揮就排哪個方向，往前揮＝執行 ===== */
+
+    connectVision({
+      onStatus: function (connected) {
+        document.getElementById("hand-bar").hidden = !connected;
+      },
+      onGesture: function (gesture) {
+        if (!map || running) return;
+        if (gesture.name === "swipe" && MOVES[gesture.dir]) addCommand(gesture.dir);
+        else if (gesture.name === "push") runProgram();
+      },
+    });
+
+    window.addEventListener("resize", function () { sizeGrid(); placeRobot(); });
+
+    refreshStickers(function () { if (!map) showFloors(); });   // 開場先跟伺服器對一下，免得用到過期的本機資料
+    refreshProgress();
+    createSpeechToggle();
+    showFloors();
+  </script>
+</body>
+</html>

@@ -17,6 +17,7 @@
   <script src="../../shared/stickers.js"></script>
   <script src="../../shared/vision-client.js"></script>
   <script src="../../shared/zhuyin.js"></script>
+  <script src="../../shared/progress.js"></script>
   <script src="../../shared/train.js"></script>
   <script>
     /* 注音小火車：三種玩法，由簡單到難（火車怎麼跑在 shared/train.js）
@@ -160,6 +161,7 @@
         },
         {
           id: "zhuyin-hanzi", sample: "兔", items: WORDS,
+          idOf: function (item) { return "hanzi:" + target(item); },     // 跟機器人地下城同一份熟練度
           label: "認[ㄖㄣˋ]國[ㄍㄨㄛˊ]字[ㄗˋ]",
           ask: "是[ㄕˋ]哪[ㄋㄚˇ]一[ㄧˊ]個[˙ㄍㄜ]國[ㄍㄨㄛˊ]字[ㄗˋ]？",
           make: function (item) {

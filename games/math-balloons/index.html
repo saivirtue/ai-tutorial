@@ -136,6 +136,7 @@
   <script src="../../shared/voice-pack.js"></script>
   <script src="../../shared/speech.js"></script>
   <script src="../../shared/stickers.js"></script>
+  <script src="../../shared/progress.js"></script>
   <script>
     /* 最外層變數用 var，不要用 let/const——某些電視盒的 WebView 對
        「最外層 let/const」有相容性 bug（函式讀不到），var 沒有這個
@@ -158,6 +159,7 @@
     var mode = "count";   // 現在玩哪種難度
     var stars = 0;        // 拿到幾顆星星
     var answer = 0;       // 正確答案
+    var mathKey = null;   // 這一題記熟練度的編號（"math:3+5"，跟機器人地下城同一份）；作答過就清掉
     var locked = false;   // 答對後短暫鎖住，避免連點
     var balloons = [];    // 天上所有的氣球 { element, x, y, speed }
 
@@ -182,7 +184,7 @@
       if (mode === "add") {
         const a = randomInt(9);
         const b = randomInt(10 - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max: 10 };
+        return { key: `math:${a}+${b}`, text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max: 10 };
       }
       // addsub：一半機率加法、一半機率減法
       // 用鏡頭比手指時最多只能比到 10，所以答案上限跟著縮小
@@ -190,11 +192,11 @@
       if (Math.random() < 0.5) {
         const a = randomInt(max - 1);
         const b = randomInt(max - a);
-        return { text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max };
+        return { key: `math:${a}+${b}`, text: `${a} + ${b} = ?`, spoken: `${a} 加 ${b} 等於多少？`, answer: a + b, max };
       } else {
         const a = randomInt(max - 1) + 1;  // 2～max
         const b = randomInt(a - 1);        // 1～(a-1)，答案不會是負數
-        return { text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於多少？`, answer: a - b, max };
+        return { key: `math:${a}-${b}`, text: `${a} - ${b} = ?`, spoken: `${a} 減 ${b} 等於多少？`, answer: a - b, max };
       }
     }
 
@@ -259,6 +261,8 @@
 
     function tapBalloon(value, element) {
       if (locked) return;
+      if (mathKey) recordAnswer(mathKey, value === answer);   // 只記第一次點的
+      mathKey = null;
 
       if (value === answer) {
         // 答對！氣球爆掉、得一顆星
@@ -295,6 +299,7 @@
     function nextQuestion(spokenPrefix) {
       const q = makeQuestion();
       answer = q.answer;
+      mathKey = q.key || null;
       setZy(questionEl, q.text);
       say((spokenPrefix ? spokenPrefix + "。" : "") + q.spoken);
       spawnBalloons([q.answer, ...makeWrongOptions(q.answer, q.max)]);

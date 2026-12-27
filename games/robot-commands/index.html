@@ -5,32 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, target-densitydpi=device-dpi">
   <title>指令小機器人</title>
   <link rel="stylesheet" href="../../shared/style.css">
+  <link rel="stylesheet" href="../../shared/robot-map.css">
   <style>
-    body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      padding: 12px;
-      overflow: auto;
-    }
-
-    #title {
-      font-size: clamp(24px, 4vw, 40px);
-      font-weight: bold;
-      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-    }
-
-    #playfield {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .hidden { display: none !important; }
-
     /* ===== 選關：三個世界，每個世界一排關卡 ===== */
     #worlds {
       display: flex;
@@ -50,23 +26,6 @@
     .world h2 { font-size: clamp(24px, 3.6vw, 34px); line-height: 1.9; }
 
     .world-levels { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-
-    .level-btn {
-      position: relative;
-      min-width: 68px;
-      padding: 12px 8px;
-      font-size: 30px;
-    }
-
-    .level-btn .got { position: absolute; top: -12px; right: -8px; font-size: 26px; }
-    .level-btn.next { outline: 5px solid var(--star); animation: next-pulse 1.2s ease-in-out infinite; }
-
-    @keyframes next-pulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.08); }
-    }
-
-    #play { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 
     /* ===== 「撿字母」要拼的單字 ===== */
     #spell {
@@ -94,27 +53,6 @@
     #spell .letter.now { color: var(--star); border-color: var(--star); }
     #spell .zh { font-size: 0.55em; line-height: 1.8; white-space: nowrap; }
 
-    /* ===== 地圖 ===== */
-    /* 寬高由 JS 依每一關的地圖算出來（地圖大小、形狀每關不同） */
-    #grid {
-      position: relative;
-      display: grid;
-      background: #244a2c;
-      border-radius: 16px;
-      padding: 6px;
-      gap: 6px;
-      box-shadow: 0 8px 0 rgba(0, 0, 0, 0.3);
-    }
-
-    .cell {
-      background: #3e7a49;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: inherit;   /* 大小跟著 #grid 走（由 JS 依地圖大小算） */
-    }
-
     /* 「撿字母」的字母：像一塊積木 */
     .cell .tile {
       background: #fff6d8;
@@ -125,84 +63,6 @@
       line-height: 1.15;
       text-align: center;
       box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3);
-    }
-
-    /* 這一格沒有地板——地圖就不會是方方正正的一塊 */
-    .cell.void {
-      background: transparent;
-    }
-
-    /* 機器人蓋在格子上面，用 transform 移動才有滑順的動畫 */
-    #robot {
-      position: absolute;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: inherit;   /* 跟格子一樣大 */
-      transition: transform 0.45s ease;
-      z-index: 5;
-      pointer-events: none;
-    }
-
-    /* ===== 指令區 ===== */
-    #controls {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-      width: min(94vw, 480px);
-    }
-
-    #queue {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: center;
-      align-content: flex-start;
-      min-height: 56px;
-      width: 100%;
-      background: rgba(0, 0, 0, 0.25);
-      border-radius: 16px;
-      padding: 8px;
-    }
-
-    #queue .hint {
-      color: rgba(255, 255, 255, 0.6);
-      font-size: 18px;
-      align-self: center;
-      margin: auto;
-    }
-
-    .cmd-chip {
-      position: relative;
-      font-size: 36px;
-      background: #fff;
-      border-radius: 12px;
-      padding: 8px 14px;
-      cursor: pointer;
-      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
-    }
-
-    /* 指令方塊右上角的小 ✕，提示「點一下可以刪掉」 */
-    .cmd-chip .x {
-      position: absolute;
-      top: -6px;
-      right: -6px;
-      background: var(--bad);
-      color: #fff;
-      font-size: 14px;
-      font-weight: bold;
-      border-radius: 999px;
-      width: 20px;
-      height: 20px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .cmd-chip.running {
-      background: var(--star);
-      transform: scale(1.15);
     }
 
     /* ===== 🔁 重複盒子：盒子裡的指令會做好幾次 ===== */
@@ -234,66 +94,16 @@
       box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
     }
 
-    #block-count { font-size: 20px; line-height: 1.8; }
-    #block-count.full { color: var(--star); font-weight: bold; }
-
-    .cmd-buttons, .action-buttons {
-      display: flex;
-      gap: 10px;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-
-    .cmd-buttons .big-btn {
-      font-size: 34px;
-      padding: 12px 22px;
-      line-height: 1.2;
-    }
-
     /* 「撿字母」的方向鍵下面有英文 */
     .cmd-buttons .en { display: block; font-size: 22px; }
 
-    .action-buttons .big-btn { font-size: 24px; padding: 10px 20px; line-height: 1.7; }
-
-    /* 手機直拿：四個方向要排在同一排，單字也不能超出畫面 */
+    /* 手機直拿：單字不能超出畫面 */
     @media (max-width: 500px) {
-      .cmd-buttons { gap: 8px; }
-      .cmd-buttons .big-btn { font-size: 28px; padding: 10px 0; width: 21vw; }
       .cmd-buttons #loop-btn { width: auto; padding: 6px 24px; font-size: 24px; }
       .cmd-buttons .en { font-size: 20px; }
-      .action-buttons .big-btn { font-size: 21px; padding: 8px 14px; }
       #spell { font-size: 30px; gap: 6px; padding: 4px 12px; }
-      #message { font-size: 19px; }
     }
 
-    /* 有連上鏡頭時才出現的提示條 */
-    #hand-bar {
-      font-size: 16px;
-      background: rgba(0, 0, 0, 0.35);
-      border-radius: 999px;
-      padding: 6px 16px;
-      color: var(--star);
-      text-align: center;
-    }
-
-    #hand-bar[hidden] { display: none; }
-
-    #message {
-      font-size: 22px;
-      min-height: 1.9em;
-      line-height: 1.9;
-      font-weight: bold;
-      color: var(--star);
-      text-align: center;
-    }
-
-    .home-link {
-      color: rgba(255, 255, 255, 0.7);
-      font-size: 18px;
-      text-decoration: none;
-    }
-
-    .link-btn { background: none; border: none; cursor: pointer; line-height: 1.9; }
   </style>
 </head>
 <body>
@@ -344,6 +154,7 @@
   <script src="../../shared/vision-client.js"></script>
   <script src="../../shared/zhuyin.js"></script>
   <script src="../../shared/progress.js"></script>
+  <script src="../../shared/robot-map.js"></script>
   <script src="levels.js"></script>
   <script>
     /* 指令小機器人
@@ -355,26 +166,14 @@
        「最外層 let/const」有相容性 bug（函式讀不到），var 沒有這個
        問題。函式內部的 let/const 不受影響，不用改。 */
 
-    // 地圖上的字元代表什麼
-    var TILE_ROCK = "#";
-    var TILE_VOID = " ";
     var MAX_COMMANDS = 30;                 // 指令最多排幾個（後面的迷宮要走很多步）
     var LOOP_MAX = 6;                      // 重複盒子最多幾次
     var HIDE_FAILS = 2;                    // 不寫出單字的關卡，連錯幾次就寫出來給他看
-    var CMD_ICONS = { up: "⬆️", down: "⬇️", left: "⬅️", right: "➡️" };
     var CMD_WORDS = { up: "up", down: "down", left: "left", right: "right" };
-    // 每個指令會讓 x 和 y 怎麼變（y 往下是加）
-    var MOVES = {
-      up:    { x: 0, y: -1 },
-      down:  { x: 0, y: 1 },
-      left:  { x: -1, y: 0 },
-      right: { x: 1, y: 0 },
-    };
 
     /* ===== 遊戲狀態 ===== */
     var world = null;                      // 現在在哪個世界（levels.js 的 WORLDS）
     var levelIndex = 0;
-    var robot = { x: 0, y: 0 };            // 機器人現在的位置
     /* 排好的程式：一個一個方塊。
          "right"                          走一步
          { loop: ["right", "up"], times: 3 }  重複盒子：裡面的做 3 次 */
@@ -385,12 +184,10 @@
     var spelled = 0;                       // 「撿字母」撿到第幾個了
     var fails = 0;                         // 這一關失敗幾次
 
-    var gridEl = document.getElementById("grid");
     var queueEl = document.getElementById("queue");
     var messageEl = document.getElementById("message");
     var spellEl = document.getElementById("spell");
     var countEl = document.getElementById("block-count");
-    var robotEl = null;
 
     /* ===== 過了哪些關（存在這台裝置） ===== */
 
@@ -453,111 +250,16 @@
       });
     }
 
-    /* ===== 讀地圖 ===== */
+    /* ===== 地圖（怎麼讀、怎麼畫在 shared/robot-map.js） ===== */
 
     function currentLevel() { return world.levels[levelIndex]; }
-
-    // 這一關的地圖幾格寬、幾格高（每一關可以不一樣大）
-    function mapSize() {
-      const map = currentLevel().map;
-      let width = 0;
-      for (let i = 0; i < map.length; i++) width = Math.max(width, map[i].length);
-      return { width: width, height: map.length };
-    }
-
-    // 拿地圖上某一格的字元；超出範圍就當作「沒有地板」
-    function tileAt(x, y) {
-      const map = currentLevel().map;
-      if (y < 0 || y >= map.length) return TILE_VOID;
-      const row = map[y];
-      if (x < 0 || x >= row.length) return TILE_VOID;
-      return row[x];
-    }
-
-    // 找地圖上的某個記號（S 起點、G 寶物）在哪一格
-    function findTile(mark) {
-      const map = currentLevel().map;
-      for (let y = 0; y < map.length; y++) {
-        const x = map[y].indexOf(mark);
-        if (x >= 0) return { x: x, y: y };
-      }
-      return { x: 0, y: 0 };
-    }
-
-    // 這一格可以站嗎？石頭和「沒有地板」都不行
-    function canStand(x, y) {
-      const tile = tileAt(x, y);
-      return tile !== TILE_ROCK && tile !== TILE_VOID;
-    }
-
-    /* ===== 畫地圖 ===== */
-
-    function cellAt(x, y) { return gridEl.children[y * mapSize().width + x]; }
-
-    /* 地圖每一關大小不同，而且不一定是正方形，所以整張圖的寬高直接
-       用算的（不靠 CSS 的 aspect-ratio——舊瀏覽器不支援那個屬性）。
-       算出來的格子一定是正方形，而且寬高都不會超出畫面。 */
-    function sizeGrid() {
-      if (!world) return;
-      const size = mapSize();
-      const gap = 6;
-      const pad = 6;
-      const wide = document.documentElement.clientWidth;
-      const side = wide > 860;       // 寬螢幕：地圖和按鈕左右排，地圖可以畫大一點
-      const availW = side ? Math.min(wide - 540, 760) : wide * 0.9;
-      const availH = window.innerHeight * (side ? 0.68 : 0.46);
-
-      const cellFromW = (availW - pad * 2 - gap * (size.width - 1)) / size.width;
-      const cellFromH = (availH - pad * 2 - gap * (size.height - 1)) / size.height;
-      const cell = Math.max(22, Math.min(cellFromW, cellFromH, 110));
-
-      gridEl.style.width = (cell * size.width + gap * (size.width - 1) + pad * 2) + "px";
-      gridEl.style.height = (cell * size.height + gap * (size.height - 1) + pad * 2) + "px";
-      gridEl.style.fontSize = Math.floor(cell * 0.62) + "px";
-    }
+    function currentMap() { return world ? currentLevel().map : null; }
 
     function drawGrid() {
-      const size = mapSize();
-      gridEl.innerHTML = "";
-      gridEl.style.gridTemplateColumns = `repeat(${size.width}, 1fr)`;
-      gridEl.style.gridTemplateRows = `repeat(${size.height}, 1fr)`;
-      sizeGrid();
-
-      for (let y = 0; y < size.height; y++) {
-        for (let x = 0; x < size.width; x++) {
-          const cell = document.createElement("div");
-          const tile = tileAt(x, y);
-          cell.className = "cell";
-          if (tile === TILE_VOID) {
-            cell.classList.add("void");        // 沒有地板：畫成空的
-          } else if (tile === TILE_ROCK) {
-            cell.textContent = "🪨";
-          } else if (tile === "G") {
-            cell.textContent = "🎁";
-          } else if (/[a-z]/.test(tile)) {
-            cell.innerHTML = '<span class="tile abc">' + tile + "</span>";
-          }
-          gridEl.appendChild(cell);
-        }
-      }
-
-      // 機器人另外畫，蓋在格子上面
-      robotEl = document.createElement("div");
-      robotEl.id = "robot";
-      robotEl.textContent = "🤖";
-      gridEl.appendChild(robotEl);
-      placeRobot();
-    }
-
-    // 依 robot 的 x, y 把機器人移到正確的格子上（transform 會自動有滑順動畫）
-    function placeRobot() {
-      if (!world) return;
-      const cell = gridEl.children[0];                    // 用第一格量出格子多大
-      const stepX = cell.offsetWidth + 6;                 // 6 是格子間距
-      const stepY = cell.offsetHeight + 6;
-      robotEl.style.width = cell.offsetWidth + "px";
-      robotEl.style.height = cell.offsetHeight + "px";
-      robotEl.style.transform = `translate(${6 + robot.x * stepX}px, ${6 + robot.y * stepY}px)`;
+      drawMap(function (cell, tile) {
+        if (tile === "G") cell.textContent = "🎁";
+        else if (/[a-z]/.test(tile)) cell.innerHTML = '<span class="tile abc">' + tile + "</span>";
+      });
     }
 
     function resetRobot() {
@@ -804,11 +506,10 @@
       clearRunningHighlight();
       playSound(sound);
       tell(markup);
-      if (shakeMs) robotEl.classList.add("shake");
+      if (shakeMs) robotAct("shake", shakeMs);
       const mine = runTicket;
       setTimeout(function () {
         if (mine !== runTicket) return;
-        robotEl.classList.remove("shake");
         if (shakeMs) resetRobot();
         running = false;
         drawQueue();

@@ -18,7 +18,7 @@ const ROOT = path.resolve(HERE, "../..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 
 // 小孩的遊戲（大人的遊戲不在這裡）
-const GAMES = ["abc-exam", "abc-train", "math-balloons", "night-market", "robot-commands", "scene-theater",
+const GAMES = ["abc-exam", "abc-train", "math-balloons", "night-market", "robot-commands", "robot-dungeon", "scene-theater",
   "sticker-scene", "teach-pip", "word-zoo", "zhuyin-speak", "zhuyin-train"];
 const source = {};
 GAMES.forEach((g) => { source[g] = read(`games/${g}/index.html`); });
@@ -33,7 +33,8 @@ const box = vm.createContext({
   window: {}, document: { addEventListener: noop }, localStorage: { getItem: () => null, setItem: noop },
   fetch: () => new Promise(noop), console,
 });
-["shared/zhuyin.js", "shared/speech.js", "shared/english-exam.js", "games/robot-commands/levels.js"].forEach((f) => vm.runInContext(read(f), box));
+["shared/zhuyin.js", "shared/speech.js", "shared/english-exam.js", "games/robot-commands/levels.js",
+  "shared/progress.js", "games/robot-dungeon/floors.js", "games/robot-dungeon/questions.js"].forEach((f) => vm.runInContext(read(f), box));
 const { voiceKey, packClips, zyPlain, EXAM_NUMBERS, WORLDS, CHEERS, ENCOURAGES } = box;
 // 英文題庫三批全部都要錄（遊戲裡是熟了才打開）
 const LETTERS = box.EXAM_LETTERS.concat(box.MORE_LETTERS);
@@ -102,12 +103,24 @@ WORLDS.forEach((w) => {
     else zh(`第 ${i + 1} 關：`, zyPlain(level.name));
   });
 });
-for (const line of source["robot-commands"].split("\n")) {
+for (const line of (source["robot-commands"] + source["robot-dungeon"]).split("\n")) {
   // tell("……")、fail("crash", "……")，還有拆成兩行寫的 ? "……" : "……"
   if (!/\btell\("|\bfail\("|^\s*[?:] "/.test(line)) continue;
   for (const m of line.matchAll(/"([^"]*\[[^"]+[！。？])"/g)) zh(zyPlain(m[1]));
 }
 zh("得到貼紙一張！");
+
+// 機器人地下城：指示、零件的說明、青蛙說的話
+const dungeon = read("games/robot-dungeon/questions.js");
+for (const m of dungeon.matchAll(/(?:task = |\? |: |var AGAIN = )"([^"]*\[[^"]+[？！])"/g)) zh(zyPlain(m[1]));
+zh("大寫在哪一扇門？", "小寫在哪一扇門？", "過關！機器人得到新零件", "魔王投降了！", "牠要跟你做朋友！", "還得到一張新貼紙！");
+Object.values(box.PARTS).forEach((p) => zh(zyPlain(p.name), zyPlain(p.how)));
+box.HANZI_ITEMS.forEach((item) => {
+  zh(zyPlain(box.hanziPhrase(item.c)));
+  item.twins.split("").forEach((c) => zh("這是" + zyPlain(box.hanziPhrase(c))));
+});
+for (let n = 0; n <= 20; n++) zh(`這是 ${n}`, `等於 ${n}`);
+zh("再算算看！");
 
 // 注音小火車、跟讀小鸚鵡
 for (const m of source["zhuyin-train"].matchAll(/word: "([^"]+)",\s*phrase: "([^"]+)"/g)) zh(m[1], m[2]);
@@ -145,6 +158,8 @@ const must = [
   ["zh", "第 8 關：大迷宮！！把會重複的放進盒子裡！"], ["zh", "小寫是哪一個？"], ["en", "Little f"], ["en", "Big F"], ["zh", "狗，英文怎麼寫？"],
   ["zh", "拼出狗：第一個字母是什麼？"], ["zh", "拼出狗：把字母排好"], ["zh", "把字母排好，拼出狗"],
   ["zh", "教教 Pip，哪一個是 B 的小寫？"], ["zh", "教教 Pip，3 的英文是？"], ["zh", "教教 Pip，它的英文是？"],
+  ["zh", "這是免費的免！"], ["zh", "這是 7，再算算看！"], ["zh", "等於 13！"], ["zh", "狗！再找找看！"], ["zh", "過關！機器人得到新零件，彈簧腳！"],
+  ["zh", zyPlain(box.PARTS.dash.how)], ["zh", "魔王投降了！牠要跟你做朋友！還得到一張新貼紙！"],
   ["en", "I see a cat, two dogs and an owl."], ["en", "an owl"],
 ];
 const broken = must.filter(([lang, text]) => !packClips(lang, text));
