@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大人的遊戲</title>
+<meta name="description" content="五款用瀏覽器就能玩的遊戲，不用下載。">
+<style>
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: #17142a; color: #f6efe2; font: 17px/1.6 "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  header { padding: 44px 20px 26px; max-width: 1160px; margin: auto; }
+  h1 { font-size: clamp(38px, 7vw, 60px); line-height: 1.1; margin: 0 0 10px; }
+  header p { margin: 0; color: #cfc4d8; }
+  main { max-width: 1160px; margin: auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; padding: 0 20px 56px; }
+  main a { grid-column: span 2; display: flex; flex-direction: column; background: #262040; color: inherit; text-decoration: none; border-radius: 16px; overflow: hidden; }
+  main a:nth-child(-n+2) { grid-column: span 3; }
+  main a:hover img { transform: scale(1.03); }
+  main a:focus-visible, button:focus-visible { outline: 3px solid #ffc34d; outline-offset: 3px; }
+  .im { overflow: hidden; }
+  img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: transform .3s; }
+  .t { padding: 16px 18px 20px; display: flex; flex-direction: column; flex: 1; }
+  h2 { font-size: 25px; line-height: 1.25; margin: 0 0 4px; }
+  .t p { margin: 0 0 14px; color: #d8cde0; }
+  .go { margin-top: auto; align-self: flex-start; background: #ffc34d; color: #2a1c10; font-weight: 700; border-radius: 10px; padding: 9px 20px; }
+  footer { background: #f6efe2; color: #2a2340; padding: 40px 20px 60px; }
+  footer > div { max-width: 760px; margin: auto; }
+  footer h2 { font-size: 32px; }
+  pre { white-space: pre-wrap; font: inherit; background: #fff; border-radius: 12px; padding: 20px; margin: 16px 0; }
+  button { font: 700 17px/1 inherit; font-family: inherit; min-height: 48px; padding: 0 24px; border: 0; border-radius: 10px; background: #2a2340; color: #fff; cursor: pointer; }
+  @media (max-width: 760px) { main a, main a:nth-child(-n+2) { grid-column: 1 / -1; } header { padding-top: 32px; } }
+  @media (prefers-reduced-motion: reduce) { img { transition: none; } }
+</style>
+</head>
+<body>
+<header><h1>大人的遊戲</h1><p>五款，打開瀏覽器就能玩，不用下載。有聲音，記得開。</p></header>
+<main>
+  <a href="../games/ember-depths/"><div class="im"><img src="img/ember-depths.jpg" alt="紅色大廳裡，玩家對上發光的首領"></div><div class="t"><h2>餘燼地城</h2><p>一個人打一整座地城。閃過去，再砍回來。</p><span class="go">開始玩</span></div></a>
+  <a href="../games/ember-empire/"><div class="im"><img src="img/ember-empire.jpg" alt="夜裡的地圖，火堆之間連成一片領土"></div><div class="t"><h2>餘燼帝國</h2><p>火光照得到的地方就是領土。點火、連線，切斷對方的火。</p><span class="go">開始玩</span></div></a>
+  <a href="https://claude.ai/artifact/RtPY1Wp71aBRCWJPxsfLSk"><div class="im"><img src="img/earthfire.jpg" alt="雪地底下一間一間亮起來的房間"></div><div class="t"><h2>地火城</h2><p>往下挖，一間一間點亮。沒有輸，慢慢蓋。</p><span class="go">開始玩</span></div></a>
+  <a href="../games/forty-seven/"><div class="im"><img src="img/forty-seven.jpg" alt="烤爐旁，幾個人圍著一個揉麵的骷髏"></div><div class="t"><h2>第四十七個</h2><p>沒有打鬥。去井底認出每個人是誰，叫出他的名字。</p><span class="go">開始玩</span></div></a>
+  <a href="../games/off-work/"><div class="im"><img src="img/off-work.jpg" alt="上班族在大廳奔跑，後面有一團文件追著"></div><div class="t"><h2>準時下班</h2><p>一局一分鐘。18:00 前跳上捷運，別被工作追到。</p><span class="go">開始玩</span></div></a>
+</main>
+<footer><div>
+  <h2>換你做一款</h2>
+  <p>把這段話貼給 AI，中間三行換成你的點子。</p>
+  <pre id="q">幫我做一款小遊戲，全部寫在一個 HTML 檔，用瀏覽器打開就能玩，手機也要能玩。
+我是誰：趕著下班的上班族
+我的手在做什麼：左右滑，閃開飛過來的信
+怎樣算贏、怎樣算輸：撐 30 秒就下班，被打到三次就加班
+只做一個畫面，一局一分鐘內玩完。先把這一小塊做好，不要加別的功能。
+我不會寫程式，技術的事你決定，不用問我。
+給我之前，你自己先從頭玩一遍，確認贏得了、也輸得掉。</pre>
+  <button id="cp">複製這段話</button>
+</div></footer>
+<script>
+const b = document.getElementById('cp'), q = document.getElementById('q');
+b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(q.textContent); b.textContent = '已複製'; }
+  catch (e) { getSelection().selectAllChildren(q); b.textContent = '已選取，請長按複製'; }
+});
+</script>
+</body>
+</html>
