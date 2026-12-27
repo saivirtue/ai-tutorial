@@ -1,16 +1,16 @@
 // 沒派工作的隊伍自己會做的事：新兵集合、巡邏、守據點、養傷、偵察。用跟玩家一樣的指令下令，不碰規則。
 // q.duty＝玩家交代的事：home 回家休息、job 去打、去拆或去搬（做完就沒事了）、stay 守在那裡（不會自己走開）。沒有 duty＝自己巡邏。
-// 英雄不自己走動，永遠等玩家下令。連線對戰時兩邊各呼叫一次 patrol(S, own, dt)。
+// 英雄不自己走動，永遠等玩家下令；只有燭婆婆沒事時會自己去救火（電腦的本來就會）。連線對戰時兩邊各呼叫一次 patrol(S, own, dt)。
 import * as R from './rules.js';
 const { dist, site } = R, IDLE = 12, SPY_R = 14;
-export const isAuto = q => !q.duty && !q.carry && !R.isHero(q);
+export const isAuto = q => !q.duty && !q.carry && (!R.isHero(q) || q.k === 'hkeep');
 const mem = (S, own) => S.side[own].auto ||= { t: 0, spy: 140, seen: -99, opts: [], near: -1 };
 const sees = (S, own, e) => R.seen(S, own, e);
 
 // 玩家下令之後呼叫：記住這是哪一種交代
 export function assign(S, own, ids, to) {
   const s = to.site && site(S, to.site), k = to.relic || to.cap || to.wall || (s && s.own === 1 - own) ? 'job' : to.site === R.homeId(own) ? 'home' : 'stay';
-  for (const q of S.squads) if (q.own === own && ids.includes(q.id) && !R.isHero(q)) { q.duty = { k, own: s ? s.own : -1, t: S.t }; q.heal = false; }
+  for (const q of S.squads) if (q.own === own && ids.includes(q.id) && (!R.isHero(q) || q.k === 'hkeep')) { q.duty = { k, own: s ? s.own : -1, t: S.t }; q.heal = false; }
 }
 // 對手選了什麼：要有人靠近他們的據點才看得到。age＝看過的升級，還沒看到的回傳 null
 export const known = (S, own) => S.side[1 - own].opts.map((o, i) => mem(S, own).opts[i] || null);
@@ -23,7 +23,8 @@ export function patrol(S, own, dt) {
   for (const q of all) { const d = q.duty; if (!d) continue;
     const done = d.k === 'home' ? dist(q, hm) < 9 && q.hp >= q.max * 0.8 : d.k === 'stay' ? d.own === own && site(S, q.to.site)?.own !== own : q.to.site ? site(S, q.to.site).own !== d.own : !q.to.relic && !q.to.cap && !q.to.wall && !q.carry;
     if (!done || q.carry || foes.some(e => dist(e, q) < 10)) d.t = S.t; else if (d.k === 'home' || S.t - d.t > IDLE) { q.duty = null; if (d.k !== 'home') S.ev.push({ t: 'chat', at: S.t, own, id: q.id, k: 'patrol' }); } }
-  const men = all.filter(q => isAuto(q) && !q.rest).sort((a, b) => a.id - b.id), posts = R.lit(S, own).filter(s => s.linked); if (!men.length || !posts.length) return;
+  guard(S, own, all.find(q => q.k === 'hkeep' && isAuto(q)), foes, fh);
+  const men = all.filter(q => isAuto(q) && !R.isHero(q) && !q.rest).sort((a, b) => a.id - b.id), posts = R.lit(S, own).filter(s => s.linked); if (!men.length || !posts.length) return;
   const go = (q, s) => { if (q.to.site === s.id) return; R.order(S, own, [q.id], { site: s.id }); q.slot = 1 + q.id % 6; };
   const pw = e => e.hp / 100 * (e.k === 'snuff' ? 0.3 : e.k ? 1 : 0.6), danger = s => foes.filter(e => dist(e, s) < 12), closest = (L, q) => [...L].sort((a, b) => dist(a, q) - dist(b, q))[0];
   const risk = posts.map(s => ({ s, e: danger(s) })).filter(x => x.e.length).map(x => ({ ...x, v: (x.s.type === 'home' ? 50 : x.s.type === 'beacon' ? 40 : 0) + R.behind(S, x.s.id).length * 3 + x.e.length })).sort((a, b) => b.v - a.v), safe = posts.filter(s => !risk.some(x => x.s === s));
@@ -55,6 +56,15 @@ export function patrol(S, own, dt) {
   // 白天：在靠前線的幾座據點之間輪流走
   const way = [...out].sort((a, b) => dist(a, fh) - dist(b, fh)).slice(0, Math.max(2, free.length + 1)).sort((a, b) => a.x - b.x || a.z - b.z), turn = Math.floor(S.t / 22);
   free.forEach((q, i) => go(q, way[(i + turn) % way.length]));
+}
+// 燭婆婆：哪座的火正被滅就去哪座（大篝火優先，再挑近的），再來是敵人靠近的；平常站在外面斷了最痛的那座，離前線近才趕得上。傷重先去養傷
+function guard(S, own, h, foes, fh) {
+  const posts = h ? R.lit(S, own).filter(s => s.linked) : []; if (!posts.length) return;
+  const near = L => L.sort((a, b) => (b.type === 'home') - (a.type === 'home') || (b.id === h.to.site) - (a.id === h.to.site) || dist(a, h) - dist(b, h))[0], calm = posts.filter(s => !foes.some(e => dist(e, s) < 12));
+  h.heal = h.hp < h.max * (h.heal ? 0.7 : 0.3);
+  const t = h.heal && calm.length ? R.mendAt(calm, h) : near(posts.filter(s => S.t - s.hurt < 3)) || near(posts.filter(s => !calm.includes(s)))
+    || (posts.length > 1 ? posts.filter(s => s.type !== 'home') : posts).map(s => ({ s, v: s.type === 'beacon' ? 99 : R.behind(S, s.id).length * 2 - dist(s, fh) * 0.05 + (h.to.site === s.id ? 0.5 : 0) })).sort((a, b) => b.v - a.v)[0].s;
+  if (h.to.site !== t.id) R.order(S, own, [h.id], { site: t.id });
 }
 // 看一眼：有人走到對方據點附近（或自己的大燈塔亮著），就知道他們升級選了什麼、是不是快要升級
 function spy(S, own, A, all) {
