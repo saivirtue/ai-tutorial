@@ -38,9 +38,10 @@ svg{width:1.25em;height:1.25em;fill:none;stroke:currentColor;stroke-width:1.9;st
 #hint{display:none;gap:8px;align-items:center;background:#f3dcb4;color:#3a2115;border-radius:12px;padding:9px 6px 9px 13px;margin-bottom:8px;font-weight:600;line-height:1.45}
 #hint.on{display:flex}#hint span{flex:1}#hint button{background:none;border:0;color:#7a5236;padding:8px 10px;font-size:13px;font-weight:600}
 #chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(68px,1fr));gap:5px}
-.chip{display:block;height:58px;padding:5px 3px 0;position:relative;overflow:hidden;text-align:center;font-size:13px;line-height:1.2;border-radius:9px;min-width:0}
+.chip{display:block;height:66px;padding:5px 3px 0;position:relative;overflow:hidden;text-align:center;font-size:13px;line-height:1.2;border-radius:9px;min-width:0}
 .chip svg{width:22px;height:22px;display:block;margin:0 auto 1px;color:var(--gold)}.chip u{position:absolute;left:5px;right:5px;bottom:4px;height:4px;border-radius:2px;background:#0008;text-decoration:none}.chip u i{display:block;height:100%;border-radius:2px;background:#7fc46a}
 .chip.fight{border-color:var(--bad)}.chip.fight svg{color:var(--bad)}.chip.on{background:#f0c078;color:#2b170b;border-color:#fff0cf}.chip.on svg{color:#7a3410}
+.ub{border-radius:9px;color:#fff}.ub path{fill:#fff;stroke:none}.chip .ub{width:30px;height:30px;margin:0 auto;color:#fff!important}.chip small{display:block;font-size:11px;line-height:1.15;color:var(--dim);margin-top:1px}.chip.on small{color:#5a3214}.opt .ub{width:36px;height:36px;margin:0;color:#fff}.opt.unit{grid-template-columns:36px minmax(0,1fr)}.vs{font-style:normal;white-space:nowrap}.ub.s,.vs .ub,.opt .vs .ub{width:19px;height:19px;border-radius:5px;display:inline-block;vertical-align:-4px;margin:0 6px 0 3px}
 .chip.all{color:var(--dim)}.chip.all svg{color:var(--dim)}
 #act{display:none;align-items:center;gap:8px;margin-bottom:7px;font-weight:600;font-size:14px}#act.on{display:flex}#act span{flex:1;padding:8px 12px;border-radius:10px;background:var(--pan)}#act button{padding:8px 14px}
 #sheet{display:none;background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;animation:up .18s;max-height:calc(100dvh - 150px);overflow-y:auto;touch-action:pan-y}#sheet.on{display:block}@keyframes up{from{transform:translateY(14px);opacity:0}}

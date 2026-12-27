@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.3';
+const $ = id => document.getElementById(id), VERSION = '0.4';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -14,6 +14,9 @@ const I = { // 線條圖示
   beacon: '<path d="M9 21l1-12h4l1 12zM8 9h8M12 6V3M6 5L4 4M18 5l2-1M6 21h12"/>',
   long: '<path d="M12 4v10M8 20h8M12 14a3 3 0 1 0 0 6M5 9l2 1M19 9l-2 1"/>', temper: '<path d="M5 19L17 7l2-3-3 2L4 18zM8 13l3 3"/>', blaze: '<path d="M7 20c-3-3-2-7 1-10 0 2 1 3 2 3 0-4 1-7 4-10 0 5 5 7 4 13-1 3-3 4-5 4"/>', heir: '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.500"/><path d="M3 20c0-5 2-7 5-7s5 2 5 7M14 14c4-1 6 2 6 6"/>',
 }, ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+// 兵種徽章：地圖上、隊伍列、練兵選單都用同一個圖和顏色，和模型背的大裝備一致
+const UI = { shield: ['#3f7fe8', 'M12 2L20 5V11C20 17 16 20.500 12 22.500C8 20.500 4 17 4 11V5Z'], bow: ['#c98a08', 'M12 .5L16 6H13.200V13H19C18 10.500 16.500 8.500 14.500 7.500L16.500 5.500C20 7.500 22 11 22.500 15.300H13.200V23.500H10.800V15.300H1.500C2 11 4 7.500 7.500 5.500L9.500 7.500C7.500 8.500 6 10.500 5 13H10.800V6H8Z'], axe: ['#d93a26', 'M4.800 23L2 20.300L14 6L17 8.700ZM10.500 5C13.500 .5 19 .3 23.500 5C24.500 10 23 14.500 19.500 18C19.300 13.500 16.500 10 10.500 9Z'], snuff: ['#12a5c8', 'M12 1.500C16 7 20 11 20 15.500A8 7.500 0 0 1 4 15.500C4 11 8 7 12 1.500Z'] };
+const ub = (k, c = '') => `<svg class="ub ${c}" viewBox="-5 -5 34 34" aria-hidden="true" style="background:${UI[k][0]}"><path d="${UI[k][1]}"/></svg>`, UP = {}; for (const k in UI) UP[k] = new Path2D(UI[k][1]);
 
 let S = null, mind = null, V = null, paused = true, playing = false, open = null, W = 0, H = 0, hist = [], uiT = 0, saveT = 0, seen = {}, bubbles = [], toasts = [], shown = '';
 const ui = { sel: new Set(), glow: [], marks: [] }, me = () => S.side[0], ov = $('ov'), cx = ov.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
@@ -106,7 +109,7 @@ async function copyLog(b) {
 // ---------- 面板 ----------
 const close = () => { open = null; $('sheet').classList.remove('on'); shown = ''; };
 const costTxt = c => [c.wood ? `木柴 ${c.wood}` : '', c.iron ? `鐵 ${c.iron}` : ''].filter(Boolean).join('　'), can = c => me().wood >= (c.wood || 0) && me().iron >= (c.iron || 0);
-const opt = (k, icon, name, tag, d, c, ok, rec2) => `<button class="opt${rec2 ? ' rec' : ''}" data-k="${k}" ${ok ? '' : 'disabled'}>${ic(icon)}<div><b>${name}${tag ? `<em>${tag}</em>` : ''}</b><span>${d}</span>${c ? `<span class="cost${can(c) ? '' : ' no'}">${costTxt(c)}</span>` : ''}</div></button>`;
+const opt = (k, icon, name, tag, d, c, ok, rec2) => `<button class="opt${rec2 ? ' rec' : ''}${UI[icon] ? ' unit' : ''}" data-k="${k}" ${ok ? '' : 'disabled'}>${UI[icon] ? ub(icon) : ic(icon)}<div><b>${name}${tag ? `<em>${tag}</em>` : ''}</b><span>${d}</span>${c ? `<span class="cost${can(c) ? '' : ' no'}">${costTxt(c)}</span>` : ''}</div></button>`;
 function beaconInfo(s) { const left = Math.max(0, R.BEACON.hold - (s.hold || 0)); return s.busy > 0 ? `還要 ${Math.ceil(s.busy)} 秒才蓋好。` : !s.linked ? '斷線了，倒數停住。' : R.contested(S, s) ? `有${s.own ? '你的人' : '敵人'}靠近，倒數停在 ${mmss(left)}。` : `再亮 ${mmss(left)} 就${s.own ? '輸' : '贏'}了。`; }
 function sheet() { // 依照點到的地方決定內容；內容沒變就不重畫，才不會吃掉手指的點擊
   const el = $('sheet'); if (!open) return; if (open.cap) return capSheet(el); const s = R.site(S, open.id); let h = ''; const head = t => `<h2>${t}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2>`;
@@ -120,21 +123,21 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
     if (s.type === 'beacon') h += `<p><b>${beaconInfo(s)}</b>黑影和敵人都會衝著它來。</p>`;
     h += home ? `<p>外面連著 <b>${R.lit(S, 0).filter(x => x.linked).length - 1}</b> 座據點，連得越多，這堆火越難滅。</p>` : `<p>${s.linked ? b ? `這座熄了，後面會<b>斷掉 ${b} 座</b>。` : '後面沒有接別的據點。' : '<b>斷線了。</b>把中間的據點點回來，不然很快就熄。'}</p>`;
     if (home || s.type === 'barracks') {
-      if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => R.UNIT[q.k].n + (i ? '' : ` ${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join('、')}</div>`;
+      if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => ub(q.k, 's') + (i ? '' : `${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join(' ')}</div>`;
       const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。多蓋一座兵營可以多帶一隊。</p>`;
-      h += '<div class="opts">' + Object.entries(R.UNIT).map(([k, u]) => { const c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.d, c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
+      h += '<div class="opts">' + Object.entries(R.UNIT).map(([k, u]) => { const c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.beats ? `<i class="vs">剋${ub(u.beats)}怕${ub(Object.keys(R.UNIT).find(j => R.UNIT[j].beats === k))}</i>` : '只有他能滅火', c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
     }
     if (s.type === 'tower' && s.busy <= 0) { const B = R.BEACON, ok = R.canBeacon(S, 0, s), pay = me().wood >= B.wood && me().iron >= B.iron && me().ember >= B.ember;
       h += `<button class="opt beacon" data-k="B" ${ok && pay ? '' : 'disabled'}>${ic('beacon')}<div><b>改建成大燈塔</b><span>${!R.midland(s) ? '這座離中央太遠，燈塔要蓋在地圖中段。' : me().age < B.age ? '火燒成白焰之後才能蓋。' : R.beacon(S, 0) ? '你已經有一座了。' : `照亮全地圖，守住 ${mmss(B.hold)} 就贏。敵人靠近時倒數會停。`}</span><span class="cost${pay ? '' : ' no'}">木柴 ${B.wood}　鐵 ${B.iron}　餘燼 ${B.ember}</span></div></button>`; }
     if (!home && s.type !== 'beacon') { if (s.busy > 0) h += '<p>改建中。</p>'; else h += `<p style="margin-top:8px">改成別的用途，要 40 木柴：</p><div class="opts">` + Object.entries(R.POST).filter(([k]) => k !== s.type).map(([k, p]) => opt('c' + k, k, p.n, '', '', null, me().wood >= 40)).join('') + '</div>'; }
   } else {
-    const b = R.behind(S, s.id).length, g = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)).length, sn = mySq().some(q => q.k === 'snuff');
-    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `看得到 ${g} 隊守軍。` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}<button class="wide" data-k="go" ${mySq().length ? '' : 'disabled'}>全部的人都去打這座</button>`;
+    const b = R.behind(S, s.id).length, G = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)), g = G.length, sn = mySq().some(q => q.k === 'snuff');
+    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}<button class="wide" data-k="go" ${mySq().length ? '' : 'disabled'}>全部的人都去打這座</button>`;
   }
   if (h !== shown) { el.innerHTML = h; shown = h; } el.classList.add('on');
 }
 function capSheet(el) { const c = S.caps.find(c => c.id === open.cap); if (!c) return close(); const mine = c.own === 0, full = R.army(S, 0) >= R.cap(S, 0), poor = !mine && me().ember < R.TALK_COST;
-  const h = `<h2>${c.name}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}<button class="wide" data-k="cap" ${mySq().length ? '' : 'disabled'}>${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>`;
+  const h = `<h2>${ub(c.k, 's')}${c.name}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}<button class="wide" data-k="cap" ${mySq().length ? '' : 'disabled'}>${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>`;
   if (h !== shown) { el.innerHTML = h; shown = h; } el.classList.add('on'); }
 $('sheet').onclick = e => { const b = e.target.closest('[data-k]'); if (!b || b.disabled || !open) return; const k = b.dataset.k, id = open.id; let ok = true;
   if (k === 'x') close(); else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = R.raiseBeacon(S, 0, id); if (ok) close(); } else if (k === 'go') { send(mySq().filter(q => !q.carry).map(q => q.id), { site: id }); close(); }
@@ -166,9 +169,9 @@ function refresh(force) {
   const c = S.cyc, left = Math.max(0, c.next - S.t); $('sky').className = c.night ? 'night' : c.warned ? 'warn' : ''; $('sky').innerHTML = ic(c.night ? 'moon' : 'sun') + (c.night ? '天亮 ' : '入夜 ') + mmss(left);
   const a = R.AGE[p.age + 1], g = $('grow'); g.className = !p.grow && a && p.ember >= a.cost ? 'ok' : ''; g.disabled = !a && !p.grow; g.children[0].style.height = (p.grow ? 100 - p.grow / R.GROW_T * 100 : a ? Math.min(100, p.ember / a.cost * 100) : 0) + '%'; g.children[1].textContent = p.grow ? '升級中' : a ? '燒成' + a.n : R.AGE[p.age].n; g.children[2].textContent = p.grow ? Math.ceil(p.grow) + ' 秒' : a ? `${Math.min(a.cost, Math.floor(p.ember))}/${a.cost}` : '最旺了';
   const bs = S.sites.filter(s => s.type === 'beacon'); $('bcn').innerHTML = bs.map(s => `<button data-b="${s.id}" class="${s.own ? 'bad' : 'good'}">${ic('beacon')}<span>${s.own ? foeN() : '你的'}燈塔 ${s.busy > 0 ? '蓋 ' + Math.ceil(s.busy) + ' 秒' : mmss(Math.max(0, R.BEACON.hold - (s.hold || 0)))}${s.busy <= 0 && (R.contested(S, s) || !s.linked) ? ' 停' : ''}</span></button>`).join('');
-  const L = mySq(), key = L.map(q => q.id).join(); if (key !== chipKey || force) { chipKey = key; const n = L.length + (L.length > 1); $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n || 1},minmax(0,1fr))`; $('chips').innerHTML = L.map(q => `<button class="chip" data-q="${q.id}" aria-label="${q.name}，${R.UNIT[q.k].n}">${ic(q.k)}${q.name}<u><i></i></u></button>`).join('') + (L.length > 1 ? `<button class="chip all" data-q="all">${ic('all')}全部</button>` : ''); }
+  const L = mySq(), key = L.map(q => q.id).join(); if (key !== chipKey || force) { chipKey = key; const n = L.length + (L.length > 1); $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n || 1},minmax(0,1fr))`; $('chips').innerHTML = L.map(q => `<button class="chip" data-q="${q.id}" aria-label="${q.name}，${R.UNIT[q.k].n}">${ub(q.k)}<small>${q.name}</small><u><i></i></u></button>`).join('') + (L.length > 1 ? `<button class="chip all" data-q="all">${ic('all')}全部</button>` : ''); }
   for (const q of L) { const b = $('chips').querySelector(`[data-q="${q.id}"]`); if (!b) continue; b.classList.toggle('on', ui.sel.has(q.id)); b.classList.toggle('fight', q.act === 'hit' || q.act === 'cast' || S.t - (q.hurt ?? -9) < 2); const i = b.querySelector('i'); i.style.width = q.hp / q.max * 100 + '%'; i.style.background = q.hp < q.max * .35 ? '#ff6a4d' : '#7fc46a'; }
-  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); $('act').classList.toggle('on', n > 0); if (n) $('act').firstElementChild.textContent = one ? `${one.name}：${R.UNIT[one.k].n}，${R.TRAIT[one.trait].n}（${R.TRAIT[one.trait].d}）。點地圖派過去` : `選了 ${n} 隊，點地圖派過去`;
+  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); $('act').classList.toggle('on', n > 0); if (n) $('act').firstElementChild.innerHTML = one ? `${ub(one.k, 's')}${one.name}：${R.UNIT[one.k].n}，${R.TRAIT[one.trait].n}（${R.TRAIT[one.trait].d}）。點地圖派過去` : `選了 ${n} 隊，點地圖派過去`;
   const h = open || n ? null : hint(); $('hint').classList.toggle('on', !!h); if (h) $('hint').firstElementChild.textContent = h[0]; ui.glow = h ? h[1] : [];
   sheet(); drawMini();
 }
@@ -212,6 +215,9 @@ function drawMini() {
   const a = V.pick(0, 60), b = V.pick(W, 60), c = V.pick(W, H), d = V.pick(0, H); mc.strokeStyle = '#ffffffb0'; mc.lineWidth = 2; mc.beginPath(); for (const p of [a, b, c, d]) mc.lineTo(X(p.x), Z(p.z)); mc.closePath(); mc.stroke();
 }
 // ---------- 疊在 3D 上面的字：血條、火力條、泡泡 ----------
+function badge(k, own, x, y, r) { // 我方是圓的、米色邊；敵方是菱形、對方火的顏色
+  cx.save(); cx.translate(x, y); cx.beginPath(); if (own) { const d = r * 1.32; cx.moveTo(0, -d); cx.lineTo(d, 0); cx.lineTo(0, d); cx.lineTo(-d, 0); cx.closePath(); } else cx.arc(0, 0, r, 0, 7);
+  cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = '#0c0a10d8'; cx.stroke(); cx.lineWidth = 3; cx.strokeStyle = own ? hex(RING[S.fac[1]]) : '#fff0cf'; cx.stroke(); cx.fillStyle = UI[k][0]; cx.fill(); const s = r * (own ? 1.05 : 1.25) / 24; cx.scale(s, s); cx.translate(-12, -12); cx.fillStyle = '#fff'; cx.fill(UP[k]); cx.restore(); }
 function overlay(dt) {
   const k = ov.width / W; cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, W, H); cx.textAlign = 'center'; cx.textBaseline = 'middle';
   const F = (n, w = 600) => { cx.font = `${w} ${n}px "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`; }, bar = (x, y, w, v, c, h = 5) => { cx.fillStyle = '#0c0a10cc'; cx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); cx.fillStyle = c; cx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, v)), h); }, txt = (t, x, y, c) => { cx.lineWidth = 3.5; cx.lineJoin = 'round'; cx.strokeStyle = '#0c0a10d0'; cx.strokeText(t, x, y); cx.fillStyle = c; cx.fillText(t, x, y); };
@@ -222,8 +228,8 @@ function overlay(dt) {
     if (!s.linked) txt('斷線', p.x, p.y + 34, '#ff8a70'); if (tgt?.has(s.id)) { F(14, 700); txt('會跟著斷', p.x, p.y - 26, '#ff8a70'); } if (s.queue.length && s.own === 0) bar(p.x, p.y + 27, 42, s.queue[0].t / R.UNIT[s.queue[0].k].time, '#e8d6bd', 3); }
   for (const w of S.workers) if (w.own === 0) { const p = V.proj(w.x, 2.8, w.z); if (w.prog) bar(p.x, p.y, 34, w.prog / R.BUILD_T, '#ffb060'); }
   for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, 3.1, q.z); if (p.x < -30 || p.x > W + 30 || p.y < 0 || p.y > H) continue; bar(p.x, p.y, 36, q.hp / q.max, q.own ? hex(RING[S.fac[1]]) : q.hp < q.max * .35 ? '#ff6a4d' : '#ffc46a');
-    const P = new Path2D(q.k === 'shield' ? 'M0-6L5-4V0C5 4 2 6 0 7C-2 6-5 4-5 0V-4Z' : q.k === 'bow' ? 'M-6-3Q0-7 6-3L0 3ZM-1-6H1V7H-1Z' : q.k === 'axe' ? 'M-1-6H1V7H-1ZM1-6Q7-6 6 1L1 0Z' : 'M0-7Q5 0 5 2A5 5 0 0 1-5 2Q-5 0 0-7Z'); cx.save(); cx.translate(p.x - 27, p.y + 2); cx.lineWidth = 3; cx.strokeStyle = '#0c0a10d0'; cx.stroke(P); cx.fillStyle = q.own ? hex(FIRE[S.fac[1]][2]) : '#ffe0a8'; cx.fill(P); cx.restore(); if (q.own === 0) { F(12); txt(q.name, p.x, p.y - 9, '#fff'); } }
-  for (const c of S.caps) { const p = V.proj(c.x, 2.9, c.z); F(13); txt(c.name, p.x, p.y - 8, '#fff6e0'); bar(p.x, p.y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); }
+badge(q.k, q.own, p.x, p.y - 17, ui.sel.has(q.id) ? 16 : 13.5); if (ui.sel.has(q.id)) { F(12); txt(q.name, p.x, p.y - 43, '#fff'); } }
+  for (const c of S.caps) { const p = V.proj(c.x, 2.9, c.z); badge(c.k, c.own, p.x, p.y - 15, 12); bar(p.x, p.y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); }
   bubbles = bubbles.filter(b => { b.t -= dt; const q = b.id && R.squad(S, b.id); if (b.t <= 0 || (b.id && !q)) return false; const o = q || b, p = V.proj(o.x, 3.1, o.z); F(b.up ? 14 : 13, 700); if (b.up) { cx.globalAlpha = Math.min(1, b.t); txt(b.txt, p.x, p.y - (1.6 - b.t) * 26, '#ffb060'); cx.globalAlpha = 1; return true; }
     const w = cx.measureText(b.txt).width + 18, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x)), y = p.y - 34; cx.fillStyle = q.own ? '#e4e4d8' : '#fbeed6'; cx.beginPath(); cx.roundRect ? cx.roundRect(x - w / 2, y - 13, w, 26, 9) : cx.rect(x - w / 2, y - 13, w, 26); cx.moveTo(p.x - 5, y + 12); cx.lineTo(p.x, y + 19); cx.lineTo(p.x + 5, y + 12); cx.fill(); cx.fillStyle = '#2b1a12'; cx.fillText(b.txt, x, y + .5); return true; });
   if (S.cyc.night || S.cyc.warned) { const a = S.cyc.night ? .55 : .25, g = cx.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .75); g.addColorStop(0, '#0c041a00'); g.addColorStop(1, `rgba(16,4,36,${a})`); cx.globalCompositeOperation = 'destination-over'; cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
