@@ -184,10 +184,10 @@ export class View {
       if (!s.linked) this.dc.put([s.x, .09, s.z, 7], [1, .2, .1, .4 + .4 * Math.sin(T * 7)], [1, 0, 7, 0]);
     }
     // 城牆：蓋的時候從地上升起來，被拆就越來越矮
-    for (const w of S.walls) { let m = this.walls.get(w.id); const s = R.site(S, w.at); if (!m) { m = new THREE.Mesh(model(s.type === 'home' ? 'wallh' : 'wall', FI[S.fac[w.own]]), this.mat); m.position.set(s.x, 0, s.z); m.rotation.y = w.own ? Math.PI : 0; m.castShadow = true; m.h = 0; this.scene.add(m); this.walls.set(w.id, m); }
+    for (const w of S.walls) { const key = w.id + w.site + w.own, s = R.site(S, w.site); let m = this.walls.get(key); if (!m) { m = new THREE.Mesh(model(s.type === 'home' ? 'wallh' : 'wall', FI[S.fac[w.own]]), this.mat); m.position.set(s.x, 0, s.z); m.rotation.y = w.own ? Math.PI : 0; m.castShadow = true; m.h = 0; this.scene.add(m); this.walls.set(key, m); }
       const h = w.busy > 0 ? .15 + .85 * (1 - w.busy / WALL_T) : .45 + .55 * w.hp / w.max; if (Math.abs(h - m.h) > .04) { m.h = h; this.r.shadowMap.needsUpdate = true; } m.scale.y = h;
       if ((w.busy > 0 || S.t - w.hurt < 1) && Math.random() < dt * 16) { const p = w.busy > 0 ? w.pts[Math.random() * 7 | 0] : closest(w, S.squads.find(q => S.t - (q.ram ?? -9) < 1.2 && closest(w, q).d < 6) || mid(w)); this.dot(p.x + Math.random() - .5, 1, p.z + Math.random() - .5, (Math.random() - .5) * 3, 2.5, (Math.random() - .5) * 3, .8, .4, 0xb09a80, 7); } }
-    for (const [id, m] of this.walls) if (!S.walls.some(w => w.id === id)) { m.removeFromParent(); this.walls.delete(id); this.r.shadowMap.needsUpdate = true; }
+    for (const [id, m] of this.walls) if (!S.walls.some(w => w.id + w.site + w.own === id)) { m.removeFromParent(); this.walls.delete(id); this.r.shadowMap.needsUpdate = true; }
     // 據點連線
     for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), both = a.own >= 0 && a.own === b.own, L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
       if (both) { const on = a.linked && b.linked; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }

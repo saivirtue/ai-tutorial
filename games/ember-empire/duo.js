@@ -1,0 +1,115 @@
+// 兩人連線對戰：房間、配對畫面、同步。連線本身在 net.js，規則一律由開房間的那支（房主）算。
+// 房主每 0.1 秒把整個局面傳給客人；客人把局面「轉半圈、敵我對調」後再畫，所以兩邊都覺得自己是下方的 0 號，main.js 和 view.js 不用分誰是誰。
+import * as R from './rules.js';
+import { Link } from './net.js';
+const $ = id => document.getElementById(id), SEND = .1, fresh = n => typeof n === 'number' && isFinite(n);
+
+// ---------- 換邊：靠欄位名稱判斷，規則新增的欄位照同樣的命名就會自動換 ----------
+// x、z＝座標；own、home、win＝哪一方；id、to、site、rest、drain、at2、a（指令的參數）＝據點代號（單一字母）；face＝面向
+const flipId = v => typeof v === 'string' && v.length === 1 && v !== 'o' ? (v === v.toLowerCase() ? v.toUpperCase() : v.toLowerCase()) : v, SITE = new Set(['id', 'to', 'site', 'rest', 'drain', 'at2', 'a']), SIDE = new Set(['own', 'home', 'win']), PAIR = new Set(['side', 'fac', 'uses']);
+export function flip(o, key) {
+  if (typeof o === 'string') return SITE.has(key) ? flipId(o) : o.replace(/[<>"'&`]/g, ''); // 名字會放進畫面，別人傳來的符號先拿掉
+  if (typeof o === 'number') return key === 'x' || key === 'z' ? -o : SIDE.has(key) && (o === 0 || o === 1) ? 1 - o : key === 'face' ? o + Math.PI : o;
+  if (Array.isArray(o)) { const a = o.map(v => flip(v, key)); return PAIR.has(key) && a.length === 2 ? a.reverse() : a; }
+  if (o && typeof o === 'object') { const r = {}; for (const k in o) if (k !== 'idx' && k !== '__proto__') r[k] = flip(o[k], k); return r; }
+  return o;
+}
+const pack = S => { const { ev, shots, idx, seed, uses, ...o } = S; return o; }, slim = (k, v) => typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v;
+export function unpack(m) { const S = flip(m); S.idx = Object.fromEntries(S.sites.map((s, i) => [s.id, i])); S.ev = []; S.shots = []; S.seed = 1; S.uses = [[], []]; return S; }
+
+// ---------- 客人下的指令：房主檢查過才執行 ----------
+const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeof t === 'object' && (isSite(t.site) || S.relics.some(r => r.id === t.relic) || S.caps.some(c => c.id === t.cap) || S.walls.some(w => w.id === t.wall) || fresh(t.x) && fresh(t.z));
+const CHECK = {
+  light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id), buildWall: ([id]) => isSite(id),
+  grow: ([k]) => ['long', 'temper', 'blaze', 'heir'].includes(k), usePower: () => true, order: ([ids, to], S) => Array.isArray(ids) && ids.length < 30 && isTo(to, S),
+  recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest))),
+};
+export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isArray(m.a) && CHECK[m.k](m.a, S) ? R[m.k](S, 1, ...m.a) : false; } catch { return false; } }
+
+const WHY = {
+  nobroker: '配對服務沒有回應。先確認手機有網路，過幾分鐘再試一次。', noroom: '找不到這個房間。看一下房號有沒有打錯，還有對方的畫面是不是還停在房號那一頁。', full: '這個房間已經有人在玩了。', taken: '這個房號有人在用，再開一次就會換一個。',
+  blocked: '找到對方了，但是兩支手機連不起來。確認兩支都連同一個 Wi-Fi（不要用訪客網路），也先關掉 VPN，再試一次。', old: '兩支手機的遊戲版本不一樣。兩邊都重新整理網頁再試。',
+};
+
+// G：main.js 給的東西 { version, pref, start, title, demo, toast, setPause, sound, ic, get S, get cine, get paused, get playing }
+export function createDuo(G) {
+  const D = { on: false, host: false }, el = $('duo'), box = el.firstElementChild; let L = null, view = '', why = '', fac = ['keep', 'bone'], map = 0, there = false, ready = false, mineReady = false, away = false, cut = false, ev = [], shots = [], wait = 0, live = false, lock = null, code = '';
+  const guest = () => D.on && !D.host, names = Object.keys(R.FACTION);
+  const hash = v => { try { history.replaceState(null, '', location.pathname + location.search + (v ? '#r=' + v : '')); } catch { /* 沒差 */ } };
+
+  // ---------- 畫面 ----------
+  const seg = (id, list, now) => `<div class="seg" data-g="${id}">${list.map(([k, n, off]) => `<button data-v="${k}" class="${k == now ? 'on' : ''}" ${off ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
+  function draw() {
+    let h = ''; const back = '<button class="sec" data-k="back">回標題</button>', log = '<button class="sec" data-k="log">複製連線紀錄</button>';
+    if (view === 'menu') h = `<h2>跟家人連線玩</h2><p>一人一支手機或電腦，連同一個 Wi-Fi。一個人開房間，另一個人加入。</p><button class="go" data-k="host">開房間</button><div class="join"><input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="四位數房號" aria-label="房號" value="${code}"><button data-k="join">加入</button></div>${back}`;
+    else if (view === 'busy') h = `<h2>${why}</h2><p>通常幾秒鐘就好。</p>${back}`;
+    else if (view === 'fail') h = `<h2>沒有連上</h2><p>${WHY[why] || '連線中斷了。'}</p><button class="go" data-k="again">再試一次</button>${log}${back}`;
+    else if (view === 'wait') h = `<h2>等對方加入</h2><div class="room">${code}</div><div id="qr"></div><p>另一支手機用相機掃這個圖，或打開遊戲按「跟家人連線玩」，輸入上面的房號。兩支都要連同一個 Wi-Fi，這一頁先不要關。</p>${back}`;
+    else if (view === 'room') { const me = D.host ? 0 : 1, f = fac[me], o = fac[1 - me], P = R.POWER[f], X = R.POST[R.FACTION[f].post], U = R.UNIT['h' + f];
+      h = `<h2>${L?.up ? '連上了' : '對方斷線了'}</h2><p>${L?.up ? `<span id="rtt">${L.rtt ? `延遲 ${L.rtt} 毫秒` : ''}</span>` : '等他連回來就能開始。'}</p><div class="pickrow"><span>你是</span>${seg('fac', names.map(k => [k, R.FACTION[k].n, k === o]), f)}<span>對方</span><b>${R.FACTION[o].n}</b><span>地圖</span>${D.host ? seg('map', R.MAPS.map((m, i) => [i, m.n]), map) : `<b>${R.MAPS[map].n}</b>`}</div><p class="about"><b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。</p>${D.host ? `<button class="go" data-k="start" ${L?.up && there ? '' : 'disabled'}>${there ? '點火開始' : '等對方回到房間'}</button>` : '<p>等房主按開始。</p>'}${log}${back}`; }
+    box.innerHTML = h; if (view === 'wait') qr();
+  }
+  const show = (v, w = '') => { view = v; why = w; el.classList.add('on'); $('title').classList.remove('on'); draw(); };
+  async function qr() { const at = $('qr'), url = location.origin + location.pathname + '#r=' + code; try { const { qrcode } = await import('./vendor/qrcode.js'), q = qrcode(0, 'M'); q.addData(url); q.make(); at.innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); } catch { at.remove(); } }
+  const banner = () => { const t = !D.on || !G.playing || !live || G.S?.over ? '' : cut ? '連線斷了，正在接回來' : away ? '對方離開畫面了，等他回來' : G.paused ? '暫停中，誰按繼續都可以' : !G.cine && !(ready && mineReady) ? '等對方準備好' : ''; if ($('duobar').textContent !== t) $('duobar').textContent = t; $('duobar').classList.toggle('on', !!t); };
+
+  // ---------- 房間 ----------
+  function open(host) {
+    L?.close(); D.on = true; D.host = host; live = cut = there = ready = mineReady = away = false; if (host) { fac = [G.pref.me, G.pref.foe]; map = G.pref.map; }
+    L = new Link(code, host, {
+      state: (s, w) => { if (s === 'fail') { D.on = false; if (w === 'taken' && host) { code = String(1000 + Math.random() * 9000 | 0); return open(true); } live = false; if (G.playing) G.title(true); return show('fail', w); } if (live || view === 'room' && s !== 'wait') return; s === 'wait' ? show('wait') : show('busy', s === 'broker' ? '正在接上配對服務' : host ? '有人來了，正在連線' : '正在找對方'); },
+      open: () => { cut = away = false; L.send({ t: 'hi', v: G.version, away: document.hidden }); if (host) { if (live) again(); else lobby(); } else if (!live) L.send({ t: 'here' }); if (!live) show('room'); },
+      lost: () => { cut = true; there = false; if (!live) draw(); }, msg,
+    });
+  }
+  const lobby = () => L.send({ t: 'room', fac, map });
+  const again = () => { ready = false; L.send({ t: 'start', S: pack(G.S), again: true, pause: G.paused }); if (mineReady) L.send({ t: 'ready' }); if (G.S.over && !ev.some(e => e.t === 'over')) ev.push({ t: 'over', win: G.S.over.win }); }; // 客人斷線或重新整理後，直接接回同一場
+  function begin(S, rest) { R.useMap(S.map); live = true; L.locked = true; ev = []; shots = []; wait = 0; ready = mineReady = false; el.classList.remove('on'); G.start(S, rest); awake(); }
+  function msg(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hi') { away = !!m.away; if (m.v !== G.version) { const l = L; D.on = false; l.close(); live = false; if (G.playing) G.title(); show('fail', 'old'); } }
+    else if (m.t === 'bye') { const was = live && G.playing && !G.S.over; D.quit(true); G.title(); G.toast('對方離開了' + (was ? '，這場就到這裡' : ''), 'bad'); }
+    else if (m.t === 'pause') G.setPause(!!m.on, true); else if (m.t === 'away') away = !!m.on; else if (m.t === 'ready') ready = true;
+    else if (D.host) {
+      if (m.t === 'here') { there = true; if (!live) { lobby(); draw(); } } else if (m.t === 'pick' && !live && names.includes(m.fac) && m.fac !== fac[0]) { fac[1] = m.fac; lobby(); scene(); draw(); }
+      else if (m.t === 'cmd' && live && !G.S.over) run(G.S, flip(m));
+    } else if (m.t === 'room') { if (!Array.isArray(m.fac) || !m.fac.every(f => names.includes(f)) || !R.MAPS[m.map]) return; fac = m.fac; map = m.map; if (!live) { scene(); draw(); } }
+    else if (m.t === 'start') { if (m.S?.sites) { fac = m.S.fac; map = m.S.map; begin(unpack(m.S), !!m.again); if (m.pause) G.setPause(true, true); } }
+    else if (m.t === 'back') { if (!live) L.send({ t: 'here' }); }
+    else if (m.t === 'snap' && live && m.S?.sites) take(m);
+  }
+  const scene = () => { if (!G.playing) G.demo(D.host ? fac : [fac[1], fac[0]], map); };
+
+  // ---------- 同步 ----------
+  function take(m) { // 客人收到新局面：人物從現在畫的位置滑過去，不要用跳的
+    const S = G.S, N = unpack(m.S), old = new Map([...S.squads, ...S.shadows, ...S.workers].map(e => [e.id, e])); delete N.ev; delete N.shots; for (const k of ['squads', 'shadows', 'workers']) for (const e of N[k]) { const o = old.get(e.id); e.tx = e.x; e.tz = e.z; if (o && Math.hypot(o.x - e.x, o.z - e.z) < 6) { e.x = o.x; e.z = o.z; } }
+    Object.assign(S, N); if (Array.isArray(m.ev)) S.ev.push(...flip(m.ev)); if (Array.isArray(m.shots)) S.shots.push(...flip(m.shots));
+  }
+  D.tap = S => { if (!D.on || !D.host || !live) return; for (const e of S.ev) if (ev.length < 300) ev.push(e); for (const s of S.shots) if (!s.sent) { s.sent = true; if (shots.length < 60) { const { sent, ...o } = s; shots.push(o); } } }; // 畫面用掉事件之前，先留一份給客人
+  D.act = (k, ...a) => { const S = G.S, ok = R[k](S, 0, ...a); if (guest()) { S.ev.length = 0; if (ok !== false) L.send({ t: 'cmd', k, a }); } return ok; }; // 客人先自己照做一次，按下去馬上有反應；真正的結果以房主為準
+  D.hold = () => D.on && live && !G.S.over && (cut || away || !ready || !mineReady);
+  D.frame = dt => { // 每一格都會叫；回傳 true＝這支不用自己算規則
+    if (!D.on || !live) return false; if (!mineReady && !G.cine) { mineReady = true; L.send({ t: 'ready' }); } banner();
+    if (D.host) { if ((wait += dt) >= SEND && !L.busy && L.up) { wait = 0; L.send({ t: 'snap', S: pack(G.S), ev, shots }, slim); ev = []; shots = []; } return false; }
+    const S = G.S, k = 1 - Math.exp(-dt * 13); if (!G.paused && !D.hold()) { S.t += dt; for (const L of [S.squads, S.shadows, S.workers]) for (const e of L) if (e.tx !== undefined) { e.x += (e.tx - e.x) * k; e.z += (e.tz - e.z) * k; } } return true;
+  };
+  D.pause = on => { if (D.on && live) L.send({ t: 'pause', on }); };
+  D.lobby = () => { live = false; L.locked = false; there = false; G.title(true); banner(); if (!D.on) return; show('room'); scene(); if (!D.host) L.send({ t: 'here' }); else L.send({ t: 'back' }); };
+  D.quit = quiet => { if (L) { if (!quiet) L.send({ t: 'bye' }); L.close(); L = null; hash(''); } D.on = live = cut = away = false; el.classList.remove('on'); banner(); lock?.release?.().catch(() => {}); lock = null; };
+  async function awake() { try { lock = await navigator.wakeLock.request('screen'); } catch { /* 不支援就算了 */ } } // 對戰時螢幕不要自己關掉
+  document.addEventListener('visibilitychange', () => { if (!D.on) return; L?.send({ t: 'away', on: document.hidden }); if (!document.hidden && live) awake(); });
+  setInterval(() => { const r = $('rtt'); if (r && L?.rtt) r.textContent = `延遲 ${L.rtt} 毫秒`; }, 1000);
+
+  el.addEventListener('pointerdown', () => G.sound.init(G.pref.me));
+  el.onclick = async e => {
+    const g = e.target.closest('[data-v]'), b = e.target.closest('[data-k]'); if (g && !g.disabled) { const v = g.dataset.v; if (g.parentNode.dataset.g === 'map') { map = +v; lobby(); } else if (D.host) { fac[0] = v; lobby(); } else { fac = [fac[0], v]; L.send({ t: 'pick', fac: v }); } scene(); return draw(); }
+    if (!b || b.disabled) return; const k = b.dataset.k;
+    if (k === 'back') { D.quit(); G.title(); } else if (k === 'host') { code = String(1000 + Math.random() * 9000 | 0); open(true); }
+    else if (k === 'join') { code = $('code').value.replace(/\D/g, ''); if (code.length !== 4) { $('code').focus(); return; } hash(code); open(false); } else if (k === 'again') { const h = L?.host; if (h === false) open(false); else show('menu'); }
+    else if (k === 'log') { b.textContent = await G.copy(`餘燼帝國連線紀錄 v${G.version}（${D.host ? '房主' : '客人'}）\n${navigator.userAgent}\n${(L?.log || []).join('\n')}`) ? '複製好了，貼給我就行' : '這個瀏覽器不給複製'; }
+    else if (k === 'start') { const S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, 1, { map, fac: [...fac], pvp: true }); L.send({ t: 'start', S: pack(S) }); begin(S, false); }
+  };
+  D.menu = () => { const m = /^#r=(\d{4})$/.exec(location.hash); if (m) code = m[1]; show('menu'); };
+  D.invited = () => /^#r=\d{4}$/.test(location.hash);
+  return D;
+}

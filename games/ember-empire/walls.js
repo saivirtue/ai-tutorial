@@ -18,21 +18,21 @@ export function closest(w, p) { let b = null, bd = 1e9; for (let i = 1; i < w.pt
 
 // ---------- 蓋、拆 ----------
 export const wallsOf = (S, own) => S.walls.filter(w => w.own === own);
-export const wallAt = (S, id) => S.walls.find(w => w.at === id);
+export const wallAt = (S, id) => S.walls.find(w => w.site === id);
 export const canWall = (S, own, id) => { const s = R.site(S, id); return s.own === own && s.linked && s.fire > 0 && s.busy <= 0 && !wallAt(S, id) && wallsOf(S, own).length < WALL.max; };
 export function arc(own, s) { const c = own ? Math.PI / 2 : -Math.PI / 2, r = s.type === 'home' ? WALL.home : WALL.r; return Array.from({ length: 7 }, (_, i) => { const a = c + WALL.half * (i / 3 - 1); return { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r }; }); }
 export function buildWall(S, own, id) {
   const p = S.side[own]; if (!canWall(S, own, id) || p.wood < WALL.wood || p.iron < WALL.iron) return false;
-  p.wood -= WALL.wood; p.iron -= WALL.iron; const w = { id: S.nid++, own, at: id, pts: arc(own, R.site(S, id)), hp: WALL.hp, max: WALL.hp, busy: WALL.time, hurt: -9 };
+  p.wood -= WALL.wood; p.iron -= WALL.iron; const w = { id: S.nid++, own, site: id, pts: arc(own, R.site(S, id)), hp: WALL.hp, max: WALL.hp, busy: WALL.time, hurt: -9 };
   S.walls.push(w); S.wrev++; S.ev.push({ t: 'wall', at: S.t, own, id }); return true;
 }
 export function wallStep(S, dt) {
   let n = S.walls.length; if (!n) return;
   for (const w of S.walls) {
-    if (w.busy > 0 && (w.busy -= dt) <= 0) { S.wrev++; S.ev.push({ t: 'walled', at: S.t, own: w.own, id: w.at }); }
+    if (w.busy > 0 && (w.busy -= dt) <= 0) { S.wrev++; S.ev.push({ t: 'walled', at: S.t, own: w.own, id: w.site }); }
     if (S.t - w.hurt > 6) w.hp = Math.min(w.max, w.hp + WALL.mend * dt);
-    const s = R.site(S, w.at); if (s.own !== w.own || s.fire <= 0) w.hp = 0; // 據點熄了，牆就倒
-    if (w.hp <= 0) S.ev.push({ t: 'breach', at: S.t, own: w.own, id: w.at, broke: s.own === w.own && s.fire > 0, ...mid(w) });
+    const s = R.site(S, w.site); if (s.own !== w.own || s.fire <= 0) w.hp = 0; // 據點熄了，牆就倒
+    if (w.hp <= 0) S.ev.push({ t: 'breach', at: S.t, own: w.own, id: w.site, broke: s.own === w.own && s.fire > 0, ...mid(w) });
   }
   S.walls = S.walls.filter(w => w.hp > 0); if (S.walls.length !== n) S.wrev++;
 }
@@ -64,5 +64,5 @@ export function nav(S, q, g) {
   while (n.L.length > 1 && R.dist(q, n.L[0]) < .7) n.L.shift();
   const p = n.L[0], w = parted(S, q, p); if (w && closest(w, q).d < Math.min(R.UNIT[q.k].range, 5)) return { p, w }; return { p };
 }
-export function hitWall(S, q, w, temper) { const c = closest(w, q); q.act = 'hit'; q.foe = 0; q.face = Math.atan2(c.x - q.x, c.z - q.z); if (q.cd > 0) return; q.cd = 1; if (S.t - w.hurt > 6) S.ev.push({ t: 'ram', at: S.t, own: w.own, id: w.at, x: c.x, z: c.z }); w.hurt = S.t; w.hp -= might(q) * temper; q.ram = S.t; if (w.hp <= 0) S.side[q.own].stat.wall = (S.side[q.own].stat.wall || 0) + 1; }
+export function hitWall(S, q, w, temper) { const c = closest(w, q); q.act = 'hit'; q.foe = 0; q.face = Math.atan2(c.x - q.x, c.z - q.z); if (q.cd > 0) return; q.cd = 1; if (S.t - w.hurt > 6) S.ev.push({ t: 'ram', at: S.t, own: w.own, id: w.site, x: c.x, z: c.z }); w.hurt = S.t; w.hp -= might(q) * temper; q.ram = S.t; if (w.hp <= 0) S.side[q.own].stat.wall = (S.side[q.own].stat.wall || 0) + 1; }
 export const detour = (S, q, g) => { const B = stops(S, q.own); return B.length && parted(S, q, g) ? route(S, q, g, B).cost - R.dist(q, g) : 0; };
