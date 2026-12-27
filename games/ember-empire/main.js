@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.3';
+const $ = id => document.getElementById(id), VERSION = '0.5';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -14,16 +14,19 @@ const I = { // 線條圖示
   beacon: '<path d="M9 21l1-12h4l1 12zM8 9h8M12 6V3M6 5L4 4M18 5l2-1M6 21h12"/>',
   long: '<path d="M12 4v10M8 20h8M12 14a3 3 0 1 0 0 6M5 9l2 1M19 9l-2 1"/>', temper: '<path d="M5 19L17 7l2-3-3 2L4 18zM8 13l3 3"/>', blaze: '<path d="M7 20c-3-3-2-7 1-10 0 2 1 3 2 3 0-4 1-7 4-10 0 5 5 7 4 13-1 3-3 4-5 4"/>', heir: '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.500"/><path d="M3 20c0-5 2-7 5-7s5 2 5 7M14 14c4-1 6 2 6 6"/>',
 }, ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+// 兵種徽章：地圖上、隊伍列、練兵選單都用同一個圖和顏色，和模型背的大裝備一致
+const UI = { shield: ['#3f7fe8', 'M12 2L20 5V11C20 17 16 20.500 12 22.500C8 20.500 4 17 4 11V5Z'], bow: ['#c98a08', 'M12 .5L16 6H13.200V13H19C18 10.500 16.500 8.500 14.500 7.500L16.500 5.500C20 7.500 22 11 22.500 15.300H13.200V23.500H10.800V15.300H1.500C2 11 4 7.500 7.500 5.500L9.500 7.500C7.500 8.500 6 10.500 5 13H10.800V6H8Z'], axe: ['#d93a26', 'M4.800 23L2 20.300L14 6L17 8.700ZM10.500 5C13.500 .5 19 .3 23.500 5C24.500 10 23 14.500 19.500 18C19.300 13.500 16.500 10 10.500 9Z'], snuff: ['#12a5c8', 'M12 1.500C16 7 20 11 20 15.500A8 7.500 0 0 1 4 15.500C4 11 8 7 12 1.500Z'] };
+const ub = (k, c = '') => `<svg class="ub ${c}" viewBox="-5 -5 34 34" aria-hidden="true" style="background:${UI[k][0]}"><path d="${UI[k][1]}"/></svg>`, UP = {}; for (const k in UI) UP[k] = new Path2D(UI[k][1]);
 
 let S = null, mind = null, V = null, paused = true, playing = false, open = null, W = 0, H = 0, hist = [], uiT = 0, saveT = 0, seen = {}, bubbles = [], toasts = [], shown = '';
-const ui = { sel: new Set(), glow: [], marks: [] }, me = () => S.side[0], ov = $('ov'), cx = ov.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
+const ui = { sel: new Set(), glow: [], marks: [], slot: new Map(), pos: new Map(), multi: false, aim: null, shift: false }, me = () => S.side[0], ov = $('ov'), cx = ov.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, mySq = () => S.squads.filter(q => q.own === 0), hex = c => '#' + c.toString(16).padStart(6, '0'), foeN = () => R.FACTION[S.fac[1]].n, color = (own, a) => '#' + FIRE[S.fac[own]][a].toString(16).padStart(6, '0');
 const place = R.postName;
 const rec = t => { hist.push(mmss(S.t) + ' ' + t); if (hist.length > 400) hist.shift(); };
 
 // ---------- 開局、存檔 ----------
 function start(saved) {
-  fightT = -9; outro = null; document.body.classList.remove('over', 'told'); ui.sel.clear(); bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
+  fightT = -9; outro = null; document.body.classList.remove('over', 'told'); ui.sel.clear(); ui.slot.clear(); ui.multi = false; ui.aim = undo = null; bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
   if (saved) { S = saved.S; hist = saved.hist || []; seen = saved.seen || {}; S.ev = []; S.shots = []; } else { S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, pref.diff, { map: pref.map, fac: [pref.me, pref.foe] }); hist = []; seen = {}; rec(`開始：${R.FACTION[pref.me].n}對${foeN()}，${R.MAPS[S.map].n}，${['輕鬆', '普通', '困難'][S.diff]}`); }
   sound.begin(S.fac[0], S.fac[1], !saved); V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
   mind = newMind('smart'); mind.t = S.t; mind.next = S.t + 1; mind.wait = S.t + (saved ? 15 : [130, 85, 55][S.diff]);
@@ -75,7 +78,7 @@ function events() {
       case 'drop': toast('古老火種掉在地上了', ''); break;
       case 'pick': if (mine) { sound.play('coins0', .3); bubbles.push({ x: e.x, z: e.z, txt: `+${e.n} 餘燼`, t: 1.6, up: 1 }); } break;
       case 'chat': if (q && (e.own === 0 || R.visible(S, q))) bubbles = bubbles.filter(b => b.id !== q.id).concat({ id: q.id, txt: any(talk(q)[e.k]), t: 2.8 }); if (mine && q) rec(`${q.name}（${R.TRAIT[q.trait].n}）自己決定：${{ retreat: '撤退', back: '歸隊', chase: '追擊', help: '去幫忙', greed: '去撿餘燼' }[e.k]}`); break;
-      case 'die': sound.play(mine ? 'thud0' : 'bone0', .5); if (mine) { toast(`${e.name}那隊沒了`, 'bad', e); ui.sel.delete(e.id); rec(`${e.name}（${R.UNIT[e.k].n}）倒下`); } break;
+      case 'die': sound.play(mine ? 'thud0' : 'bone0', .5); if (mine) { toast(`${e.name}那隊沒了`, 'bad', e); ui.sel.delete(e.id); if (!ui.sel.size) unsel(); rec(`${e.name}（${R.UNIT[e.k].n}）倒下`); } break;
       case 'raise': V.burst(e.x, .5, e.z, 14, 0x54e07a, 3, .4); if (!seen.raise) { seen.raise = 1; toast(`${S.fac[0] === 'bone' ? '你的骷髏' : '骷髏'}把倒下的人補進隊伍了`, '', e); } break;
       case 'fade': toast('燒太久了，兩邊的大篝火都會越來越弱，黑影也會來啃', 'night'); rec('大篝火開始變弱'); break;
       case 'loot2': if (mine) toast('獸人搶到一批木柴、鐵和餘燼', 'good', s); break;
@@ -106,7 +109,7 @@ async function copyLog(b) {
 // ---------- 面板 ----------
 const close = () => { open = null; $('sheet').classList.remove('on'); shown = ''; };
 const costTxt = c => [c.wood ? `木柴 ${c.wood}` : '', c.iron ? `鐵 ${c.iron}` : ''].filter(Boolean).join('　'), can = c => me().wood >= (c.wood || 0) && me().iron >= (c.iron || 0);
-const opt = (k, icon, name, tag, d, c, ok, rec2) => `<button class="opt${rec2 ? ' rec' : ''}" data-k="${k}" ${ok ? '' : 'disabled'}>${ic(icon)}<div><b>${name}${tag ? `<em>${tag}</em>` : ''}</b><span>${d}</span>${c ? `<span class="cost${can(c) ? '' : ' no'}">${costTxt(c)}</span>` : ''}</div></button>`;
+const opt = (k, icon, name, tag, d, c, ok, rec2) => `<button class="opt${rec2 ? ' rec' : ''}${UI[icon] ? ' unit' : ''}" data-k="${k}" ${ok ? '' : 'disabled'}>${UI[icon] ? ub(icon) : ic(icon)}<div><b>${name}${tag ? `<em>${tag}</em>` : ''}</b><span>${d}</span>${c ? `<span class="cost${can(c) ? '' : ' no'}">${costTxt(c)}</span>` : ''}</div></button>`;
 function beaconInfo(s) { const left = Math.max(0, R.BEACON.hold - (s.hold || 0)); return s.busy > 0 ? `還要 ${Math.ceil(s.busy)} 秒才蓋好。` : !s.linked ? '斷線了，倒數停住。' : R.contested(S, s) ? `有${s.own ? '你的人' : '敵人'}靠近，倒數停在 ${mmss(left)}。` : `再亮 ${mmss(left)} 就${s.own ? '輸' : '贏'}了。`; }
 function sheet() { // 依照點到的地方決定內容；內容沒變就不重畫，才不會吃掉手指的點擊
   const el = $('sheet'); if (!open) return; if (open.cap) return capSheet(el); const s = R.site(S, open.id); let h = ''; const head = t => `<h2>${t}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2>`;
@@ -120,22 +123,22 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
     if (s.type === 'beacon') h += `<p><b>${beaconInfo(s)}</b>黑影和敵人都會衝著它來。</p>`;
     h += home ? `<p>外面連著 <b>${R.lit(S, 0).filter(x => x.linked).length - 1}</b> 座據點，連得越多，這堆火越難滅。</p>` : `<p>${s.linked ? b ? `這座熄了，後面會<b>斷掉 ${b} 座</b>。` : '後面沒有接別的據點。' : '<b>斷線了。</b>把中間的據點點回來，不然很快就熄。'}</p>`;
     if (home || s.type === 'barracks') {
-      if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => R.UNIT[q.k].n + (i ? '' : ` ${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join('、')}</div>`;
+      if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => ub(q.k, 's') + (i ? '' : `${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join(' ')}</div>`;
       const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。多蓋一座兵營可以多帶一隊。</p>`;
-      h += '<div class="opts">' + Object.entries(R.UNIT).map(([k, u]) => { const c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.d, c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
+      h += '<div class="opts">' + Object.entries(R.UNIT).map(([k, u]) => { const c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.beats ? `<i class="vs">剋${ub(u.beats)}怕${ub(Object.keys(R.UNIT).find(j => R.UNIT[j].beats === k))}</i>` : '只有他能滅火', c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
     }
     if (s.type === 'tower' && s.busy <= 0) { const B = R.BEACON, ok = R.canBeacon(S, 0, s), pay = me().wood >= B.wood && me().iron >= B.iron && me().ember >= B.ember;
       h += `<button class="opt beacon" data-k="B" ${ok && pay ? '' : 'disabled'}>${ic('beacon')}<div><b>改建成大燈塔</b><span>${!R.midland(s) ? '這座離中央太遠，燈塔要蓋在地圖中段。' : me().age < B.age ? '火燒成白焰之後才能蓋。' : R.beacon(S, 0) ? '你已經有一座了。' : `照亮全地圖，守住 ${mmss(B.hold)} 就贏。敵人靠近時倒數會停。`}</span><span class="cost${pay ? '' : ' no'}">木柴 ${B.wood}　鐵 ${B.iron}　餘燼 ${B.ember}</span></div></button>`; }
     if (!home && s.type !== 'beacon') { if (s.busy > 0) h += '<p>改建中。</p>'; else h += `<p style="margin-top:8px">改成別的用途，要 40 木柴：</p><div class="opts">` + Object.entries(R.POST).filter(([k]) => k !== s.type).map(([k, p]) => opt('c' + k, k, p.n, '', '', null, me().wood >= 40)).join('') + '</div>'; }
   } else {
-    const b = R.behind(S, s.id).length, g = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)).length, sn = mySq().some(q => q.k === 'snuff');
-    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `看得到 ${g} 隊守軍。` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}<button class="wide" data-k="go" ${mySq().length ? '' : 'disabled'}>全部的人都去打這座</button>`;
+    const b = R.behind(S, s.id).length, G = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)), g = G.length, sn = mySq().some(q => q.k === 'snuff');
+    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}<button class="wide" data-k="go" ${mySq().length ? '' : 'disabled'}>全部的人都去打這座</button>`;
   }
-  if (h !== shown) { el.innerHTML = h; shown = h; } el.classList.add('on');
+  if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on');
 }
 function capSheet(el) { const c = S.caps.find(c => c.id === open.cap); if (!c) return close(); const mine = c.own === 0, full = R.army(S, 0) >= R.cap(S, 0), poor = !mine && me().ember < R.TALK_COST;
-  const h = `<h2>${c.name}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}<button class="wide" data-k="cap" ${mySq().length ? '' : 'disabled'}>${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>`;
-  if (h !== shown) { el.innerHTML = h; shown = h; } el.classList.add('on'); }
+  const h = `<h2>${ub(c.k, 's')}${c.name}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}<button class="wide" data-k="cap" ${mySq().length ? '' : 'disabled'}>${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>`;
+  if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on'); }
 $('sheet').onclick = e => { const b = e.target.closest('[data-k]'); if (!b || b.disabled || !open) return; const k = b.dataset.k, id = open.id; let ok = true;
   if (k === 'x') close(); else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = R.raiseBeacon(S, 0, id); if (ok) close(); } else if (k === 'go') { send(mySq().filter(q => !q.carry).map(q => q.id), { site: id }); close(); }
   else if (k[0] === 'b') { ok = R.light(S, 0, id, k.slice(1)); if (ok) close(); } else if (k[0] === 't') ok = R.train(S, 0, id, k.slice(1)); else if (k[0] === 'c') { ok = R.convert(S, 0, id, k.slice(1)); if (ok) close(); }
@@ -158,7 +161,10 @@ function hint() {
 }
 $('hint').lastElementChild.onclick = () => { pref.taught = true; savePref(); refresh(true); };
 
-function send(ids, to) { R.order(S, 0, ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.cap ? t.name : '空地'}`); }
+// 剛下的命令四秒內可以收回，點錯了不用再重選一次
+let undo = null; const snap = q => ({ id: q.id, to: q.to, slot: q.slot, sp: q.sp, obey: q.obey, mode: q.mode, rest: q.rest });
+const goal = to => to.site ? place(R.site(S, to.site)) : to.relic ? '古老火種' : to.cap ? S.caps.find(c => c.id === to.cap)?.name : '空地';
+function send(ids, to) { undo = { S, t: performance.now(), L: ids.map(i => R.squad(S, i)).filter(Boolean).map(snap), txt: (ids.length > 1 ? `${ids.length} 隊` : R.squad(S, ids[0])?.name) + '，去' + goal(to) }; R.order(S, 0, ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.cap ? t.name : '空地'}`); }
 let chipKey = '';
 function refresh(force) {
   const p = me(), r = R.income(S, 0), res = (id, icon, n, v, rate) => { const h = `${ic(icon)}<div>${Math.floor(v)}<small>${rate >= 0 ? '+' : ''}${rate.toFixed(1)}/秒</small></div>`; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } $(id).classList.toggle('low', rate < 0 || (id === 'rw' && v < 1)); $(id).title = n; };
@@ -166,43 +172,53 @@ function refresh(force) {
   const c = S.cyc, left = Math.max(0, c.next - S.t); $('sky').className = c.night ? 'night' : c.warned ? 'warn' : ''; $('sky').innerHTML = ic(c.night ? 'moon' : 'sun') + (c.night ? '天亮 ' : '入夜 ') + mmss(left);
   const a = R.AGE[p.age + 1], g = $('grow'); g.className = !p.grow && a && p.ember >= a.cost ? 'ok' : ''; g.disabled = !a && !p.grow; g.children[0].style.height = (p.grow ? 100 - p.grow / R.GROW_T * 100 : a ? Math.min(100, p.ember / a.cost * 100) : 0) + '%'; g.children[1].textContent = p.grow ? '升級中' : a ? '燒成' + a.n : R.AGE[p.age].n; g.children[2].textContent = p.grow ? Math.ceil(p.grow) + ' 秒' : a ? `${Math.min(a.cost, Math.floor(p.ember))}/${a.cost}` : '最旺了';
   const bs = S.sites.filter(s => s.type === 'beacon'); $('bcn').innerHTML = bs.map(s => `<button data-b="${s.id}" class="${s.own ? 'bad' : 'good'}">${ic('beacon')}<span>${s.own ? foeN() : '你的'}燈塔 ${s.busy > 0 ? '蓋 ' + Math.ceil(s.busy) + ' 秒' : mmss(Math.max(0, R.BEACON.hold - (s.hold || 0)))}${s.busy <= 0 && (R.contested(S, s) || !s.linked) ? ' 停' : ''}</span></button>`).join('');
-  const L = mySq(), key = L.map(q => q.id).join(); if (key !== chipKey || force) { chipKey = key; const n = L.length + (L.length > 1); $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n || 1},minmax(0,1fr))`; $('chips').innerHTML = L.map(q => `<button class="chip" data-q="${q.id}" aria-label="${q.name}，${R.UNIT[q.k].n}">${ic(q.k)}${q.name}<u><i></i></u></button>`).join('') + (L.length > 1 ? `<button class="chip all" data-q="all">${ic('all')}全部</button>` : ''); }
+  const L = mySq(), sl = ui.slot; for (const id of sl.keys()) if (!L.some(q => q.id === id)) sl.delete(id); for (const q of L) if (!sl.has(q.id)) { let i = 0; while ([...sl.values()].includes(i)) i++; sl.set(q.id, i); } // 每隊固定一格：有人倒下就空著，不會讓手指下的按鈕換成別人
+  const n0 = Math.max(R.cap(S, 0), ...[...sl.values()].map(i => i + 1)), at = i => L.find(q => sl.get(q.id) === i), key = n0 + ':' + L.map(q => q.id + '.' + sl.get(q.id)).join();
+  if ((key !== chipKey || force) && !hold) { chipKey = key; const n = n0 + 1; $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n},minmax(0,1fr))`; $('chips').innerHTML = Array.from({ length: n0 }, (_, i) => { const q = at(i); return q ? `<button class="chip" data-q="${q.id}" aria-label="${q.name}，${R.UNIT[q.k].n}">${ub(q.k)}<small>${q.name}</small><u><i></i></u></button>` : '<button class="chip none" data-q="new" aria-label="空位，去練兵">＋<small>練兵</small></button>'; }).join('') + `<button class="chip all" data-q="all">${ic('all')}全部</button>`; }
   for (const q of L) { const b = $('chips').querySelector(`[data-q="${q.id}"]`); if (!b) continue; b.classList.toggle('on', ui.sel.has(q.id)); b.classList.toggle('fight', q.act === 'hit' || q.act === 'cast' || S.t - (q.hurt ?? -9) < 2); const i = b.querySelector('i'); i.style.width = q.hp / q.max * 100 + '%'; i.style.background = q.hp < q.max * .35 ? '#ff6a4d' : '#7fc46a'; }
-  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); $('act').classList.toggle('on', n > 0); if (n) $('act').firstElementChild.textContent = one ? `${one.name}：${R.UNIT[one.k].n}，${R.TRAIT[one.trait].n}（${R.TRAIT[one.trait].d}）。點地圖派過去` : `選了 ${n} 隊，點地圖派過去`;
-  const h = open || n ? null : hint(); $('hint').classList.toggle('on', !!h); if (h) $('hint').firstElementChild.textContent = h[0]; ui.glow = h ? h[1] : [];
+  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); const un = !n && undo && undo.S === S && !S.over && performance.now() - undo.t < 4000 ? undo : null; document.body.classList.toggle('sel', n > 0); $('act').classList.toggle('on', n > 0 || !!un); $('bMulti').hidden = !n || L.length < 2; $('bMulti').classList.toggle('on', ui.multi); $('bNo').textContent = un ? '收回' : '取消'; if (un) $('act').firstElementChild.textContent = un.txt; if (n) $('act').firstElementChild.innerHTML = one ? `${ub(one.k, 's')}${one.name}・${R.UNIT[one.k].n}・${R.TRAIT[one.trait].n}<br><small>點地圖派過去</small>` : `選了 ${n} 隊<br><small>點地圖派過去</small>`;
+  const h = open || n || un ? null : hint(); $('hint').classList.toggle('on', !!h); if (h) $('hint').firstElementChild.textContent = h[0]; ui.glow = h ? h[1] : [];
   sheet(); drawMini();
 }
-$('chips').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; sound.play('click0', .4); close(); const L = mySq(); if (b.dataset.q === 'all') { if (ui.sel.size === L.length) ui.sel.clear(); else L.forEach(q => ui.sel.add(q.id)); } else { const id = +b.dataset.q; ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); } refresh(); };
-let chipTap = { t: 0, id: '' }; $('chips').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (!b) return; const now = performance.now(); if (chipTap.id === b.dataset.q && now - chipTap.t < 350) { const q = R.squad(S, +b.dataset.q); if (q) { V.at.x = q.x; V.at.z = q.z + 4; ui.sel.add(q.id); refresh(); } } chipTap = { t: now, id: b.dataset.q }; }); // 點兩下：鏡頭跳過去
+// 手指按著面板或隊伍列時先不重畫，不然按下去和放開時是不同的按鈕，那一下就白點了
+let hold = false; $('dock').addEventListener('pointerdown', () => { hold = true; }); $('dock').addEventListener('click', () => { hold = false; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { hold = false; }, 60));
+// 點一隊＝只選這一隊；要一次帶幾隊就先按「多選」（電腦按住 Shift）。再點一次取消，快點兩下鏡頭跳過去
+let chipTap = { t: 0, id: '' };
+$('chips').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; sound.play('click0', .4); close(); const L = mySq(), k = b.dataset.q, now = performance.now();
+  if (k === 'new') { ui.sel.clear(); ui.multi = false; open = { id: 'h' }; return refresh(); }
+  if (k === 'all') { if (ui.sel.size === L.length) ui.sel.clear(); else L.forEach(q => ui.sel.add(q.id)); ui.multi = false; return refresh(); }
+  const id = +k, q = R.squad(S, id); if (!q) return; if (chipTap.id === k && now - chipTap.t < 350) { V.at.x = q.x; V.at.z = q.z + 4; if (!ui.multi) ui.sel.clear(); ui.sel.add(id); } else if (ui.multi || e.shiftKey || ui.shift) ui.sel.has(id) ? ui.sel.delete(id) : ui.sel.add(id); else { const only = ui.sel.size === 1 && ui.sel.has(id); ui.sel.clear(); if (!only) ui.sel.add(id); } chipTap = { t: now, id: k }; refresh(); };
 $('bcn').onpointerdown = e => { const b = e.target.closest('[data-b]'); if (b) { const s = R.site(S, b.dataset.b); V.at.x = s.x; V.at.z = s.z + 4; } };
-$('act').lastElementChild.onclick = () => { ui.sel.clear(); refresh(); };
+$('bNo').onclick = () => { if (ui.sel.size) unsel(); else if (undo) { for (const o of undo.L) { const q = R.squad(S, o.id); if (q && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, o); } rec('收回命令'); undo = null; } refresh(); };
+$('bMulti').onclick = () => { ui.multi = !ui.multi; refresh(); }; const unsel = () => { ui.sel.clear(); ui.multi = false; ui.aim = null; };
 
 // ---------- 地圖上的手指：點、拖、捏 ----------
 const ptr = new Map(); let drag = null, vel = { x: 0, z: 0 };
 const cv = $('cv');
-cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }; else if (drag) { drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
+cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }, ui.aim = ui.sel.size && playing && !S.over && !covered(e.clientY) ? aim(e.clientX, e.clientY) : null; else if (drag) { ui.aim = null; drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
 cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p || !drag || !playing) return; p.x = e.clientX; p.y = e.clientY;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) V.zoom = Math.min(1.7, Math.max(.6, drag.z * drag.d / d)); return; }
-  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return; if (!drag.moved) { drag.moved = true; drag.g = V.pick(e.clientX, e.clientY); return; }
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (e.pointerType === 'mouse' ? 6 : 14)) return; if (!drag.moved) { drag.moved = true; ui.aim = null; drag.g = V.pick(e.clientX, e.clientY); return; }
   const g = V.pick(e.clientX, e.clientY), dx = drag.g.x - g.x, dz = drag.g.z - g.z; V.at.x += dx; V.at.z += dz; vel = { x: dx * 28, z: dz * 28 }; V.camera(); drag.g = V.pick(e.clientX, e.clientY); });
-const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') tap(e.clientX, e.clientY); drag = null; } };
+const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') tap(drag.x, drag.y); drag = null; ui.aim = null; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { V.zoom = Math.min(1.7, Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
+const near = (L, x, y, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
+const things = (x, y) => [near(S.sites, x, y, 52, o => o.type === 'home' ? 2.2 : 1), near(S.relics.filter(r => r.home < 0 && !r.by), x, y, 40, () => 1), near(S.caps, x, y, 40, () => 1.2)];
+// 已經選了人時，這一點會派去哪裡。自己的別隊不算目標：下令時絕不會改到選了誰
+function aim(x, y) { const [s, r, c] = things(x, y); if (c && (!s || c.d < s.d) && (!r || c.d < r.d)) return { to: { cap: c.o.id }, at: c.o, solo: 1 }; if (r && (!s || r.d < s.d)) return { to: { relic: r.o.id }, at: r.o, solo: 1 }; if (s) return { to: { site: s.o.id }, at: s.o, foe: s.o.own === 1 }; const g = V.pick(x, y); return { to: g, at: g }; }
+const covered = y => y > $('chips').getBoundingClientRect().top - 5; // 按鈕之間的縫：不要變成對後面的地圖下令
 function tap(x, y) {
-  if (!playing || S.over) return; const near = (L, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
-  const s = near(S.sites, 52, o => o.type === 'home' ? 2.2 : 1), q = near(mySq(), 40, () => 1.2), r = near(S.relics.filter(r => r.home < 0 && !r.by), 40, () => 1), ids = [...ui.sel], c = near(S.caps, 40, () => 1.2);
-  if (c && (!q || c.d < q.d) && (!s || c.d < s.d)) { if (ids.length) { send([ids.map(i => R.squad(S, i)).filter(Boolean).sort((a, b) => R.dist(a, c.o) - R.dist(b, c.o))[0].id], { cap: c.o.id }); ui.sel.clear(); } else { sound.play('click0', .4); open = { cap: c.o.id }; shown = ''; } return refresh(); }
-  if (ids.length) { // 已經選了人：點哪裡就去哪裡
-    if (q && !ui.sel.has(q.o.id) && (!s || q.d < s.d * .6)) { ui.sel.add(q.o.id); return refresh(); }
-    if (r && (!s || r.d < s.d)) send([ids.map(i => R.squad(S, i)).filter(Boolean).sort((a, b) => R.dist(a, r.o) - R.dist(b, r.o))[0].id], { relic: r.o.id }); else if (s) send(ids, { site: s.o.id }); else send(ids, V.pick(x, y));
-    ui.sel.clear(); return refresh();
-  }
+  if (!playing || S.over || covered(y)) return; const ids = [...ui.sel].filter(i => R.squad(S, i));
+  if (ids.length) { const a = aim(x, y); send(a.solo ? [ids.map(i => R.squad(S, i)).sort((p, q) => R.dist(p, a.at) - R.dist(q, a.at))[0].id] : ids, a.to); unsel(); return refresh(); }
+  const [s, r, c] = things(x, y); let q = near(mySq(), x, y, 40, () => 1.2); for (const o of mySq()) { const p = ui.pos.get(o.id), d = p ? Math.hypot(p.x - x, p.y - y) * .5 : 99; if (d < 11 && (!q || d < q.d)) q = { o, d }; } // 徽章最好點，優先
+  if (c && (!q || c.d < q.d) && (!s || c.d < s.d)) { sound.play('click0', .4); open = { cap: c.o.id }; shown = ''; return refresh(); }
   if (q && (!s || q.d < s.d * .8)) { close(); ui.sel.add(q.o.id); sound.play('click0', .4); return refresh(); }
   if (r && (!s || r.d < s.d)) { toast('古老火種：選一隊人再點它，他們會自己搬回家', '', r.o); return; }
   if (s) { sound.play('click0', .4); open = { id: s.o.id }; shown = ''; refresh(); const p = V.proj(s.o.x, 0, s.o.z), lim = H - $('dock').offsetHeight - 40; if (p.y > lim) { const a = V.pick(W / 2, p.y), b = V.pick(W / 2, lim - 30); pan = { x: 0, z: a.z - b.z }; } } else close(), refresh();
 }
 let pan = null;
-mini.addEventListener('pointerdown', e => { const r = mini.getBoundingClientRect(); V.at.x = ((e.clientX - r.left) / r.width - .5) * 58; V.at.z = ((e.clientY - r.top) / r.height - .5) * 100 + 4; });
+const miniGo = e => { const r = mini.getBoundingClientRect(); V.at.x = ((e.clientX - r.left) / r.width - .5) * 58; V.at.z = ((e.clientY - r.top) / r.height - .5) * 100 + 4; }; mini.addEventListener('pointerdown', e => { try { mini.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } miniGo(e); }); mini.addEventListener('pointermove', e => { if (e.buttons) miniGo(e); });
 function drawMini() {
   const w = 148, h = 224, X = x => (x / 58 + .5) * w, Z = z => (z / 100 + .5) * h; mc.clearRect(0, 0, w, h);
   for (const s of S.sites) if (s.own >= 0) { const r = R.radius(S, s) / 58 * w, g = mc.createRadialGradient(X(s.x), Z(s.z), 0, X(s.x), Z(s.z), r), c = color(s.own, S.side[s.own].age); g.addColorStop(0, c + 'aa'); g.addColorStop(1, c + '00'); mc.fillStyle = g; mc.fillRect(X(s.x) - r, Z(s.z) - r, r * 2, r * 2); }
@@ -212,6 +228,9 @@ function drawMini() {
   const a = V.pick(0, 60), b = V.pick(W, 60), c = V.pick(W, H), d = V.pick(0, H); mc.strokeStyle = '#ffffffb0'; mc.lineWidth = 2; mc.beginPath(); for (const p of [a, b, c, d]) mc.lineTo(X(p.x), Z(p.z)); mc.closePath(); mc.stroke();
 }
 // ---------- 疊在 3D 上面的字：血條、火力條、泡泡 ----------
+function badge(k, own, x, y, r) { // 我方是圓的、米色邊；敵方是菱形、對方火的顏色
+  cx.save(); cx.translate(x, y); cx.beginPath(); if (own) { const d = r * 1.32; cx.moveTo(0, -d); cx.lineTo(d, 0); cx.lineTo(0, d); cx.lineTo(-d, 0); cx.closePath(); } else cx.arc(0, 0, r, 0, 7);
+  cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = '#0c0a10d8'; cx.stroke(); cx.lineWidth = 3; cx.strokeStyle = own ? hex(RING[S.fac[1]]) : '#fff0cf'; cx.stroke(); cx.fillStyle = UI[k][0]; cx.fill(); const s = r * (own ? 1.05 : 1.25) / 24; cx.scale(s, s); cx.translate(-12, -12); cx.fillStyle = '#fff'; cx.fill(UP[k]); cx.restore(); }
 function overlay(dt) {
   const k = ov.width / W; cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, W, H); cx.textAlign = 'center'; cx.textBaseline = 'middle';
   const F = (n, w = 600) => { cx.font = `${w} ${n}px "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`; }, bar = (x, y, w, v, c, h = 5) => { cx.fillStyle = '#0c0a10cc'; cx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); cx.fillStyle = c; cx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, v)), h); }, txt = (t, x, y, c) => { cx.lineWidth = 3.5; cx.lineJoin = 'round'; cx.strokeStyle = '#0c0a10d0'; cx.strokeText(t, x, y); cx.fillStyle = c; cx.fillText(t, x, y); };
@@ -221,9 +240,11 @@ function overlay(dt) {
     txt(place(s), p.x, p.y + 8, hex(FIRE[S.fac[s.own]][2])); const v = s.fire / R.fireMax(S, s); if (v < .98 || s.type === 'home') bar(p.x, p.y + 18, s.type === 'home' ? 64 : 42, v, s.linked ? color(s.own, S.side[s.own].age) : '#ff4a2c');
     if (!s.linked) txt('斷線', p.x, p.y + 34, '#ff8a70'); if (tgt?.has(s.id)) { F(14, 700); txt('會跟著斷', p.x, p.y - 26, '#ff8a70'); } if (s.queue.length && s.own === 0) bar(p.x, p.y + 27, 42, s.queue[0].t / R.UNIT[s.queue[0].k].time, '#e8d6bd', 3); }
   for (const w of S.workers) if (w.own === 0) { const p = V.proj(w.x, 2.8, w.z); if (w.prog) bar(p.x, p.y, 34, w.prog / R.BUILD_T, '#ffb060'); }
-  for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, 3.1, q.z); if (p.x < -30 || p.x > W + 30 || p.y < 0 || p.y > H) continue; bar(p.x, p.y, 36, q.hp / q.max, q.own ? hex(RING[S.fac[1]]) : q.hp < q.max * .35 ? '#ff6a4d' : '#ffc46a');
-    const P = new Path2D(q.k === 'shield' ? 'M0-6L5-4V0C5 4 2 6 0 7C-2 6-5 4-5 0V-4Z' : q.k === 'bow' ? 'M-6-3Q0-7 6-3L0 3ZM-1-6H1V7H-1Z' : q.k === 'axe' ? 'M-1-6H1V7H-1ZM1-6Q7-6 6 1L1 0Z' : 'M0-7Q5 0 5 2A5 5 0 0 1-5 2Q-5 0 0-7Z'); cx.save(); cx.translate(p.x - 27, p.y + 2); cx.lineWidth = 3; cx.strokeStyle = '#0c0a10d0'; cx.stroke(P); cx.fillStyle = q.own ? hex(FIRE[S.fac[1]][2]) : '#ffe0a8'; cx.fill(P); cx.restore(); if (q.own === 0) { F(12); txt(q.name, p.x, p.y - 9, '#fff'); } }
-  for (const c of S.caps) { const p = V.proj(c.x, 2.9, c.z); F(13); txt(c.name, p.x, p.y - 8, '#fff6e0'); bar(p.x, p.y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); }
+  const B = []; ui.pos.clear(); for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, 3.1, q.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q, x: p.x, y: p.y }); }
+  for (let k = 0; k < 5; k++) for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j], dx = b.x - a.x; if (Math.abs(b.y - a.y) < 32 && Math.abs(dx) < 40) { const d = (40 - Math.abs(dx)) / 2 * (dx < 0 || (dx === 0 && a.q.id > b.q.id) ? -1 : 1); a.x -= d; b.x += d; } } // 幾隊擠在一起時把徽章推開，才看得清楚、點得準
+  for (const { q, x, y } of B) { const on = ui.sel.has(q.id); if (q.own === 0) ui.pos.set(q.id, { x, y: y - 14 }); bar(x, y, 36, q.hp / q.max, q.own ? hex(RING[S.fac[1]]) : q.hp < q.max * .35 ? '#ff6a4d' : '#ffc46a'); badge(q.k, q.own, x, y - 17, on ? 16 : 13.5); if (on) { F(12); txt(q.name, x, y - 43, '#fff'); } }
+  if (ui.aim && !drag?.moved) { const a = ui.aim, p = V.proj(a.at.x, .1, a.at.z), c = a.foe ? '#ff6a4d' : '#fff0cf'; for (const [w, k] of [[7, '#0c0a10b0'], [3.5, c]]) { cx.lineWidth = w; cx.strokeStyle = k; cx.beginPath(); cx.ellipse(p.x, p.y, 46, 30, 0, 0, 7); cx.stroke(); } F(16, 700); txt((a.foe ? '去打' : '去') + goal(a.to), p.x, p.y - 62, c); } // 手指按下就先看到會派去哪；滑開就不算
+  for (const c of S.caps) { const p = V.proj(c.x, 2.9, c.z); badge(c.k, c.own, p.x, p.y - 15, 12); bar(p.x, p.y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); }
   bubbles = bubbles.filter(b => { b.t -= dt; const q = b.id && R.squad(S, b.id); if (b.t <= 0 || (b.id && !q)) return false; const o = q || b, p = V.proj(o.x, 3.1, o.z); F(b.up ? 14 : 13, 700); if (b.up) { cx.globalAlpha = Math.min(1, b.t); txt(b.txt, p.x, p.y - (1.6 - b.t) * 26, '#ffb060'); cx.globalAlpha = 1; return true; }
     const w = cx.measureText(b.txt).width + 18, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x)), y = p.y - 34; cx.fillStyle = q.own ? '#e4e4d8' : '#fbeed6'; cx.beginPath(); cx.roundRect ? cx.roundRect(x - w / 2, y - 13, w, 26, 9) : cx.rect(x - w / 2, y - 13, w, 26); cx.moveTo(p.x - 5, y + 12); cx.lineTo(p.x, y + 19); cx.lineTo(p.x + 5, y + 12); cx.fill(); cx.fillStyle = '#2b1a12'; cx.fillText(b.txt, x, y + .5); return true; });
   if (S.cyc.night || S.cyc.warned) { const a = S.cyc.night ? .55 : .25, g = cx.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .75); g.addColorStop(0, '#0c041a00'); g.addColorStop(1, `rgba(16,4,36,${a})`); cx.globalCompositeOperation = 'destination-over'; cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
@@ -261,8 +282,8 @@ for (const id of ['me', 'foe', 'map']) $(id).onclick = e => { const b = e.target
 $('bSnd').onclick = () => { pref.snd = !pref.snd; sound.set(pref.snd); savePref(); labels(); }; $('bQual').onclick = () => { pref.q = (pref.q + 2) % 3; savePref(); resize(); labels(); }; $('bLog').onclick = e => copyLog(e.target); $('bQuit').onclick = () => { store.del(KEY); toTitle(); };
 $('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref.diff = +b.dataset.d; savePref(); labels(); } }; $('bNew').onclick = () => { sound.init(pref.me); start(); $('bNew').blur(); }; $('bCont').onclick = () => { sound.init(); const s = store.get(KEY); if (!s || !R.restore(s.S)) { store.del(KEY); toTitle(); return; } start(s); setPause(true); toast('接回上一場，按右上角繼續'); }; $('grow').onclick = () => { if (!me().grow) growPick(); };
 // 電腦鍵盤：方向鍵移動、1～8 選隊伍、A 全選、H 回家、空白鍵暫停、Esc 取消
-const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) { e.preventDefault(); return endCine(); } if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase(), blocked = ['menu', 'pick', 'end'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
-  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); ui.sel.clear(); refresh(); } else $('bMenu').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, 31); } else if (+k >= 1 && +k <= 8) { const q = mySq()[+k - 1]; if (q) $('chips').querySelector(`[data-q="${q.id}"]`)?.click(); } });
+const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) { e.preventDefault(); return endCine(); } if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = /^Digit\d$/.test(e.code) ? e.code[5] : e.key.toLowerCase(), blocked = ['menu', 'pick', 'end'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
+  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, 31); } else if (+k >= 1 && +k <= 8) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
 $('title').addEventListener('pointerdown', () => sound.init(pref.me));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); if (playing && !S.over) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', save); addEventListener('resize', () => V && resize());

@@ -12,6 +12,18 @@ export const FIRE = { keep: [0xff8a34, 0x5fa8ff, 0xf3ecff], bone: [0x54e07a, 0x8
 export const RING = { keep: 0xffa63e, bone: 0x46d873, orc: 0xff5aa6 }, FI = { keep: 0, bone: 1, orc: 2 };
 const fire = (S, own) => FIRE[S.fac[own]][S.side[own].age];
 const w0 = i => A_KEY.get(i); const A_KEY = new WeakMap(); // 貼圖是不是同一張（同一套素材的武器和身體共用一張圖）
+// 兵種的大型裝備：玩家是從高處往下看的，所以輪廓要從上面、正反兩面都認得出來。顏色和介面上的兵種徽章一致
+const PAL = [0x3f7fe8, 0xf2ead2, 0xf0b52e, 0x7a4a28, 0xdfe4ec, 0xd93a26, 0x3fd6f2, 0x4a3020], palTex = (() => { const d = new Uint8Array(PAL.flatMap(c => [c >> 16, c >> 8 & 255, c & 255, 255])), t = new THREE.DataTexture(d, PAL.length, 1); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; A_KEY.set(t.image, 'gear'); return t; })();
+const gearMat = new THREE.MeshLambertMaterial({ map: palTex });
+function gear(k) {
+  const o = new THREE.Group(), add = (g, c, p = [0, 0, 0], q = [0, 0, 0]) => { if (g.index) g = g.toNonIndexed(); g.computeVertexNormals(); const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (c + .5) / PAL.length, .5); const m = new THREE.Mesh(g, gearMat); m.position.set(...p); m.rotation.set(...q); m.userData.glow = c === 3 || c === 7 ? .06 : .22; o.add(m); }, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, n = 8) => new THREE.CylinderGeometry(a, b, h, n);
+  const slab = (pts, d) => { const h = new THREE.Shape(); pts.forEach(([x, y], i) => i ? h.lineTo(x, y) : h.moveTo(x, y)); return new THREE.ExtrudeGeometry(h, { depth: d, bevelEnabled: false }); };
+  if (k === 'shield') { const S = f => [[-.72, .8], [0, .95], [.72, .8], [.72, -.1], [.42, -.72], [0, -1.05], [-.42, -.72], [-.72, -.1]].map(([x, y]) => [x * f, y * f]); add(slab(S(1), .1), 1); add(slab(S(.86), .1), 0, [0, 0, .06]); add(box(.16, 1.5, .06), 1, [0, -.02, .18]); add(box(1.16, .16, .06), 1, [0, .22, .18]); add(cyl(.2, .26, .14), 2, [0, .22, .22], [Math.PI / 2, 0, 0]); o.position.set(0, 1.72, .62); o.rotation.x = -1.0; }
+  if (k === 'bow') { add(box(.2, .2, 1.9), 3, [0, 0, .1]); add(box(.3, .1, .5), 7, [0, -.08, -.75]); for (const x of [-1, 1]) { add(box(.62, .17, .22), 2, [x * .3, .02, .92], [0, x * .28, 0]); add(box(.62, .15, .2), 2, [x * .82, .02, .66], [0, x * .68, 0]); add(box(1.1, .04, .05), 1, [x * .52, .04, .2], [0, x * .42, 0]); } add(box(.09, .09, 1.5), 4, [0, .15, .45]); add(new THREE.ConeGeometry(.16, .4, 5), 4, [0, .15, 1.35], [Math.PI / 2, 0, 0]); o.position.set(0, 1.35, .55); o.rotation.x = -.12; }
+  if (k === 'axe') { add(cyl(.08, .09, 2.5, 6), 3, [0, .1, 0]); for (const x of [-1, 1]) { add(slab([[.05 * x, .3], [.5 * x, .55], [.86 * x, .62], [.98 * x, 0], [.86 * x, -.62], [.5 * x, -.5], [.05 * x, -.24]], .13), 5, [0, .95, -.06]); add(slab([[.78 * x, .6], [.96 * x, .68], [1.12 * x, 0], [.96 * x, -.68], [.78 * x, -.6], [.88 * x, 0]], .15), 4, [0, .95, -.07]); } add(new THREE.ConeGeometry(.13, .4, 5), 4, [0, 1.5, 0]); o.position.set(.5, 1.7, 0); o.rotation.set(-.12, 0, -.3); }
+  if (k === 'snuff') { add(box(2.5, .11, .11), 3, [0, .32, 0]); for (const x of [-1, 1]) { add(cyl(.02, .02, .45, 4), 1, [x * 1.12, .1, 0]); add(cyl(.42, .32, .56, 9), 3, [x * 1.12, -.3, 0]); add(cyl(.45, .45, .09, 9), 4, [x * 1.12, -.08, 0]); add(cyl(.38, .38, .1, 9), 6, [x * 1.12, -.01, 0]); } add(new THREE.OctahedronGeometry(.2), 6, [0, .5, 0]); o.position.set(0, 1.45, -.05); }
+  return o;
+}
 const LX = 84, LZ = 116; // 光圖大小（1 格＝1 世界單位）
 
 export class View {
@@ -94,38 +106,40 @@ export class View {
 
   // ---------- 載入角色 ----------
   async load(onP) {
-    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'skel_warrior', 'skel_rogue', 'skel_minion', 'skel_mage', 'm_bluedemon', 'm_orc', 'm_demon', 'w_blade', 'w_axe', 'w_staff', 'w_crossbow', 'w_shield_large_a', 'h_axe_1handed', 'h_crossbow', 'h_staff'], A = {}; let n = 0;
+    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'skel_warrior', 'skel_rogue', 'skel_minion', 'skel_mage', 'm_bluedemon', 'm_orc', 'm_demon', 'w_blade'], A = {}; let n = 0;
     const cib = self.createImageBitmap; self.createImageBitmap = undefined; // 讓貼圖走 <img>：有些網頁環境不准用 fetch 讀 blob
     await Promise.all(names.map(k => L.loadAsync(`assets/${k}.glb`).then(g => { A[k] = g; const at = /^m_/.test(k) ? 'mon' : /^(w_|skel)/.test(k) ? 'skel' : /barb|axe/.test(k) ? 'barb' : /mage|staff/.test(k) ? 'mage' : /rogue|npc|crossbow/.test(k) ? 'rogue' : k; g.scene.traverse(m => { if (m.material?.map?.image) A_KEY.set(m.material.map.image, at); }); onP(++n / names.length); }))); self.createImageBitmap = cib;
     const clip = g => Object.fromEntries(g.animations.map(c => [c.name, c])), H = clip(A.knight), S = clip(A.skel_warrior), D = clip(A.m_bluedemon), O = clip(A.m_orc), E = clip(A.m_demon);
     const T = (m, clips, hide, hold, o = {}) => ({ root: this.bake(A, m, hide, hold, o), clips, ...o });
     const hr = 'handslot.r', hl = 'handslot.l';
     this.kinds = {
-      shieldkeep: T('knight', H, [], [], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowkeep: T('h_rogue', H, [], [['h_crossbow', hr]], { hit: ['1H_Ranged_Shoot'] }),
-      axekeep: T('h_barb', H, ['Barbarian_Round_Shield'], [['h_axe_1handed', hr, 1.5]], { hit: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'] }), snuffkeep: T('h_mage', H, [], [['h_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Raise', tint: 0xb8dcff }),
+      shieldkeep: T('knight', H, ['Badge_Shield'], [['gear', 'shield']], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowkeep: T('h_rogue', H, [], [['gear', 'bow']], { hit: ['1H_Ranged_Shoot'] }),
+      axekeep: T('h_barb', H, ['Barbarian_Round_Shield'], [['gear', 'axe']], { hit: ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'] }), snuffkeep: T('h_mage', H, [], [['gear', 'snuff']], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Raise', tint: 0xb8dcff }),
       workkeep: T('npc', H, [], [], { hit: ['1H_Melee_Attack_Chop'] }),
-      shieldbone: T('skel_warrior', S, [], [['w_blade', hr], ['w_shield_large_a', hl]], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowbone: T('skel_rogue', S, [], [['w_crossbow', hr]], { hit: ['2H_Ranged_Shoot'] }),
-      axebone: T('skel_minion', S, [], [['w_axe', hr, 1.35]], { hit: ['1H_Melee_Attack_Jump_Chop', '1H_Melee_Attack_Chop'] }), snuffbone: T('skel_mage', S, [], [['w_staff', hr]], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Summon', tint: 0xb8dcff }),
-      workbone: T('skel_minion', S, [], [], { hit: ['1H_Melee_Attack_Chop'], s: .85 }), shieldorc: T('m_orc', O, ['Orc_Weapon'], [['w_shield_large_a', 'LowerArm.L', 2.3]], { hit: ['Punch'], s: .62 }), boworc: T('m_demon', E, [], [], { hit: ['Weapon'], tint: 0xffb0a8, s: .56 }),
-      axeorc: T('m_orc', O, [], [], { hit: ['Weapon'], tint: 0xffc890, s: .7 }), snufforc: T('m_bluedemon', D, [], [], { hit: ['Punch'], cast: 'Yes', s: .56 }), workorc: T('m_orc', O, ['Orc_Weapon'], [], { hit: ['Punch'], s: .5 }),
+      shieldbone: T('skel_warrior', S, [], [['w_blade', hr], ['gear', 'shield']], { hit: ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'] }), bowbone: T('skel_rogue', S, [], [['gear', 'bow']], { hit: ['2H_Ranged_Shoot'] }),
+      axebone: T('skel_minion', S, [], [['gear', 'axe']], { hit: ['1H_Melee_Attack_Jump_Chop', '1H_Melee_Attack_Chop'] }), snuffbone: T('skel_mage', S, [], [['gear', 'snuff']], { hit: ['Spellcast_Shoot'], cast: 'Spellcast_Summon', tint: 0xb8dcff }),
+      workbone: T('skel_minion', S, [], [], { hit: ['1H_Melee_Attack_Chop'], s: .85 }), shieldorc: T('m_orc', O, ['Orc_Weapon'], [['gear', 'shield']], { hit: ['Punch'], s: .62 }), boworc: T('m_demon', E, ['Trident'], [['gear', 'bow']], { hit: ['Weapon'], tint: 0xffb0a8, s: .56 }),
+      axeorc: T('m_orc', O, ['Orc_Weapon'], [['gear', 'axe']], { hit: ['Weapon'], tint: 0xffc890, s: .7 }), snufforc: T('m_bluedemon', D, [], [['gear', 'snuff']], { hit: ['Punch'], cast: 'Yes', s: .56 }), workorc: T('m_orc', O, ['Orc_Weapon'], [], { hit: ['Punch'], s: .5 }),
       dark2: T('m_bluedemon', D, [], [], { hit: ['Punch', 'Weapon'], tint: 0x3a2c58, s: .72 }),
     };
   }
   bake(A, name, hide, hold, o) { // 身體＋帽子＋武器 → 一個有骨架的網格
     const src = cloneSkinned(A[name].scene); src.updateMatrixWorld(true); let sk = null; const list = []; src.traverse(m => { if (m.isMesh && !hide.includes(m.name)) list.push(m); if (m.isSkinnedMesh) sk ||= m.skeleton; });
-    for (const [w, bone, s = 1] of hold) { const b = src.getObjectByName(bone.replace('.', '')) || src.getObjectByName(bone), c = A[w].scene.clone(); c.scale.setScalar(s); b.add(c); c.updateMatrixWorld(true); c.traverse(m => { if (m.isMesh) list.push(m); }); }
+    for (const [w, bone, s = 1] of hold) if (w === 'gear') { // 大裝備綁在胸口，位置用整個人的座標來擺
+      const b = src.getObjectByName('chest') || src.getObjectByName('Torso'), c = gear(bone), f = 1 / (o.s || 1); c.position.multiplyScalar(f * s); c.scale.setScalar(f); c.updateMatrix(); b.updateWorldMatrix(true, false); c.applyMatrix4(b.matrixWorld.clone().invert()); b.add(c); c.updateMatrixWorld(true); c.traverse(m => { if (m.isMesh) list.push(m); });
+    } else { const b = src.getObjectByName(bone.replace('.', '')) || src.getObjectByName(bone), c = A[w].scene.clone(); c.scale.setScalar(s); b.add(c); c.updateMatrixWorld(true); c.traverse(m => { if (m.isMesh) list.push(m); }); }
     src.updateMatrixWorld(true); const P = [], N = [], U = [], J = [], K = [], G = [], I = []; let map = list.find(m => m.material.map)?.material.map || null; const gr = [], maps = []; const v = V(), nm = new THREE.Matrix3();
     for (const m of list) {
-      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, off = P.length / 3; if (m.material.map) map ||= m.material.map; const gl = !m.material.map ? 1 : 0, im = m.material.map?.image, st = I.length; let M = null, bi = 0;
+      const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, off = P.length / 3; if (m.material.map) map ||= m.material.map; const gl = m.userData.glow ?? (!m.material.map ? 1 : 0), im = m.material.map?.image, st = I.length; let M = null, bi = 0;
       if (!m.isSkinnedMesh) { let b = m.parent; while (b && (bi = sk.bones.indexOf(b)) < 0) b = b.parent; if (!b) continue; M = sk.boneInverses[bi].clone().invert().multiply(b.matrixWorld.clone().invert().multiply(m.matrixWorld)); nm.getNormalMatrix(M); }
       for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (M) v.applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i); if (M) v.applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(u ? u.getX(i) : 0, u ? u.getY(i) : 0); G.push(gl);
         if (M) { J.push(bi, 0, 0, 0); K.push(1, 0, 0, 0); } else { const a = g.attributes.skinIndex, w = g.attributes.skinWeight, t = sk === m.skeleton ? null : m.skeleton.bones; for (const f of ['getX', 'getY', 'getZ', 'getW']) { const j = a[f](i); J.push(t ? Math.max(0, sk.bones.indexOf(t[j])) : j); K.push(w[f](i)); } } }
       const ix = g.index; for (let i = 0; i < (ix ? ix.count : p.count); i++) I.push(off + (ix ? ix.getX(i) : i));
-      const same = !im || w0(im) === w0(map.image) ? map : m.material.map; let mi = maps.indexOf(same); if (mi < 0) mi = maps.push(same) - 1; gr.push([st, I.length - st, mi]);
+      const same = !im || w0(im) === w0(map.image) ? map : m.material.map; let mi = maps.indexOf(same); if (mi < 0) mi = maps.push(same) - 1; const lg = gr[gr.length - 1]; if (lg && lg[2] === mi) lg[1] = I.length - lg[0]; else gr.push([st, I.length - st, mi]); // 相連的同材質併成一次畫
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('aGlow', new THREE.Float32BufferAttribute(G, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(K, 4)); g.setIndex(I); if (maps.length > 1) for (const a of gr) g.addGroup(...a);
     for (const m of list) m.removeFromParent();
-    const mats = maps.map(map => this.patch(new THREE.MeshLambertMaterial({ map, color: o.tint || 0xffffff }), true)), mesh = new THREE.SkinnedMesh(g, mats.length > 1 ? mats : mats[0]); mesh.frustumCulled = false; src.add(mesh); mesh.bind(sk, new THREE.Matrix4()); return src;
+    const mats = maps.map(map => this.patch(new THREE.MeshLambertMaterial({ map, color: map === palTex ? 0xffffff : o.tint || 0xffffff }), true)), mesh = new THREE.SkinnedMesh(g, mats.length > 1 ? mats : mats[0]); mesh.frustumCulled = false; src.add(mesh); mesh.bind(sk, new THREE.Matrix4()); return src;
   }
   char(kind) { const K = this.kinds[kind], root = cloneSkinned(K.root), c = { root, K, mx: new THREE.AnimationMixer(root), acts: {}, cur: '', x: 0, z: 0, face: 0, lock: 0, ph: Math.random() }; root.scale.setScalar((K.s || 1) * .95); this.scene.add(root); this.play(c, 'Idle'); c.mx.update(Math.random() * 2); return c; }
   play(c, n, once = false, ts = 1) { if (!c.K.clips[n]) n = { Running_A: 'Run', Death_A: 'Death' }[n] || 'Idle'; if (!once && c.cur === n) return; const a = c.acts[n] ||= c.mx.clipAction(c.K.clips[n]); a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = true; a.timeScale = ts; a.fadeIn(.14).play(); if (c.act && c.act !== a) c.act.fadeOut(.14); c.act = a; c.cur = n; if (once) c.lock = c.K.clips[n].duration / ts * .92; }
@@ -168,7 +182,7 @@ export class View {
       const vis = e.own === 2 ? true : R.visible(S, e); v.vis = vis; while (v.m.length < n) { const c = this.char(kind); c.i = v.m.length; c.x = e.x + (Math.random() - .5) * 2; c.z = e.z + (Math.random() - .5) * 2; c.face = e.face || 0; v.m.push(c); } while (v.m.length > n) { const c = v.m.pop(); vis ? this.kill(c) : this.drop(c); } return v; };
     const foe = id => S.squads.find(q => q.id === id) || S.shadows.find(q => q.id === id) || S.workers.find(q => q.id === id);
     const walk = (e, v, n) => { const f = e.foe ? foe(e.foe) : null, mel = f && e.act === 'hit' && e.k !== 'bow' && e.k !== 'snuff', ca = Math.cos(e.face || 0), sa = Math.sin(e.face || 0);
-      v.m.forEach((c, i) => { const row = n === 1 ? [0, 0] : [[-.75, .55], [.75, .55], [-.75, -.65], [.75, -.65]][i]; let gx = e.x + row[0] * ca + row[1] * sa, gz = e.z - row[0] * sa + row[1] * ca; if (mel) { gx = lerp(gx, f.x, .28); gz = lerp(gz, f.z, .28); }
+      v.m.forEach((c, i) => { const row = n === 1 ? [0, 0] : [[-1, .75], [1, .75], [-1, -.85], [1, -.85]][i]; let gx = e.x + row[0] * ca + row[1] * sa, gz = e.z - row[0] * sa + row[1] * ca; if (mel) { gx = lerp(gx, f.x, .28); gz = lerp(gz, f.z, .28); }
         const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz), sp = Math.min(d * 5, 6.5); if (d > 9) { c.x = gx; c.z = gz; } else if (d > .02) { c.x += dx / d * Math.min(d, sp * dt); c.z += dz / d * Math.min(d, sp * dt); }
         const run = sp > 1.1, want = run && !mel ? Math.atan2(dx, dz) : e.face || 0; let da = want - c.face; da = Math.atan2(Math.sin(da), Math.cos(da)); c.face += da * Math.min(1, dt * 9); c.lock -= dt;
         c.root.visible = v.vis; if (!v.vis) return; const K = c.K;
