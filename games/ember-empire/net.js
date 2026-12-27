@@ -1,18 +1,26 @@
 // 兩支裝置直接連線（WebRTC）。不懂遊戲規則，只負責連上、傳資料、斷了再接。
 // 網頁自己找不到同一個 Wi-Fi 裡的對方，所以第一次要靠 PeerJS 的免費公用配對服務交換「怎麼找到我」；連上之後遊戲資料兩支裝置直接傳。
-// 有些家裡的 Wi-Fi 不讓手機互通，直接傳不了時改走 PeerJS 的公用轉送站（PeerJS 程式的預設值）。內容是兩支裝置之間加密的，轉送站看不到。
+// 直接傳不了時沒有備援：PeerJS 的免費轉送站 2023 年底就停了。要備援得自己申請轉送站，填進 RELAY。
 // 一定要用官方的 PeerJS 程式：那個服務收到別種格式的訊息會直接斷線。
 const { ice, ...LOCAL } = globalThis.EMBER_BROKER || {}; // 自動測試用：本機的配對服務和轉送站
-const ICE = globalThis.EMBER_BROKER ? ice || {} : { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
+const RELAY = []; // 例：[{ urls: 'turns:主機:443', username: '…', credential: '…' }]
+const ICE = globalThis.EMBER_BROKER ? ice || {} : { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...RELAY] };
 const DEAD = 5000, TRY = 25000, rnd = () => Math.random().toString(36).slice(2, 12);
 const mem = k => { try { let v = sessionStorage.getItem(k); if (!v) sessionStorage.setItem(k, v = rnd()); return v; } catch { return rnd(); } };
+
+// 這支裝置會不會被系統擋住同一個 Wi-Fi 的連線：Android 17 起，Chrome 這類瀏覽器要有「鄰近裝置」權限；Chrome 自己另外還有每個網站的「區域網路」權限
+export const phone = { android: 0, denied: false };
+export const probe = (async () => {
+  try { const u = navigator.userAgentData, v = u?.platform === 'Android' && await u.getHighEntropyValues(['platformVersion']); if (v) phone.android = parseInt(v.platformVersion) || 0; } catch { /* 查不到就算了 */ }
+  for (const name of ['local-network-access', 'local-network']) try { const r = await navigator.permissions.query({ name }); phone.lan = r.state; if (r.state === 'denied') phone.denied = true; } catch { /* 沒有這種權限 */ }
+})();
 
 // on：state(狀態, 說明)、open(是不是重新接上)、msg(內容)、lost()
 // 狀態：broker 找配對服務、wait 等人加入、dial 正在找對方、link 對方回應了、fail 沒連上（taken／nobroker／noroom 沒這個房間／silent 對方沒回應／full／blocked 找得到但接不通）
 export class Link {
   constructor(code, host, on) {
     Object.assign(this, { code, host, on, who: mem('ember-who'), id: `ember-empire-${code}${host ? '' : '-' + rnd()}`, room: `ember-empire-${code}`, peer: null, conn: null, up: false, ever: false, locked: false, closed: false, rtt: 0, relay: false, heard: 0, began: 0, log: [], t0: Date.now() });
-    this.note(host ? '開房間' : '加入房間'); const net = navigator.connection?.type; if (net) this.note('這支用的網路 ' + net); on.state('broker'); this.timer = setInterval(() => this.beat(), 1000); this.born = Date.now(); this.start();
+    this.note(host ? '開房間' : '加入房間'); const net = navigator.connection?.type; if (net) this.note('這支用的網路 ' + net); probe.then(() => { if (phone.android) this.note('Android ' + phone.android); if (phone.lan) this.note('網站的區域網路權限 ' + phone.lan); }); on.state('broker'); this.timer = setInterval(() => this.beat(), 1000); this.born = Date.now(); this.start();
   }
   note(t) { this.log.push(`${((Date.now() - this.t0) / 1000).toFixed(1)} ${t}`); if (this.log.length > 120) this.log.shift(); }
   fail(why) { if (this.closed) return; if (this.his) this.note('對方的路 ' + ([...this.his].join('、') || '沒收到')); this.note('失敗：' + why); this.close(); this.on.state('fail', why); }

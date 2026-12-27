@@ -6,7 +6,7 @@ import { newMind, think, MOODS } from './ai.js';
 import { patrol, assign, isAuto, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
-const $ = id => document.getElementById(id), VERSION = '0.12';
+const $ = id => document.getElementById(id), VERSION = '0.13';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -351,7 +351,7 @@ document.addEventListener('gesturestart', e => e.preventDefault()); document.add
 
 async function copy(txt) { try { await navigator.clipboard.writeText(txt); return true; } catch { const t = document.createElement('textarea'); t.value = txt; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 回傳 false */ } t.remove(); return ok; } }
 // 兩人連線（duo.js）：指令都走 duo.act，單機時就是直接呼叫規則
-const duo = createDuo({ version: VERSION, pref, sound, toast, setPause, demo, copy, title: toTitle, start: (g, rest) => start(null, g, rest), get S() { return S; }, get cine() { return cine; }, get paused() { return paused; }, get playing() { return playing; } });
+const duo = createDuo({ version: VERSION, pref, savePref, sound, toast, setPause, demo, copy, title: toTitle, start: (g, rest) => start(null, g, rest), get S() { return S; }, get cine() { return cine; }, get paused() { return paused; }, get playing() { return playing; } });
 
 try {
   V = new View(cv); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
