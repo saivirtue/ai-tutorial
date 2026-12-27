@@ -5,7 +5,7 @@
 const { ice, ...LOCAL } = globalThis.EMBER_BROKER || {}; // 自動測試用：本機的配對服務和轉送站
 const RELAY = []; // 例：[{ urls: 'turns:主機:443', username: '…', credential: '…' }]
 const ICE = globalThis.EMBER_BROKER ? ice || {} : { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, ...RELAY] };
-const DEAD = 5000, TRY = 25000, rnd = () => Math.random().toString(36).slice(2, 12);
+const DEAD = 9000, TRY = 25000, rnd = () => Math.random().toString(36).slice(2, 12);
 const mem = k => { try { let v = sessionStorage.getItem(k); if (!v) sessionStorage.setItem(k, v = rnd()); return v; } catch { return rnd(); } };
 
 // 這支裝置會不會被系統擋住同一個 Wi-Fi 的連線：Android 17 起，Chrome 這類瀏覽器要有「鄰近裝置」權限；Chrome 自己另外還有每個網站的「區域網路」權限
@@ -35,7 +35,8 @@ export class Link {
   }
   greet(c) { // 有人要進房間。已經有人在玩就請他走；斷線時也替原本那位留著位子
     const who = c.metadata?.who; if (this.guest && who !== this.guest && (this.up || this.locked)) { this.note('擋下第三個人'); c.on('open', () => { c.send('{"t":"full"}'); setTimeout(() => c.close(), 1000); }); return; }
-    this.guest = who; this.seen = false; this.note('有人要加入'); if (!this.ever) this.on.state('dial'); this.wire(c);
+    this.guest = who; this.seen = false; this.note('有人要加入'); if (this.up) { this.drop(); this.on.lost(); } // 他那邊先發現斷線：舊的收掉，兩邊都停下來等
+    if (!this.ever) this.on.state('dial'); this.wire(c);
   }
   // ---------- 直接連線 ----------
   dial() { if (this.closed || this.up || !this.peer?.open) return; if (!this.ever) this.on.state('dial'); this.note('找對方'); this.seen = false; const c = this.peer.connect(this.room, { serialization: 'raw', reliable: true, metadata: { who: this.who } }); if (c) this.wire(c); }
@@ -58,15 +59,18 @@ export class Link {
       const ends = [R.get(p.localCandidateId)?.candidateType, R.get(p.remoteCandidateId)?.candidateType], relay = ends.includes('relay'); if (relay !== this.relay || !this.told) { this.told = true; this.relay = relay; this.note(relay ? '走轉送站' : '兩支直接傳'); } } catch { /* 查不到就當成直接傳 */ }
   }
   send(m, tidy) { if (!this.up || !this.conn.open) return false; try { this.conn.send(JSON.stringify(m, tidy)); return true; } catch { return false; } }
+  get quiet() { return this.up && Date.now() - this.heard > 2800; } // 平常每秒都有聲音；安靜了先停一下等他，不用急著當成斷線
   get busy() { return this.up && (this.conn.dataChannel?.bufferedAmount || 0) > 60000; } // 對方收得太慢時，先別再塞新畫面
   beat() {
-    const now = Date.now(), p = this.peer; if (p && p.disconnected && !p.destroyed && now - (this.redo || 0) > 3000) { this.redo = now; try { p.reconnect(); } catch { /* 下一輪再試 */ } }
+    const now = Date.now(), p = this.peer; if (now - (this.ticked || now) > 2500) this.heard = now; this.ticked = now; // 這支自己剛睡醒或卡了一下，不能算對方沒聲音
+    if (p && p.disconnected && !p.destroyed && now - (this.redo || 0) > 3000) { this.redo = now; try { p.reconnect(); } catch { /* 下一輪再試 */ } }
     if (p?.destroyed && !this.closed && this.ever) { this.peer = null; this.start(); }
     if (!this.ever && !p?.open && now - this.born > 20000 && !this.conn) return this.fail('nobroker');
     if (this.up) { if (now - this.heard > DEAD) { this.note('太久沒聲音'); this.gone(); } else { this.send({ t: 'ping', at: performance.now() }); if (now - (this.looked || 0) > 5000) { this.looked = now; this.route(this.conn.peerConnection); } } }
     else if (!this.host && this.began && now - this.began > (this.ever ? 6000 : TRY)) { if (this.ever) this.dial(); else this.fail(this.seen ? 'blocked' : 'silent'); }
     else if (this.host && !this.ever && this.conn && now - this.began > TRY * 2) { this.guest = null; this.drop(); this.on.state('wait', 'missed'); } // 沒接成，讓別人可以再試
   }
+  kick() { this.drop(); this.ever = this.seen = false; this.guest = null; this.note('對方離開房間'); this.on.state('wait'); } // 還沒開打對方就走了：房間留著，等人再進來
   drop() { const c = this.conn; this.conn = null; this.up = false; if (c) try { c.close(); } catch { /* 已經關了 */ } }
   gone() { const was = this.up; this.drop(); if (this.closed) return; if (was) { this.note('斷線'); this.on.lost(); } if (!this.host) { if (this.ever) this.dial(); else this.fail('blocked'); } else if (!this.ever) { this.guest = null; this.on.state('wait', 'missed'); } }
   close() { this.closed = true; clearInterval(this.timer); this.conn = null; this.up = false; const p = this.peer; setTimeout(() => { try { p?.destroy(); } catch { /* 已經關了 */ } }, 300); } // 晚一點關，讓最後一句話送得出去
