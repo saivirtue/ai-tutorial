@@ -1,9 +1,9 @@
-// 難度模擬：node sim.mjs [場數] [打法] [難度 0-2] [我方陣營] [對手陣營] [地圖 0-2]。沒寫的就全部跑過；可以拆開同時跑
-import * as R from './rules.js'; import { newMind, think } from './ai.js';
-const [, , N = 24, ONLY, DIFF, ME, FOE, MAP] = process.argv, all = (v, L) => v === undefined || v === '-' ? L : [v];
+// 難度模擬：node sim.mjs [場數] [打法] [難度 0-2] [我方陣營] [對手陣營] [地圖 0-2] [對手性格 sneak|wall|rich] [我方多一個自動巡邏 1]。沒寫的就全部跑過；可以拆開同時跑
+import * as R from './rules.js'; import { newMind, think } from './ai.js'; import { patrol } from './auto.js';
+const [, , N = 24, ONLY, DIFF, ME, FOE, MAP, MOOD, PATROL] = process.argv, all = (v, L) => v === undefined || v === '-' ? L : [v];
 export function play(seed, diff, style, o, max = 1800) {
-  const S = R.newGame(seed, diff, o), A = newMind(style), B = newMind('smart'), log = {};
-  while (!S.over && S.t < max) { think(S, 0, A, 0.1); think(S, 1, B, 0.1); R.step(S, 0.1); S.shots.length = 0; for (const e of S.ev) { const k = e.t + (e.own ?? ''); log[k] = (log[k] || 0) + 1; } S.ev.length = 0; }
+  const S = R.newGame(seed, diff, o), A = newMind(style), B = newMind('smart', MOOD), log = {};
+  while (!S.over && S.t < max) { think(S, 0, A, 0.1); think(S, 1, B, 0.1); if (PATROL === '1') patrol(S, 0, 0.1); R.step(S, 0.1); S.shots.length = 0; for (const e of S.ev) { const k = e.t + (e.own ?? ''); log[k] = (log[k] || 0) + 1; } S.ev.length = 0; }
   return { S, log };
 }
 const F = Object.keys(R.FACTION);
