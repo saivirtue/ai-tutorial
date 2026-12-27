@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.6';
+const $ = id => document.getElementById(id), VERSION = '0.6.1';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -186,7 +186,8 @@ function refresh(force) {
 // 手指按著面板或隊伍列時先不重畫，不然按下去和放開時是不同的按鈕，那一下就白點了
 let hold = false; $('dock').addEventListener('pointerdown', () => { hold = true; }); $('dock').addEventListener('click', () => { hold = false; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { hold = false; }, 60));
 // 按下的地方和放開後收到點擊的地方不是同一個按鈕時不算：點地圖時剛冒出來的面板或訊息，不會被同一下順便按到
-let downOn = null; addEventListener('pointerdown', e => { downOn = e.target; }, true); addEventListener('click', e => { if (e.detail && downOn && downOn !== e.target && downOn.closest('button') !== e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
+// 連點兩下也一樣：第二下若落在剛跳出來的面板上，同一個位置0.6 秒內不算，才不會沒看到選單就蓋下去
+let downOn = null, slip = false; const mapTap = { x: 0, y: 0, t: -9e9 }; addEventListener('pointerdown', e => { downOn = e.target; slip = !!e.target.closest('#sheet,#act') && performance.now() - mapTap.t < 600 && Math.hypot(e.clientX - mapTap.x, e.clientY - mapTap.y) < 44; }, true); addEventListener('click', e => { if (e.detail && (slip || downOn && downOn !== e.target && downOn.closest('button') !== e.target.closest('button'))) { e.stopPropagation(); e.preventDefault(); } }, true);
 // 點一隊＝只選這一隊；要一次帶幾隊就先按「多選」（電腦按住 Shift）。再點一次取消，快點兩下鏡頭跳過去
 let chipTap = { t: 0, id: '' };
 $('chips').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; sound.play('click0', .4); close(); const L = mySq(), k = b.dataset.q, now = performance.now();
@@ -205,7 +206,7 @@ cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) V.zoom = Math.min(1.7, Math.max(.6, drag.z * drag.d / d)); return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (e.pointerType === 'mouse' ? 6 : 14)) return; if (!drag.moved) { drag.moved = true; ui.aim = ui.touch = null; drag.g = V.pick(e.clientX, e.clientY); return; }
   const g = V.pick(e.clientX, e.clientY), dx = drag.g.x - g.x, dz = drag.g.z - g.z; V.at.x += dx; V.at.z += dz; vel = { x: dx * 28, z: dz * 28 }; V.camera(); drag.g = V.pick(e.clientX, e.clientY); });
-const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') tap(drag.x, drag.y); drag = null; ui.aim = ui.touch = null; } };
+const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') { Object.assign(mapTap, { x: drag.x, y: drag.y, t: performance.now() }); tap(drag.x, drag.y); } drag = null; ui.aim = ui.touch = null; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { V.zoom = Math.min(1.7, Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
 const near = (L, x, y, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
