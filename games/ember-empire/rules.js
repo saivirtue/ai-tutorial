@@ -30,6 +30,15 @@ export const POST = {
   crypt: { n: '墓穴', d: '附近有隊伍倒下，不分敵我，都會免費爬起來一隊骷髏。隊伍上限 +1', fac: 'bone' },
   warcamp: { n: '戰營', d: '不用連線：隊伍走到哪個冷火堆旁都能蓋，還能就地練兵', fac: 'orc' },
 };
+// 據點升級：每座只能升一次、二選一，不能反悔。熄了、改用途、改建大燈塔就沒了。記在 s.up，施工（s.busy）完才生效
+export const UPGRADE = {
+  lumber: { saw: { n: '大鋸', d: '木柴產量多六成' }, cellar: { n: '柴窖', d: '火更難滅，斷了線也照樣產木柴，撐三倍久' } },
+  forge: { bellows: { n: '大風箱', d: '鐵產量多六成' }, armory: { n: '補甲棚', d: '停在旁邊的隊伍，回血快三倍' } },
+  barracks: { drill: { n: '練兵場', d: '這裡練兵再快一倍' }, veteran: { n: '老兵營', d: '這裡練出來的隊伍，血多兩成' } },
+  tower: { ballista: { n: '強弩', d: '射得更遠、更痛' }, lens: { n: '高燈', d: '火光照得更遠，領土更大' } },
+};
+export const UP_COST = { wood: 40, iron: 20 }, UP_T = 10, MEND_R = 9;
+export const up = (s, k) => s.up === k && s.busy <= 0; // 這座有這個升級，而且蓋好了
 export const POST_MAX = 2, CRYPT_R = 24, CRYPT_CD = 20, CAMP_R = 9;
 // 大燈塔：由瞭望塔改建，點亮後守住一段時間就贏
 export const BEACON = { n: '大燈塔', wood: 110, iron: 110, ember: 60, age: 2, time: 25, hold: 170 };
@@ -109,7 +118,7 @@ export function restore(S) {
 }
 
 // ---------- 查詢 ----------
-export const postName = s => s.type === 'home' ? '大篝火' : s.type === 'beacon' ? BEACON.n : s.type ? POST[s.type].n : LAND[s.land];
+export const postName = s => s.type === 'home' ? '大篝火' : s.type === 'beacon' ? BEACON.n : s.type ? POST[s.type].n + (s.up && s.busy <= 0 ? '・' + UPGRADE[s.type][s.up].n : '') : LAND[s.land];
 export const beacon = (S, own) => S.sites.find(s => s.own === own && s.type === 'beacon');
 export const has = (S, own, o) => S.side[own].opts.includes(o);
 export const homeId = own => own ? 'H' : 'h';
@@ -117,11 +126,12 @@ export const homeId = own => own ? 'H' : 'h';
 export function fireMax(S, s) {
   let b = s.type === 'home' ? (S.map < 100 ? 270 : 170) + 32 * S.sites.filter(o => o.own === s.own && o.linked && !o.solo && o.fire > 0 && o.id !== s.id).length : s.type === 'beacon' ? 130 : s.type === 'tower' || s.type === 'shrine' ? 170 : s.type === 'warcamp' ? 90 : 115;
   if (s.type === 'home') b *= Math.max(0.12, 1 - Math.max(0, S.t - FADE - late(S)) / 420); // 拖太久，兩邊的大篝火都會越燒越弱
+  if (up(s, 'cellar')) b *= 1.5;
   return Math.round(b * (1 + 0.12 * S.side[s.own].age) * (has(S, s.own, 'long') ? 1.35 : 1));
 }
 export function radius(S, s) { // 火光照多遠＝領土
   if (s.own < 0 || s.fire <= 0) return 0;
-  let r = s.type === 'home' ? 12 : s.type === 'beacon' ? 15 : s.type === 'tower' ? 11 : 8;
+  let r = s.type === 'home' ? 12 : s.type === 'beacon' ? 15 : s.type === 'tower' ? up(s, 'lens') ? 15 : 11 : 8;
   const p = S.side[s.own]; r *= 1 + 0.1 * p.age;
   if (p.grow > 0) r *= 0.55;
   if (power(S, 1 - s.own, 'bone')) r *= 0.5;
@@ -153,11 +163,11 @@ export const ring = (S, s) => NEI[s.id].filter(n => { const o = site(S, n); retu
 export function income(S, own) {
   const r = { wood: 0, iron: 0, ember: 0 }, fac = S.fac[own];
   for (const s of lit(S, own)) {
-    if (!s.linked) continue;
+    if (!s.linked && !up(s, 'cellar')) continue;
     const net = fac === 'orc' ? 0.8 : fac === 'keep' && s.type !== 'home' && ring(S, s) ? (S.map < 100 ? 1.15 : 1.25) : 1; // 陣營差別：守火人靠連線，獸人不太會生產
     if (s.type === 'home') { r.wood += 0.95; r.iron += 0.55; }
-    if (s.type === 'lumber') r.wood += (s.land === 'wood' ? 1.1 : 0.5) * net;
-    if (s.type === 'forge') r.iron += (s.land === 'iron' ? 1.0 : 0.45) * net;
+    if (s.type === 'lumber') r.wood += (s.land === 'wood' ? 1.1 : 0.5) * (up(s, 'saw') ? 1.6 : 1) * net;
+    if (s.type === 'forge') r.iron += (s.land === 'iron' ? 1.0 : 0.45) * (up(s, 'bellows') ? 1.6 : 1) * net;
     if (s.land === 'ruin') r.ember += 0.12;
     if (s.type !== 'home') r.wood -= 0.07;
   }
@@ -192,15 +202,22 @@ export function light(S, own, id, type) {
 }
 export function convert(S, own, id, type) {
   const s = site(S, id); if (s.own !== own || s.type === 'home' || s.type === 'beacon' || !postsOf(S, own).includes(type) || postFull(S, own, type) || s.type === type || s.busy > 0 || !pay(S.side[own], 40)) return false;
-  s.type = type; s.busy = 8; s.queue = []; s.fire = Math.min(s.fire, fireMax(S, s)); relink(S); say(S, 'convert', { own, id, type }); return true;
+  s.type = type; s.up = null; s.busy = 8; s.queue = []; s.fire = Math.min(s.fire, fireMax(S, s)); relink(S); say(S, 'convert', { own, id, type }); return true;
 }
+export const canUpgrade = (S, own, s) => s.own === own && !!UPGRADE[s.type] && !s.up && s.linked && s.fire > 0 && s.busy <= 0;
+export function upgrade(S, own, id, k) {
+  const s = site(S, id); if (!canUpgrade(S, own, s) || !Object.hasOwn(UPGRADE[s.type], k) || !pay(S.side[own], UP_COST.wood, UP_COST.iron)) return false;
+  s.up = k; s.busy = UP_T; say(S, 'upgrade', { own, id, up: k }); return true;
+}
+// 受傷的隊伍該去哪座養傷：最近的，補甲棚多走一點也值得
+export const mendAt = (L, q) => { const v = s => dist(s, q) - (up(s, 'armory') ? 14 : 0); return [...L].sort((a, b) => v(a) - v(b))[0]; };
 // 大燈塔要蓋在地圖中段，才會變成兩邊都要搶的地方
 export const contested = (S, b) => S.squads.some(q => q.own === 1 - b.own && dist(q, b) < 11); // 敵人靠近時停止倒數
 export const midland = s => Math.abs(s.z) <= H / 3;
 export const canBeacon = (S, own, s) => midland(s) && s.own === own && s.type === 'tower' && s.linked && s.busy <= 0 && S.side[own].age >= BEACON.age && !beacon(S, own);
 export function raiseBeacon(S, own, id) {
   const s = site(S, id), p = S.side[own]; if (!canBeacon(S, own, s) || p.ember < BEACON.ember || !pay(p, BEACON.wood, BEACON.iron)) return false;
-  p.ember -= BEACON.ember; s.type = 'beacon'; s.busy = BEACON.time; s.hold = 0; say(S, 'raiseb', { own, id }); return true;
+  p.ember -= BEACON.ember; s.type = 'beacon'; s.up = null; s.busy = BEACON.time; s.hold = 0; say(S, 'raiseb', { own, id }); return true;
 }
 export function train(S, own, id, k) {
   const s = site(S, id), c = unitCost(S, own, k);
@@ -231,13 +248,14 @@ export function order(S, own, ids, to) {
 export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest, duty: o.duty ? { k: o.duty.k, own: o.duty.own, t: o.duty.t } : null }); } }
 
 // ---------- 模擬 ----------
-function spawn(S, own, k, at) {
-  const s = site(S, at), fac = S.fac[own], hp = Math.round(UNIT[k].hp * (1 + 0.12 * S.side[own].age)), pool = { keep: NAMES, bone: BONES, orc: ORCS }[fac], u = S.uses[own];
+const maxHp = (S, own, k, vet) => Math.round(UNIT[k].hp * (1 + 0.12 * S.side[own].age) * (vet ? 1.2 : 1));
+function spawn(S, own, k, at, vet = false) { // vet＝老兵營練出來的
+  const s = site(S, at), fac = S.fac[own], hp = maxHp(S, own, k, vet), pool = { keep: NAMES, bone: BONES, orc: ORCS }[fac], u = S.uses[own];
   let free = pool.filter(n => !u.includes(n)); if (!free.length) { S.uses[own] = S.squads.filter(q => q.own === own).map(q => q.name); free = pool.filter(n => !S.uses[own].includes(n)); }
   const name = free[Math.floor(rnd(S) * free.length)] || pool[0]; S.uses[own].push(name);
   const tr = k === 'snuff' ? ['careful', 'kind'] : ['hot', 'careful', 'kind', 'greedy'], d = own ? 1 : -1, a = rnd(S) * 2 - 1;
   const q = { id: S.nid++, own, fac, k, name, trait: tr[Math.floor(rnd(S) * tr.length)], x: s.x + a * 4, z: s.z + d * 4.5, hp, max: hp, to: { site: at }, slot: 1 + S.nid % 6, sp: UNIT[k].speed, mode: 'hold', cd: 0, obey: 0, rest: false, foe: 0, carry: null, face: own ? 0 : Math.PI, act: 'idle', kills: 0, chat: -99 };
-  S.squads.push(q); return q;
+  if (vet) q.vet = true; S.squads.push(q); return q;
 }
 const chat = (S, q, k) => { if (S.t - q.chat > 9) { q.chat = S.t; say(S, 'chat', { own: q.own, id: q.id, k }); } };
 const goal = (S, q) => dry(spot(S, q)); // 目的地不會落在溝裡或山上
@@ -291,21 +309,21 @@ export function step(S, dt) {
     p.wood = cl(p.wood + r.wood * (r.wood > 0 ? k : 1) * dt, 0, 400); p.iron = cl(p.iron + r.iron * k * dt, 0, 400); p.ember = cl(p.ember + r.ember * k * dt, 0, 300);
     if (p.back > 0 && (p.back -= dt) <= 0) { const q = callHero(S, own, homeId(own)); say(S, 'hero', { own, id: q.id }); }
     if (p.powT > 0) p.powT -= dt; else if (p.powCd > 0) p.powCd -= dt;
-    if (p.grow > 0 && (p.grow -= dt) <= 0) { p.grow = 0; p.age++; p.opts.push(p.next); for (const q of S.squads) if (q.own === own) { const m = Math.round(UNIT[q.k].hp * (1 + 0.12 * p.age)); q.hp += m - q.max; q.max = m; } for (const s of lit(S, own)) s.fire = Math.min(fireMax(S, s), s.fire + 40); say(S, 'age', { own, age: p.age, opt: p.next }); }
+    if (p.grow > 0 && (p.grow -= dt) <= 0) { p.grow = 0; p.age++; p.opts.push(p.next); for (const q of S.squads) if (q.own === own) { const m = maxHp(S, own, q.k, q.vet); q.hp += m - q.max; q.max = m; } for (const s of lit(S, own)) s.fire = Math.min(fireMax(S, s), s.fire + 40); say(S, 'age', { own, age: p.age, opt: p.next }); }
   }
   // --- 據點 ---
   let dirty = false;
   for (const s of S.sites) {
     if (s.own < 0) continue; const p = S.side[s.own], mx = fireMax(S, s);
-    if (s.busy > 0 && (s.busy -= dt) <= 0 && s.type === 'shrine') dirty = true;
-    if (!s.linked) s.fire -= mx / 26 * dt; // 斷了線，火自己會慢慢熄
+    if (s.busy > 0 && (s.busy -= dt) <= 0) { if (s.type === 'shrine') dirty = true; if (s.up) say(S, 'upgraded', { own: s.own, id: s.id }); }
+    if (!s.linked) s.fire -= mx / (up(s, 'cellar') ? 78 : 26) * dt; // 斷了線，火自己會慢慢熄
     else if (S.t - s.hurt > 4) s.fire = Math.min(mx, s.fire + (p.wood > 0 ? 3 : -1.5) * dt);
     s.fire = Math.min(s.fire, mx);
     if (s.linked && s.queue.length && s.busy <= 0) {
-      const j = s.queue[0]; j.t += dt * (s.type === 'barracks' ? 1.5 : 1) * (has(S, s.own, 'heir') ? 2 : 1);
-      if (j.t >= UNIT[j.k].time) { s.queue.shift(); const q = spawn(S, s.own, j.k, s.id); say(S, 'born', { own: s.own, id: q.id, at2: s.id }); }
+      const j = s.queue[0]; j.t += dt * (up(s, 'drill') ? 3 : s.type === 'barracks' ? 1.5 : 1) * (has(S, s.own, 'heir') ? 2 : 1);
+      if (j.t >= UNIT[j.k].time) { s.queue.shift(); const q = spawn(S, s.own, j.k, s.id, up(s, 'veteran')); say(S, 'born', { own: s.own, id: q.id, at2: s.id }); }
     }
-    const shoot = s.type === 'home' ? [11, 10] : (s.type === 'tower' || s.type === 'beacon') && s.busy <= 0 ? [13, 11] : has(S, s.own, 'blaze') ? [7, 7] : null;
+    const shoot = s.type === 'home' ? [11, 10] : (s.type === 'tower' || s.type === 'beacon') && s.busy <= 0 ? up(s, 'ballista') ? [18, 14] : [13, 11] : has(S, s.own, 'blaze') ? [7, 7] : null;
     if (shoot && power(S, 1 - s.own, 'bone')) shoot[1] *= 0.6;
     if (shoot && (s.cd -= dt) <= 0) {
       const t = [...S.squads, ...S.shadows, ...S.workers].filter(e => e.own !== s.own && dist(e, s) < shoot[1]).sort((a, b) => dist(a, s) - dist(b, s))[0];
@@ -314,7 +332,7 @@ export function step(S, dt) {
     if (s.fire <= 0) {
       dirty = true; const own = s.own, by = 1 - own; say(S, 'out', { own, id: s.id, type: s.type, dark: !!s.dark }); S.side[own].stat.out++; if (S.fac[by] === 'orc' && !s.dark && S.t - s.hurt < 5) { const p = S.side[by]; p.wood += 50; p.iron += 50; p.ember += 10; say(S, 'loot2', { own: by, id: s.id }); } s.dark = false;
       if (s.type === 'home') { S.over = { win: by, t: S.t }; say(S, 'over', { win: by }); return; }
-      S.piles.push({ id: S.nid++, x: s.x, z: s.z + 2.5, n: 10, t: S.t }); Object.assign(s, { own: -1, type: null, fire: 0, linked: false, solo: false, queue: [], busy: 0 });
+      S.piles.push({ id: S.nid++, x: s.x, z: s.z + 2.5, n: 10, t: S.t }); Object.assign(s, { own: -1, type: null, up: null, fire: 0, linked: false, solo: false, queue: [], busy: 0 });
     }
   }
   // --- 點火人 ---
@@ -323,7 +341,7 @@ export function step(S, dt) {
     if (s.own >= 0 || !(w.camp || canLight(S, w.own, s))) { w.hp = 0; S.side[w.own].wood += 25; say(S, 'giveup', { own: w.own, id: w.to }); continue; }
     if (S.squads.some(q => q.own !== w.own && dist(q, s) < 5) && dist(w, s) < 8) { w.act = 'idle'; continue; } // 有敵人就先等著
     if (dist(w, s) > 2.2) move(S, w, s, 3.1, dt);
-    else { w.act = 'work'; w.prog += dt; if (w.prog >= BUILD_T) { Object.assign(s, { own: w.own, type: w.type, fire: 40, linked: true, solo: false, rise: 0, busy: 0, hurt: -9, queue: [] }); w.hp = 0; w.done = true; dirty = true; const p = S.side[w.own]; p.stat.lit++; if (s.loot) { p.ember += s.loot; p.stat.ember += s.loot; say(S, 'loot', { own: w.own, id: s.id, n: s.loot }); s.loot = 0; } say(S, 'lit', { own: w.own, id: s.id, type: w.type }); } }
+    else { w.act = 'work'; w.prog += dt; if (w.prog >= BUILD_T) { Object.assign(s, { own: w.own, type: w.type, up: null, fire: 40, linked: true, solo: false, rise: 0, busy: 0, hurt: -9, queue: [] }); w.hp = 0; w.done = true; dirty = true; const p = S.side[w.own]; p.stat.lit++; if (s.loot) { p.ember += s.loot; p.stat.ember += s.loot; say(S, 'loot', { own: w.own, id: s.id, n: s.loot }); s.loot = 0; } say(S, 'lit', { own: w.own, id: s.id, type: w.type }); } }
   }
   // --- 隊伍 ---
   const was = new Map();
@@ -338,7 +356,7 @@ export function step(S, dt) {
     // 無燈王：旁邊的敵方據點會被他吸走火，邊打邊吸
     q.drain = null; if (q.k === 'hbone') { const s = S.sites.filter(s => s.own === 1 - q.own && s.fire > 0 && dist(s, q) < DRAIN_R).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (s) { s.fire -= (s.type === 'home' ? 2.2 : 3.2) * ward(S, s) * dt; if (S.t - s.hurt > 6) say(S, 'drain', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.drain = s.id; } }
     // 休息：在自己的火邊回血
-    if (nd > 7 && inLight(S, q.own, q)) q.hp = Math.min(q.max, q.hp + 3.2 * dt);
+    if (nd > 7 && inLight(S, q.own, q)) q.hp = Math.min(q.max, q.hp + 3.2 * (q.hp < q.max && S.sites.some(s => s.own === q.own && s.fire > 0 && up(s, 'armory') && dist(s, q) < MEND_R) ? 3 : 1) * dt);
     if (q.rest) { if (q.hp >= q.max * 0.95) { q.rest = false; chat(S, q, 'back'); } else { if (walk(S, q, g, U.speed * 1.1, dt) && near && nd < rg) attack(S, q, near); continue; } }
     if (tr === 'careful' && q.obey <= 0 && q.hp < q.max * 0.35 && nd < 9) {
       const b = lit(S, q.own).filter(s => !S.squads.some(e => e.own !== q.own && dist(e, s) < 7)).sort((a, b) => dist(a, q) - dist(b, q))[0];

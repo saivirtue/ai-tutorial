@@ -179,8 +179,8 @@ export class View {
     this.lm.fill(0);
     // 據點
     for (const s of S.sites) {
-      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + s.own; const g = s.own >= 0 ? fire(S, s.own) : 0;
-      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.type, s.own < 0 ? 0 : FI[S.fac[s.own]]), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
+      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + (s.up && s.busy <= 0 ? '+' + s.up : '') + s.own; const g = s.own >= 0 ? fire(S, s.own) : 0;
+      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.up && s.busy <= 0 ? s.type + '+' + s.up : s.type, s.own < 0 ? 0 : FI[S.fac[s.own]]), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
       if (v.pop < 1) { v.pop = Math.min(1, v.pop + dt * 1.6); const k = 1 - (1 - v.pop) ** 3; v.m.scale.set(1, k * (1 + Math.sin(k * 3.14) * .15), 1); if (v.pop === 1) this.r.shadowMap.needsUpdate = true; }
       const mx = s.own >= 0 ? R.fireMax(S, s) : 1; v.f = lerp(v.f, s.own < 0 ? 0 : cl(s.fire / mx, .08, 1), 1 - Math.exp(-dt * 4)); v.r = lerp(v.r || 0, R.radius(S, s), 1 - Math.exp(-dt * 2.5));
       if (s.own < 0) { if (v.f > .02) this.light(s.x, s.z, 3, c1.setHex(0x553322), v.f); continue; }
@@ -189,7 +189,8 @@ export class View {
       if (s.type === 'beacon' && s.busy <= 0) { this.fl.put([s.x, 9, s.z - 2.9, 4.6 * (.5 + .5 * v.f)], [c1.r, c1.g, c1.b, .7]); this.fl.put([s.x + .3, 9, s.z - 2.7, 3], [c1.r, c1.g, c1.b, .2]); this.sp.put([s.x, 11, s.z - 2.9, 22], [c1.r, c1.g, c1.b, .45 + Math.sin(T * 3) * .06]); if (s.linked) this.light(s.x, s.z, 80, c1, .13); for (let k = 0; k < 2; k++) { const r = 6 + (T * 7 + k * 14) % 28; this.dc.put([s.x, .1, s.z, r * 2], [c1.r, c1.g, c1.b, .5 * (1 - r / 34)], [1, 0, r * 2, 0]); } }
       if (s.type === 'shrine' && s.busy <= 0) { this.fl.put([s.x, 3.1, s.z - 2.7, 2.6 * (.5 + .5 * v.f)], [c1.r, c1.g, c1.b, .55]); this.sp.put([s.x, 4, s.z - 2.7, 8], [c1.r, c1.g, c1.b, .4]); }
       if (R.power(S, s.own, 'keep')) this.dc.put([s.x, .1, s.z, 8 + Math.sin(T * 6) * .5], [c1.r, c1.g, c1.b, .8], [1, 0, 8 + Math.sin(T * 6) * .5, 0]);
-      if (s.type === 'tower') this.fl.put([s.x, 6.2, s.z - 2.7, 1.5 * (.4 + .6 * v.f)], [c1.r, c1.g, c1.b, .7]);
+      if (s.type === 'tower') { const L = R.up(s, 'lens'); this.fl.put([s.x, L ? 8 : 6.2, s.z - 2.7, (L ? 2.6 : 1.5) * (.4 + .6 * v.f)], [c1.r, c1.g, c1.b, .7]); }
+      if (s.up && s.busy > 0 && Math.random() < dt * 12) this.dot(s.x + Math.random() * 5 - 2.5, 1, s.z - 2 + Math.random() * 2, (Math.random() - .5) * 2, 2.5, (Math.random() - .5) * 2, .8, .4, 0xd8b080, 7);
       this.sp.put([s.x, home ? 3 : 1.2, s.z, home ? 11 : 6], [c1.r, c1.g, c1.b, .3 * v.f * dim]);
       if (Math.random() < dt * (home ? 9 : 3) * v.f) this.dot(s.x + Math.random() - .5, home ? 3 : 1, s.z + Math.random() - .5, (Math.random() - .5) * .8, 1.6 + Math.random() * 1.6, (Math.random() - .5) * .8, 1.6, .16, g);
       if (S.t - s.hurt < 1 && Math.random() < dt * 14) this.dot(s.x + Math.random() - .5, 1, s.z + Math.random() - .5, 0, 2.5, 0, 1.2, .9, 0x384450);

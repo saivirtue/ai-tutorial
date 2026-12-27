@@ -29,7 +29,7 @@ export function patrol(S, own, dt) {
   const risk = posts.map(s => ({ s, e: danger(s) })).filter(x => x.e.length).map(x => ({ ...x, v: (x.s.type === 'home' ? 50 : x.s.type === 'beacon' ? 40 : 0) + R.behind(S, x.s.id).length * 3 + x.e.length })).sort((a, b) => b.v - a.v), safe = posts.filter(s => !risk.some(x => x.s === s));
   // 受傷的先到最近的安全據點養傷
   for (const q of men) q.heal = q.hp < q.max * (q.heal ? 0.85 : 0.5);
-  for (const q of men) if (q.heal && safe.length) go(q, closest(safe, q));
+  for (const q of men) if (q.heal && safe.length) go(q, R.mendAt(safe, q));
   // 熄火隊很脆弱，待在最前面的安全據點等著出征
   const rally = [...(safe.length ? safe : [hm])].sort((a, b) => dist(a, fh) - dist(b, fh))[0]; for (const q of men) if (q.k === 'snuff' && !q.heal) go(q, rally);
   let free = men.filter(q => q.k !== 'snuff' && !q.heal);

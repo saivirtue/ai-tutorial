@@ -42,12 +42,17 @@ export function think(S, own, M, dt) {
       if (!orc && s.land !== 'wood' && s.land !== 'iron' && n('barracks') > 0 && mine.length >= 4 && R.canPut(S, own, s, sp) && (keep ? n(sp) < 1 || front : front || n(sp) < 1)) t = sp;
       R.light(S, own, s.id, t); }
   }
-  if (wall && n('barracks') > 0 && n('tower') < 3 && p.wood > 80 && S.walls.some(w => w.own === own)) { const s = mine.filter(s => s.linked && s.busy <= 0 && ['lumber', 'forge'].includes(s.type) && n(s.type) > 1).sort((x, y) => dist(x, site(S, R.homeId(foe))) - dist(y, site(S, R.homeId(foe))))[0]; if (s) R.convert(S, own, s.id, 'tower'); } // 愛死守：重複的生產據點改成塔
+  if (wall && n('barracks') > 0 && n('tower') < 3 && p.wood > 80 && S.walls.some(w => w.own === own)) { const s = mine.filter(s => s.linked && s.busy <= 0 && ['lumber', 'forge'].includes(s.type) && !s.up && n(s.type) > 1).sort((x, y) => dist(x, site(S, R.homeId(foe))) - dist(y, site(S, R.homeId(foe))))[0]; if (s) R.convert(S, own, s.id, 'tower'); } // 愛死守：重複的生產據點改成塔
   // 戰營：隊伍旁邊有冷火堆、離家又遠，就地蓋一座當前線
   if (orc && p.wood >= R.buildCost(S, own)) { const hm = site(S, R.homeId(own)), s = S.sites.filter(s => dist(s, hm) > R.H * .7 && R.canPut(S, own, s, 'warcamp') && !S.workers.some(w => w.to === s.id) && !en.some(e => dist(e, s) < 6)).sort((x, y) => dist(y, hm) - dist(x, hm))[0]; if (s) R.light(S, own, s.id, 'warcamp'); }
   // 築牆：木柴和鐵有剩，就護住最靠前、斷了最痛的那座
   if (M.style === 'smart' && S.t > (M.mood === 'wall' ? 75 : [240, 170, 110][hard]) && p.wood > (M.mood === 'wall' ? WALL.wood + 15 : R.buildCost(S, own) + WALL.wood * .6) && p.iron > WALL.iron + (M.mood === 'wall' ? 15 : 45) && !S.cyc.warned) {
     const w = mine.filter(s => canWall(S, own, s.id)).map(s => ({ s, v: R.behind(S, s.id).length * 2 + (s.type === 'beacon' ? 12 : s.type === 'home' ? S.t / 150 : 0) - Math.min(...his.map(h => dist(h, s))) * .12 + rand() })).sort((x, y) => y.v - x.v)[0]; if (w && w.v > 0) buildWall(S, own, w.s.id);
+  }
+  // 據點升級：先顧擴張和練兵，有剩才升；一次只蓋一座
+  if (mine.length > 3 && S.t > (rich ? 60 : 100) && p.wood >= R.UP_COST.wood + R.buildCost(S, own) * (mine.length > maxPosts ? .2 : .6) && p.iron >= R.UP_COST.iron + 40 && !S.cyc.warned && !mine.some(s => s.up && s.busy > 0) && (M.style === 'smart' || rand() < 0.3)) {
+    const s = mine.filter(s => R.canUpgrade(S, own, s) && !en.some(e => dist(e, s) < 12)).map(s => ({ s, v: (s.type === 'lumber' ? s.land === 'wood' ? 4 : 1 : s.type === 'forge' ? s.land === 'iron' ? 4.5 : 1 : 2.5) + R.behind(S, s.id).length * .4 + rand() * 2 })).sort((x, y) => y.v - x.v)[0]?.s;
+    if (s) R.upgrade(S, own, s.id, pickUp(S, s, mine, his));
   }
   // 大燈塔：白焰、資源夠、局面穩就把最靠後的瞭望塔改建
   if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > (wall ? 480 : 570) + R.late(S) && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
@@ -80,7 +85,7 @@ export function think(S, own, M, dt) {
   const away = M.plan ? M.plan.ids : []; // 偷襲的小隊在外面時，其他人照樣守家
   if (away.length) { const home = q => !away.includes(q.id); for (const L of [free, core, hurt]) L.splice(0, L.length, ...L.filter(home)); }
   if (threat && core.length) { const need = Math.max(1, Math.ceil(threat.e.length * 1.3)); go(core.sort((x, y) => dist(x, threat.s) - dist(y, threat.s)).slice(0, M.style === 'casual' ? 1 + (rand() * 3 | 0) : need), { site: threat.s.id }); return; }
-  for (const q of hurt) go([q], { site: mine.sort((x, y) => dist(x, q) - dist(y, q))[0].id });
+  for (const q of hurt) go([q], { site: R.mendAt(mine, q).id });
   const r = S.relics.filter(r => r.home < 0 && !r.by && dist(r, site(S, R.homeId(own))) < R.H * 1.3 && !en.some(e => dist(e, r) < 9)).sort((x, y) => dist(x, core[0] || sq[0]) - dist(y, core[0] || sq[0]))[0];
   if (r && S.t > (rich ? 20 : 100) && core.length > (rich ? 0 : 1) && !S.cyc.night && !sq.some(q => q.to.relic || q.carry)) { const q = core.filter(q => q.hp > q.max * 0.7).sort((x, y) => dist(x, r) - dist(y, r))[0]; if (q) { R.order(S, own, [q.id], { relic: r.id }); return; } }
   // 跪在地上的隊長：近的話派最近的一隊去談
@@ -98,6 +103,14 @@ export function think(S, own, M, dt) {
   }
   if (M.t > (M.idle || 0)) { M.idle = M.t + 12; const b = rally(S, own, mine, his); go(free.filter(q => !q.to.relic && !q.to.cap), { site: b.id }); }
 }
+// 二選一：前線的顧耐打，後方的顧產量
+function pickUp(S, s, mine, his) {
+  const front = his.some(h => dist(h, s) < 24), one = k => mine.some(o => o.up === k);
+  if (s.type === 'lumber') return front && R.behind(S, s.id).length ? 'cellar' : 'saw';
+  if (s.type === 'forge') return front && !one('armory') ? 'armory' : 'bellows';
+  if (s.type === 'barracks') return one('veteran') && rand() < .5 ? 'drill' : 'veteran';
+  return front || rand() < .5 ? 'ballista' : 'lens';
+}
 // 招式：守火人等火快被滅、骷髏和獸人等打到對方據點旁邊
 function cast(S, own, M, mine, sq, en) {
   const p = S.side[own], a = R.AGE[p.age + 1]; if (!R.canPower(S, own) || (a && !p.grow && p.ember >= a.cost && S.t < 540)) return;
@@ -111,5 +124,6 @@ function mash(S, own) { // 亂按：隨機蓋、隨機練、隨機派
   if (rand() < 0.5) R.train(S, own, h, pk(R.TROOPS));
   const q = pk(S.squads.filter(q => q.own === own)); if (q && rand() < 0.4) R.order(S, own, [q.id], { site: pk(S.sites).id });
   if (rand() < 0.1) R.usePower(S, own);
+  if (rand() < 0.1) { const s = pk(S.sites.filter(s => R.canUpgrade(S, own, s))); if (s) R.upgrade(S, own, s.id, pk(Object.keys(R.UPGRADE[s.type]))); }
   if (rand() < 0.1) R.grow(S, own, pk(['long', 'temper', 'blaze', 'heir']));
 }
