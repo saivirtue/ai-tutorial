@@ -121,6 +121,27 @@ const make = {
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; b.cyl(0, .14, .9, 5, P.trim, Math.cos(a) * 1.65, 9.5, cz + Math.sin(a) * 1.65, Math.sin(a) * .3, 0, -Math.cos(a) * .3); }
     flag(b, P, -2.4, -4.2, 4, .2); flag(b, P, 2.1, -4.2, 4, .1); if (own === 1) bones(b, P, 5, 3.4); if (own === 2) stakes(b, P, 6, 3.8);
   },
+  shrine(b, P) { // 薪火堂：石階、四根柱子、尖屋頂，中間供著一盆火
+    hearth(b, P); const cz = -2.7;
+    for (let i = 0; i < 3; i++) b.box(4.4 - i * .5, .26, 3.6 - i * .5, i % 2 ? P.stone : P.stone2, 0, .13 + i * .26, cz, 0, 0, 0, { j: .03 });
+    for (const x of [-1.5, 1.5]) for (const z of [-1.1, 1.1]) b.cyl(.2, .25, 2.9, 8, P.stone, x, 2.2, cz + z, 0, 0, 0, { j: .02 }).box(.56, .2, .56, P.trim, x, 3.7, cz + z);
+    for (const x of [-1.5, 1.5]) b.box(.4, .3, 3, P.wood, x, 3.95, cz); for (const z of [-1.1, 1.1]) b.box(3.6, .3, .35, P.wood, 0, 3.95, cz + z);
+    for (const x of [-1.7, 1.7]) b.cyl(0, .22, 1.1, 5, P.trim, x, 4.6, cz + 1.2).cyl(0, .22, 1.1, 5, P.trim, x, 4.6, cz - 1.2);
+    b.cyl(.35, .5, 1.2, 8, P.stone2, 0, 1.4, cz).cyl(.95, .5, .5, 9, P.metal, 0, 2.2, cz).rock(.4, 0xffb45a, 0, 2.5, cz, { glow: 1.3 });
+    for (const x of [-1, 1]) b.box(.7, 1.5, .06, P.cloth, x * 1.5, 2.6, cz + 1.4, 0, 0, 0, { j: .03 }).box(.7, .2, .08, P.cloth2, x * 1.5, 2, cz + 1.42);
+  },
+  crypt(b, P) { // 墓穴：石砌拱門、發綠光的洞口、歪掉的墓碑和骨頭
+    hearth(b, P); const cz = -2.8;
+    b.rock(2.2, P.stone2, 0, .4, cz - .5, { s: [1.2, .95, .9], d: 1 }).box(2.4, .5, .9, P.stone, 0, 2.6, cz + 1, 0, 0, 0, { j: .06 });
+    for (const x of [-1, 1]) b.box(.6, 2.5, .9, P.stone, x * 1.05, 1.25, cz + 1, 0, 0, 0, { j: .06 }); b.box(1.5, 2.2, .12, 0x54e07a, 0, 1.1, cz + 1.1, 0, 0, 0, { glow: 1 });
+    b.rock(.42, P.trim, 0, 3.15, cz + 1.05, { d: 1 }).box(.13, .14, .1, 0x54e07a, -.15, 3.18, cz + 1.45, 0, 0, 0, { glow: 1.6 }).box(.13, .14, .1, 0x54e07a, .15, 3.18, cz + 1.45, 0, 0, 0, { glow: 1.6 });
+    for (const [x, z, r] of [[-3, -.4, .15], [-3.7, -2, -.2], [3, -.6, -.14], [3.8, -2.2, .2], [2.5, -3.9, .1]]) b.box(.8, 1.3, .24, P.stone, x, .6, z, 0, r, r, { j: .05 }).cyl(.4, .4, .24, 9, P.stone, x - r * 1.2, 1.25, z, Math.PI / 2, 0, 0); bones(b, P, 6, 3.5);
+  },
+  warcamp(b, P) { // 戰營：獸皮帳、木樁、插著戰旗的骨架
+    hearth(b, P); stakes(b, P, 13, 4.4);
+    for (const [x, z, s] of [[-1.7, -2.6, 1], [1.9, -2.9, .8]]) { b.cyl(.12 * s, 1.7 * s, 2.7 * s, 6, P.light, x, 1.35 * s, z, 0, .4, 0, { j: .08 }).box(.75 * s, 1.2 * s, .1, P.dark, x, .55 * s, z + 1.35 * s, -.42); for (let i = 0; i < 4; i++) b.cyl(.05, .06, 1.1, 5, P.wood, x + Math.cos(i * 1.6) * .16, 2.9 * s, z + Math.sin(i * 1.6) * .16, Math.sin(i * 1.6) * .4, 0, -Math.cos(i * 1.6) * .4); }
+    b.log(.15, 5, P, .2, 2.5, -4).box(1.5, 1.7, .07, P.cloth, .95, 4, -4, 0, .12, .04, { j: .06 }).rock(.36, P.trim, .2, 5.2, -4, { d: 1 }); for (const s of [-1, 1]) b.cyl(0, .1, .7, 5, P.trim, .2 + s * .4, 5.5, -4, 0, 0, -s * .7);
+  },
   cold(b, P) { // 還沒點燃的火堆
     for (let i = 0; i < 9; i++) { if (i === 3) continue; const a = i / 9 * 6.283; b.rock(rr(.3, .44), i % 2 ? 0x77726c : 0x5a5650, Math.cos(a) * 1.15, .14, Math.sin(a) * 1.15); }
     b.cyl(1, 1.05, .12, 10, 0x34302e, 0, .05, 0).cyl(.12, .14, 1.4, 6, 0x322b28, .2, .24, .1, 1.4, .5).cyl(.11, .13, 1.1, 6, 0x2a2422, -.3, .22, -.1, 1.5, -.9);

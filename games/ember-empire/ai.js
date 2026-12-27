@@ -12,8 +12,10 @@ export function think(S, own, M, dt) {
   if (S.over) return; M.t += dt; if (M.t < M.next) return;
   const hard = own ? S.diff : 1; M.next = M.t + (M.style === 'smart' ? [3.2, 2, 1.3][hard] : M.style === 'casual' ? 4 : 3);
   if (M.style === 'mash') return mash(S, own);
-  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), sq = S.squads.filter(q => q.own === own), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
+  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), hr = R.hero(S, own), sq = S.squads.filter(q => q.own === own && !(q === hr && S.fac[own] === 'keep')), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
   const n = t => mine.filter(s => s.type === t).length + S.workers.filter(w => w.own === own && w.type === t).length, inc = R.income(S, own);
+  const fac = S.fac[own], keep = fac === 'keep', bone = fac === 'bone', orc = fac === 'orc'; // 三個陣營打法不同：守火人圍成一片、骷髏等天黑、獸人小隊到處搶
+  if (M.style === 'smart' || rand() < 0.4) cast(S, own, M, mine, sq, en);
   // 升級：餘燼夠、家附近沒有敵人、不是快天黑
   const a = R.AGE[p.age + 1];
   if (a && p.ember >= a.cost && !p.grow && !S.cyc.night && !S.cyc.warned && !en.some(e => mine.some(s => dist(e, s) < 12)) && (M.style === 'smart' || rand() < 0.3)) {
@@ -23,12 +25,16 @@ export function think(S, own, M, dt) {
   const maxPosts = M.style === 'smart' ? [6, 8, 10][hard] : 8;
   if (mine.length - 1 + S.workers.filter(w => w.own === own).length < maxPosts && p.wood >= R.buildCost(S, own) && S.workers.filter(w => w.own === own).length < 2) {
     const c = S.sites.filter(s => R.canLight(S, own, s) && !S.workers.some(w => w.own === own && w.to === s.id) && !en.some(e => dist(e, s) < 8))
-      .map(s => ({ s, v: (s.land === 'ruin' ? 9 : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + R.NEI[s.id].filter(x => site(S, x).own === own).length * 1.5 + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
+      .map(s => ({ s, v: (s.land === 'ruin' ? 9 : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + R.NEI[s.id].filter(x => site(S, x).own === own).length * (keep ? 3 : 1.5) + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
     if (c) { const s = c.s; let t = s.land === 'wood' ? 'lumber' : s.land === 'iron' ? 'forge' : null;
       const front = his.some(h => R.NEI[s.id].includes(h.id)) || dist(s, site(S, R.homeId(foe))) < 45;
       if (!t) t = n('barracks') < 1 ? 'barracks' : front && n('tower') < 3 ? 'tower' : inc.wood < 1.2 ? 'lumber' : inc.iron < 1.6 ? 'forge' : n('barracks') < 3 ? 'barracks' : 'tower';
+      const sp = R.FACTION[fac].post; // 專屬據點：薪火堂放在家和前線之間，墓穴放在會打起來的地方；戰營在出征路上蓋
+      if (!orc && s.land !== 'wood' && s.land !== 'iron' && n('barracks') > 0 && mine.length >= 4 && R.canPut(S, own, s, sp) && (keep ? n(sp) < 1 || front : front || n(sp) < 1)) t = sp;
       R.light(S, own, s.id, t); }
   }
+  // 戰營：隊伍旁邊有冷火堆、離家又遠，就地蓋一座當前線
+  if (orc && p.wood >= R.buildCost(S, own)) { const hm = site(S, R.homeId(own)), s = S.sites.filter(s => dist(s, hm) > 34 && R.canPut(S, own, s, 'warcamp') && !S.workers.some(w => w.to === s.id) && !en.some(e => dist(e, s) < 6)).sort((x, y) => dist(y, hm) - dist(x, hm))[0]; if (s) R.light(S, own, s.id, 'warcamp'); }
   // 大燈塔：白焰、資源夠、局面穩就把最靠後的瞭望塔改建
   if (M.style !== 'mash' && p.age >= 2 && !R.beacon(S, own) && S.t > 570 && p.wood >= R.BEACON.wood && p.iron >= R.BEACON.iron && p.ember >= R.BEACON.ember && sq.length >= 4 && !S.cyc.night) {
     const hm = site(S, R.homeId(own)), t = mine.filter(s => R.canBeacon(S, own, s)).sort((x, y) => dist(x, hm) - dist(y, hm))[0];
@@ -36,22 +42,24 @@ export function think(S, own, M, dt) {
   }
   // 練兵：看到對方什麼就練剋他的；要進攻時保持一隊（後期兩隊）熄火隊
   if (R.army(S, own) < R.cap(S, own) && (mine.length > 2 || S.t > 60)) {
-    const at = mine.filter(s => s.linked && ['barracks', 'home'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];
+    const at = mine.filter(s => s.linked && ['barracks', 'home', 'warcamp'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];
     const sn = sq.filter(q => q.k === 'snuff').length + mine.reduce((k, s) => k + s.queue.filter(j => j.k === 'snuff').length, 0);
     let k; if (sq.length >= 3 && sn < (R.beacon(S, foe) || S.t > 420 || sq.length >= 6 ? 2 : 1)) k = 'snuff';
-    else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
+    else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k] || ['bow', 'axe'][Math.floor(rand() * 2)]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
     if (at) R.train(S, own, at.id, k);
   }
   // 用兵
-  if (!sq.length) return;
   const threat = mine.map(s => ({ s, e: [...en, ...S.shadows].filter(e => dist(e, s) < 11) })).filter(x => x.e.length).sort((x, y) => (y.s.type === 'home') - (x.s.type === 'home') || y.e.length - x.e.length)[0];
+  // 燭婆婆不出征：哪座被攻擊就去哪座，平常站在斷了最痛的那座
+  if (keep && hr && !hr.carry) { const s = threat ? threat.s : mine.map(s => ({ s, v: s.type === 'beacon' ? 99 : R.behind(S, s.id).length * 2 - dist(s, site(S, R.homeId(foe))) * 0.05 + (hr.to.site === s.id ? 0.5 : 0) })).sort((x, y) => y.v - x.v)[0].s; if (hr.to.site !== s.id) R.order(S, own, [hr.id], { site: s.id }); }
+  if (!sq.length) return;
   const free = sq.filter(q => !q.rest && !q.carry), core = free.filter(q => q.k !== 'snuff'), hurt = free.filter(q => q.hp < q.max * 0.4);
   const go = (L, to) => { const I = L.filter(q => to.site ? q.to.site !== to.site : true).map(q => q.id); if (I.length) R.order(S, own, I, to); };
   const pl = M.plan;
   if (pl) {
     const s = site(S, pl.id), L = sq.filter(q => pl.ids.includes(q.id)), sn = L.some(q => q.k === 'snuff'), dn = en.filter(e => dist(e, s) < 10);
     if (s.own !== foe || !sn || L.length < 2 || power(L) < power(dn) * 0.55 || (threat && threat.s.type === 'home' && power(threat.e.filter(e => e.k)) > 1.5)) {
-      M.plan = null; M.wait = M.t + (s.own !== foe ? 6 : [45, 28, 16][hard]); // 打下來就接著打，打不動就回家休息
+      M.plan = null; M.wait = M.t + (s.own !== foe ? 6 : [45, 28, 16][hard] * (orc ? 0.6 : 1)); // 打下來就接著打，打不動就回家休息
       if (s.own === foe) go(L, { site: rally(S, own, mine, his).id });
     } else { if (M.t - pl.t > 70) M.plan = null; return; }
   }
@@ -64,20 +72,27 @@ export function think(S, own, M, dt) {
   if (cp && R.army(S, own) < R.cap(S, own)) { R.order(S, own, [cp.q.id], { cap: cp.c.id }); return; }
   // 進攻：挑「滅掉它，後面斷最多」而且守得最少的那一座；對方升級火變暗時特別想打
   const fit = free.filter(q => q.hp > q.max * (R.beacon(S, foe) ? 0.4 : 0.65) && !q.to.relic && !q.to.cap), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff'), bc = R.beacon(S, foe);
-  if (sn && fit.length >= (bc ? 2 : dim ? 3 : [5, 4, 4][hard] - (S.fac[own] === 'orc' ? 1 : 0)) && (M.t > M.wait || dim || bc) && !(S.cyc.warned && own === 0)) {
+  if (sn && fit.length >= (bc ? 2 : dim ? 3 : [5, 4, 4][hard] - (orc ? 1 : 0)) && (!bone || S.cyc.night || M.t > M.wait + 25 || dim || bc) && (M.t > M.wait || dim || bc) && !(S.cyc.warned && own === 0)) {
     const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) : true).map(h => {
       const g = en.filter(e => dist(e, h) < 12), d = Math.min(...mine.map(m => dist(m, h)));
-      return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) + (h.type === 'beacon' ? 25 : bc && R.behind(S, h.id).includes(bc.id) ? 18 : 0) - power(g) * 1.6 - d * 0.14 - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
+      return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) + (h.type === 'beacon' ? 25 : bc && R.behind(S, h.id).includes(bc.id) ? 18 : 0) - power(g) * (orc ? 2.6 : 1.6) - d * (orc ? 0.05 : 0.14) - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
     }).sort((x, y) => y.v - x.v)[0];
     if (reach && power(fit) > power(reach.g) * (bc ? 0.3 : 0.9)) { M.plan = { id: reach.h.id, ids: fit.map(q => q.id), t: M.t }; R.order(S, own, M.plan.ids, { site: reach.h.id }); return; }
   }
   if (M.t > (M.idle || 0)) { M.idle = M.t + 12; const b = rally(S, own, mine, his); go(free.filter(q => !q.to.relic && !q.to.cap), { site: b.id }); }
 }
+// 招式：守火人等火快被滅、骷髏和獸人等打到對方據點旁邊
+function cast(S, own, M, mine, sq, en) {
+  const p = S.side[own], a = R.AGE[p.age + 1]; if (!R.canPower(S, own) || (a && !p.grow && p.ember >= a.cost && S.t < 540)) return;
+  if (S.fac[own] === 'keep') { if (mine.some(s => S.t - s.hurt < 3 && s.fire < R.fireMax(S, s) * (s.type === 'home' || s.type === 'beacon' ? 0.6 : 0.45))) R.usePower(S, own); return; }
+  const L = sq.filter(q => S.sites.some(s => s.own === 1 - own && s.fire > 0 && dist(s, q) < 14)); if (L.length >= 2 && (en.some(e => L.some(q => dist(e, q) < 10)) || L.some(q => q.act === 'cast'))) R.usePower(S, own);
+}
 function rally(S, own, mine, his) { const f = site(S, R.homeId(1 - own)); return mine.filter(s => s.linked).sort((a, b) => dist(a, f) - dist(b, f))[S.cyc.night ? 0 : Math.min(1, mine.length - 1)] || site(S, R.homeId(own)); }
 function mash(S, own) { // 亂按：隨機蓋、隨機練、隨機派
   const pk = L => L[Math.floor(rand() * L.length)], c = S.sites.filter(s => R.canLight(S, own, s)), h = R.homeId(own);
-  if (c.length && rand() < 0.5) R.light(S, own, pk(c).id, pk(Object.keys(R.POST)));
-  if (rand() < 0.5) R.train(S, own, h, pk(Object.keys(R.UNIT)));
+  if (c.length && rand() < 0.5) R.light(S, own, pk(c).id, pk(R.postsOf(S, own)));
+  if (rand() < 0.5) R.train(S, own, h, pk(R.TROOPS));
   const q = pk(S.squads.filter(q => q.own === own)); if (q && rand() < 0.4) R.order(S, own, [q.id], { site: pk(S.sites).id });
+  if (rand() < 0.1) R.usePower(S, own);
   if (rand() < 0.1) R.grow(S, own, pk(['long', 'temper', 'blaze', 'heir']));
 }
