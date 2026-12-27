@@ -69,5 +69,6 @@ export class Link {
   }
   drop() { const c = this.conn; this.conn = null; this.up = false; if (c) try { c.close(); } catch { /* 已經關了 */ } }
   gone() { const was = this.up; this.drop(); if (this.closed) return; if (was) { this.note('斷線'); this.on.lost(); } if (!this.host) { if (this.ever) this.dial(); else this.fail('blocked'); } else if (!this.ever) { this.guest = null; this.on.state('wait', 'missed'); } }
+  kick() { setTimeout(() => { if (this.closed) return; this.drop(); this.guest = null; this.ever = false; this.on.state('wait', 'old'); }, 800); } // 請客人先出去，房間留著等他再來。晚一點斷，讓對方先收到原因
   close() { this.closed = true; clearInterval(this.timer); this.conn = null; this.up = false; const p = this.peer; setTimeout(() => { try { p?.destroy(); } catch { /* 已經關了 */ } }, 300); } // 晚一點關，讓最後一句話送得出去
 }
