@@ -6,7 +6,7 @@ import { newMind, think, MOODS } from './ai.js';
 import { patrol, assign, isAuto, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
-const $ = id => document.getElementById(id), VERSION = '0.16';
+const $ = id => document.getElementById(id), VERSION = '0.19';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -16,6 +16,9 @@ const I = { // 線條圖示
   pause: '<path d="M8 5v14M16 5v14"/>', play: '<path d="M7 4l12 8-12 8z"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', all: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M6 6l1 1M17 17l1 1M18 6l-1 1M7 17l-1 1"/>', moon: '<path d="M19 14A8 8 0 1 1 10 5a6 6 0 0 0 9 9z"/>',
   beacon: '<path d="M9 21l1-12h4l1 12zM8 9h8M12 6V3M6 5L4 4M18 5l2-1M6 21h12"/>',
   shrine: '<path d="M4 21h16M6 21v-8h12v8M4 13l8-6 8 6M12 6c1.500-1 1.500-2.500 0-4-1.500 1.500-1.500 3 0 4zM12 20c1.800-1.200 1.800-3 0-4.500-1.800 1.500-1.800 3.300 0 4.500z"/>', crypt: '<path d="M5 21V10a7 7 0 0 1 14 0v11zM3 21h18M12 8v7M9.500 10.500h5"/>', warcamp: '<path d="M3 21L12 7l9 14zM12 7V2M12 2l6 2-6 2M9 21l3-6 3 6M2 16l3 1M22 16l-3 1"/>',
+  saw: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.500"/><path d="M12 6V2l3 4M18 12h4l-4 3M12 18v4l-3-4M6 12H2l4-3"/>', cellar: '<path d="M3 20v-6a9 9 0 0 1 18 0v6zM3 20h18"/><circle cx="9" cy="16.500" r="2"/><circle cx="15" cy="16.500" r="2"/><circle cx="12" cy="12.500" r="2"/>',
+  bellows: '<path d="M3 7l12 3v4L3 17zM15 11h6v2h-6M7 8v8M11 9v6"/>', armory: '<path d="M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 3-7 3-8 0zM12 11v6M9 14h6"/>', drill: '<circle cx="12" cy="11" r="8"/><circle cx="12" cy="11" r="4"/><path d="M12 11l8-8M8 18l-2 4M16 18l2 4"/>', veteran: '<path d="M12 3l2.600 5.600 6 .700-4.500 4.100 1.300 6.100L12 16.400 6.600 19.500l1.300-6.100L3.400 9.300l6-.700z"/>',
+  ballista: '<path d="M3 15c3-9 15-9 18 0M3 15h18M12 21V3M9 6l3-3 3 3"/>', lens: '<path d="M8 21l1-9h6l1 9M8 12V7h8v5zM7 7l5-4 5 4M4 8L1 7M4 11l-3 1M20 8l3-1M20 11l3 1"/>',
   wall: '<path d="M3 20V8h3v3h3V8h6v3h3V8h3v12zM3 15h18M8 15v5M14 15v5M11 11v4"/>',
   far: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', keep: '<path d="M12 21a5 5 0 0 1-5-5c0-3 2-4 3-7 1 1.500 2 2 2 4 1-1 1.500-2 1.500-3.500 2 2 3.500 4 3.500 6.500a5 5 0 0 1-5 5zM12 2v3M4 6l2 2M20 6l-2 2"/>', bone: '<path d="M19 14A8 8 0 1 1 10 5a6 6 0 0 0 9 9zM16 4h4M18 2v4"/>', orc: '<path d="M8 21l3-10M8 11h6M11 10c-3-2-2-5 0-8 1 2 4 4 3 6-.500 1.500-1.500 2-3 2zM16 14h5M15 18h6"/>',
   long: '<path d="M12 4v10M8 20h8M12 14a3 3 0 1 0 0 6M5 9l2 1M19 9l-2 1"/>', temper: '<path d="M5 19L17 7l2-3-3 2L4 18zM8 13l3 3"/>', blaze: '<path d="M7 20c-3-3-2-7 1-10 0 2 1 3 2 3 0-4 1-7 4-10 0 5 5 7 4 13-1 3-3 4-5 4"/>', heir: '<circle cx="8" cy="7" r="3"/><circle cx="17" cy="9" r="2.500"/><path d="M3 20c0-5 2-7 5-7s5 2 5 7M14 14c4-1 6 2 6 6"/>',
@@ -80,15 +83,18 @@ function events() {
       case 'breach': V.burst(e.x, 1, e.z, 34, 0xb09a80, 6, .7); if (e.broke) { sound.play('thud0', .7); toast(mine ? '牆被打破了' : `打破${foeN()}的牆了`, mine ? 'bad' : 'good', e); rec(`${mine ? '我方' : foeN()} ${e.id} 的牆被打破`); } break;
       case 'loot': if (mine) toast(`遺跡裡找到 ${e.n} 餘燼`, 'good', s); break;
       case 'convert': if (mine) { sound.play('chop0', .5); rec(`${s.id} 改成 ${R.POST[e.type].n}`); } break;
+      case 'upgrade': if (mine) { sound.play('chop0', .5); rec(`${s.id} 升級：${R.UPGRADE[s.type]?.[e.up]?.n}`); } break;
+      case 'upgraded': if (mine) { sound.play('good0', .5); V.burst(s.x, 2, s.z, 22, FIRE[S.fac[0]][1], 5, .4); toast(`${place(s)}蓋好了`, 'good', s); } else if (!seen.foeUp && R.seen(S, 0, s)) { seen.foeUp = 1; toast(`${foeN()}把據點升級成${place(s)}了`, '', s); } break;
       case 'train': if (mine) { sound.play('anvil0', .35); rec('練 ' + R.UNIT[e.k].n); } break;
       case 'born': if (mine && q) { sound.jing('born', .6); toast(`${who(q)}帶${R.UNIT[q.k].n}報到，${seen.born ? `個性${R.TRAIT[q.trait].n}` : '會自己去巡邏；點他就能改派'}`, 'good', q); seen.born = 1; } break;
-      case 'quench': if (mine) { sound.play('hiss', .55, 1, 3); sound.jing('alarm', .7, 14); toast(`${place(s)}的火被潑水了！`, 'bad', s); } break;
+      case 'quench': if (mine) { const g = S.fac[0] === 'keep' && R.hero(S, 0), ok = g && R.warded(S, s); sound.play('hiss', .55, 1, 3); sound.jing('alarm', .7, 14); toast(ok ? `${place(s)}被潑水，${g.name}擋著，火滅得很慢` : `${place(s)}的火被潑水了！${g ? `快請${g.name}過去` : ''}`, ok ? 'good' : 'bad', s); }
+        else if (R.warded(S, s) && !seen.gran) { seen.gran = 1; toast(`${R.UNIT.hkeep.n}守著那座，火滅得很慢。先打倒她，或換一座打`, 'bad', s); } break;
       case 'gnaw': if (mine) { sound.play('whisper0', .5, 1, 3); toast(`黑影在啃${place(s)}的火`, 'night', s); } break;
-      case 'out': { const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
+      case 'out': { if (!e.dark) V.gags.won(S, 1 - e.own, s); const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
       case 'cut': if (!seen['c' + e.id + Math.floor(S.t / 8)]) { seen['c' + e.id + Math.floor(S.t / 8)] = 1; if (mine) toast(`${place(s)}斷線了，火會慢慢熄`, 'bad', s); else toast(`${foeN()}的${place(s)}斷線了`, 'good', s); rec(`${mine ? '我方' : foeN()} ${s.id} 斷線`); } break;
       case 'relink': if (mine) toast(`${place(s)}接回來了`, 'good', s); break;
       case 'wdie': if (mine) toast('點火人在路上被殺了', 'bad', s); break;
-      case 'giveup': if (mine) toast('那裡接不過去了，點火人回來了', '', s); break;
+      case 'giveup': if (mine) toast('那裡接不過去了，點火人回來了，拿回 25 木柴', '', s); break;
       case 'dusk': sound.jing('dusk', .85); toast('天快黑了，把人叫回火邊', 'night'); break;
       case 'night': sound.play('doom0', .6, .8); toast(`第 ${e.n} 個長夜`, 'night'); rec(`第 ${e.n} 個長夜`); break;
       case 'dawn': sound.jing('dawn', .8); toast('天亮了', 'good'); break;
@@ -106,7 +112,7 @@ function events() {
       case 'smash': if (R.visible(S, { own: e.own, x: e.x, z: e.z })) { V.wave(e.x, e.z, 4.5, 0xff8ac0, .35); V.burst(e.x, .4, e.z, 5, 0xc8a090, 4, .3); } break;
       case 'drain': if (mine) { sound.jing('alarm', .7, 14); toast(`${R.UNIT.hbone.n}在吸${place(s)}的火！`, 'bad', s); } else if (!seen.drain) { seen.drain = 1; toast(`${R.UNIT.hbone.n}在吸他們的火了`, 'good', s); } break;
       case 'hero': toast(mine ? `${q.name}回來了` : `${foeN()}的${q.name}回來了`, mine ? 'good' : 'bad', mine ? q : undefined); break;
-      case 'rise': V.burst(R.site(S, e.at2).x, 1, R.site(S, e.at2).z, 22, 0x54e07a, 4, .4); if (mine && q) toast(`${who(q)}從墓穴爬起來了`, 'good', q); else if (!seen.rise) { seen.rise = 1; toast('敵人的墓穴會讓倒下的人爬起來，先滅掉它', 'bad', R.site(S, e.at2)); } break;
+      case 'rise': V.gags.rise(e.id); V.burst(R.site(S, e.at2).x, 1, R.site(S, e.at2).z, 22, 0x54e07a, 4, .4); if (mine && q) toast(`${who(q)}從墓穴爬起來了`, 'good', q); else if (!seen.rise) { seen.rise = 1; toast('敵人的墓穴會讓倒下的人爬起來，先滅掉它', 'bad', R.site(S, e.at2)); } break;
       case 'raise': V.burst(e.x, .5, e.z, 14, 0x54e07a, 3, .4); if (!seen.raise) { seen.raise = 1; toast(`${S.fac[0] === 'bone' ? '你的骷髏' : '骷髏'}把倒下的人補進隊伍了`, '', e); } break;
       case 'fade': toast('燒太久了，兩邊的大篝火都會越來越弱，黑影也會來啃', 'night'); rec('大篝火開始變弱'); break;
       case 'loot2': if (mine) toast('獸人搶到一批木柴、鐵和餘燼', 'good', s); break;
@@ -151,46 +157,57 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
     if (s.type === 'beacon') h += `<p><b>${beaconInfo(s)}</b>黑影和敵人都會衝著它來。</p>`;
     h += home ? `<p>外面連著 <b>${R.lit(S, 0).filter(x => x.linked).length - 1}</b> 座據點，連得越多，這堆火越難滅。</p>` : `<p>${s.linked ? b ? `這座熄了，後面會<b>斷掉 ${b} 座</b>。` + (s.solo ? '和大篝火斷了，靠薪火堂撐著。' : '') : s.type === 'warcamp' ? '戰營不用連線，自己就燒得下去，不過很容易被滅。' : s.solo ? '和大篝火斷了，靠薪火堂撐著。' : '後面沒有接別的據點。' : '<b>斷線了。</b>把中間的據點點回來，不然很快就熄。'}</p>`;
     if (R.POST[s.type]?.fac) h += `<p>${R.POST[s.type].d}。</p>`;
+    if (S.fac[0] === 'keep' && !home) { // 守火人的兩個長處平常看不出來：連線加成、燭婆婆站在旁邊
+      const g = R.hero(S, 0), here = R.warded(S, s); if (['lumber', 'forge'].includes(s.type) && s.linked) h += `<p>${R.ring(S, s) ? `連著兩座以上，產量<b>多 ${Math.round(R.netBonus(S) * 100)}%</b>。` : `再連一座，產量就多 ${Math.round(R.netBonus(S) * 100)}%。`}</p>`;
+      h += here ? `<p><b>${g.name}守在這裡</b>，火被滅的速度只剩三成。</p>` : g && !g.carry ? g.to.site === s.id ? `<p>${g.name}正在趕過來。</p>` : `<button class="opt own unit" style="width:100%;margin-bottom:8px" data-k="G">${ub('hkeep')}<div><b>請${g.name}來守這座</b><span>她在旁邊時，火被滅的速度只剩三成</span></div></button>` : '';
+    }
     const w = wallAt(S, s.id); // 築牆
     if (w) h += `<p>${w.busy > 0 ? '正在築牆。' : `前面有牆，還剩 <b>${Math.ceil(w.hp / w.max * 10) * 10}%</b>。背後是開口，敵人會從那裡繞進來。`}</p>`;
     else { const n = wallsOf(S, 0).length, ok = canWall(S, 0, s.id); h += opt('W', 'wall', '在前面築牆', `${n}/${WALL.max} 道`, n >= WALL.max ? '最多三道。' : S.fac[1] === 'bone' ? '敵人要繞到背後或拆掉它。火光照不到牆時，骷髏會直接穿過來。' : '敵人要繞到背後，或停下來拆掉它。', WALL, ok && can(WALL)).replace('class="opt', 'style="width:100%;margin-bottom:8px" class="opt'); }
     if (home || s.type === 'barracks' || s.type === 'warcamp') {
       if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => ub(q.k, 's') + (i ? '' : `${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join(' ')}</div>`;
-      const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。多蓋一座兵營可以多帶一隊。</p>`;
-      h += '<div class="opts">' + R.TROOPS.map(k => { const u = R.UNIT[k], c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.beats ? `<i class="vs">剋${ub(u.beats)}怕${ub(Object.keys(R.UNIT).find(j => R.UNIT[j].beats === k))}</i>` : '只有他能滅火', c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
+      const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。${R.cap(S, 0) < R.CAP_MAX ? '多蓋一座兵營可以多帶一隊。' : '這已經是最多了。'}</p>`;
+      h += '<div class="opts">' + R.TROOPS.map(k => { const u = R.UNIT[k], c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.beats ? `<i class="vs">剋${ub(u.beats)}怕${ub(Object.keys(R.UNIT).find(j => R.UNIT[j].beats === k))}</i>` : S.fac[0] === 'bone' ? `除了${R.UNIT.hbone.n}，只有他能滅火` : '只有他能滅火', c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
     }
+    const U = R.UPGRADE[s.type], C = R.UP_COST; // 升級：只能升一次、二選一
+    if (U && s.up) h += `<p style="margin-top:8px">${s.busy > 0 ? `升級中，還要 ${Math.ceil(s.busy)} 秒：` : '已升級：'}<b>${U[s.up].n}</b>，${U[s.up].d}。</p>`;
+    else if (U && s.busy <= 0) h += `<p style="margin-top:8px"><b>升級</b>，只能選一個，選了不能換：</p><div class="opts" style="margin-bottom:8px">${Object.entries(U).map(([k, u]) => opt('u' + k, k, u.n, '', u.d, C, can(C) && s.linked)).join('')}</div>`;
     if (s.type === 'tower' && s.busy <= 0) { const B = R.BEACON, ok = R.canBeacon(S, 0, s), pay = me().wood >= B.wood && me().iron >= B.iron && me().ember >= B.ember;
       h += `<button class="opt beacon" data-k="B" ${ok && pay ? '' : 'disabled'}>${ic('beacon')}<div><b>改建成大燈塔</b><span>${!R.midland(s) ? '這座離中央太遠，燈塔要蓋在地圖中段。' : me().age < B.age ? '火燒成白焰之後才能蓋。' : R.beacon(S, 0) ? '你已經有一座了。' : `照亮全地圖，守住 ${mmss(B.hold)} 就贏。敵人靠近時倒數會停。`}</span><span class="cost${pay ? '' : ' no'}">木柴 ${B.wood}　鐵 ${B.iron}　餘燼 ${B.ember}</span></div></button>`; }
-    if (!home && s.type !== 'beacon') { if (s.busy > 0) h += '<p>改建中。</p>'; else h += `<p style="margin-top:8px">改成別的用途，要 40 木柴：</p><div class="opts">` + R.postsOf(S, 0).filter(k => k !== s.type).map(k => opt('c' + k, k, R.POST[k].n, R.postFull(S, 0, k) ? '最多兩座' : '', '', null, me().wood >= 40 && !R.postFull(S, 0, k))).join('') + '</div>'; }
+    if (!home && s.type !== 'beacon') { if (s.busy > 0) h += s.up ? '' : '<p>改建中。</p>'; else if (!open.more) h += '<button class="sec" style="margin:8px 0 0" data-k="m">改成別的用途</button>'; else h += `<p style="margin-top:8px">改成別的用途，要 40 木柴${s.up ? '，<b>升級會不見</b>' : ''}：</p><div class="opts">` + R.postsOf(S, 0).filter(k => k !== s.type).map(k => opt('c' + k, k, R.POST[k].n, R.postFull(S, 0, k) ? '最多兩座' : '', '', null, me().wood >= 40 && !R.postFull(S, 0, k))).join('') + '</div>'; }
   } else {
-    const b = R.behind(S, s.id).length, wl = wallAt(S, s.id), G = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)), g = G.length, sn = mySq().some(q => q.k === 'snuff');
-    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。${rival()}` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : R.POST[s.type]?.fac ? `<br>${R.POST[s.type].n}：${R.POST[s.type].d}。` : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}${wl && wl.busy <= 0 ? `<p>正面有牆，還剩 <b>${Math.ceil(wl.hp / wl.max * 10) * 10}%</b>。隊伍會自己挑繞過去或拆掉，巨斧拆得最快。</p>${mySq().length ? '<button class="wide" data-k="R">全部的人先去拆牆</button>' : ''}` : ''}${mySq().length ? '<button class="wide" data-k="go">全部的人都去打這座</button>' : TRAIN}`;
+    const b = R.behind(S, s.id).length, wl = wallAt(S, s.id), G = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)), g = G.length, sn = mySq().some(q => q.k === 'snuff' || q.k === 'hbone'), gran = R.warded(S, s) && G.some(R.isHero), go = troops().length;
+    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。${rival()}` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.up && s.busy <= 0 ? `<br><b>${R.UPGRADE[s.type][s.up].n}</b>：${R.UPGRADE[s.type][s.up].d}。` : ''}${s.type === 'tower' ? '瞭望塔會射人。' : R.POST[s.type]?.fac ? `<br>${R.POST[s.type].n}：${R.POST[s.type].d}。` : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}${gran ? `<p style="color:var(--bad)">${R.UNIT.hkeep.n}站在旁邊，火被滅的速度只剩三成。先打倒她，或改打她不在的那座。</p>` : ''}${wl && wl.busy <= 0 ? `<p>正面有牆，還剩 <b>${Math.ceil(wl.hp / wl.max * 10) * 10}%</b>。隊伍會自己挑繞過去或拆掉，巨斧拆得最快。</p>${go ? `<button class="wide" data-k="R">${allTxt()}先去拆牆</button>` : ''}` : ''}${go ? `<button class="wide" data-k="go">${allTxt()}都去打這座</button>` : TRAIN}`;
   }
   if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on');
 }
 // 對手的火燒到哪、選了什麼（要有人看過才知道）、是什麼性格
 const rival = () => { const k = known(S, 0), F = S.side[1], m = MOODS[S.mood]; return `<br>他們的火：<b>${R.AGE[F.age].n}</b>${k.map((o, i) => o ? `，${R.AGE[i + 1].opts[o][0]}（${R.AGE[i + 1].opts[o][1]}）` : '，選了什麼還不知道，有隊伍靠近他們的據點就看得到').join('')}。${m ? `<br><b>${m.n}</b>：${m.d}。${m.tip}。` : ''}<br>`; };
+// 按「全部」去進攻時，燭婆婆留在家：她的本事是守據點，跟著出門就沒用了。要帶她去，直接點她再點地圖
+const troops = () => mySq().filter(q => !q.carry && q.k !== 'hkeep'), allTxt = () => S.fac[0] === 'keep' && R.hero(S, 0) ? `${R.UNIT.hkeep.n}留守，其他人` : '全部的人';
 const TRAIN = '<p style="color:var(--bad)">目前沒有隊伍可以派，先練一隊。</p><button class="wide" data-k="train">去大篝火練兵</button>'; // 不能做的時候要說原因，並帶人去下一步
 function capSheet(el) { const c = S.caps.find(c => c.id === open.cap); if (!c) return close(); const mine = c.own === 0, full = R.army(S, 0) >= R.cap(S, 0), poor = !mine && me().ember < R.TALK_COST;
   const h = `<h2><span>${ub(c.k, 's')}${c.name}</span><button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}${mySq().length ? `<button class="wide" data-k="cap">${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>` : TRAIN}`;
   if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on'); }
 $('sheet').onclick = e => { const b = e.target.closest('[data-k]'); if (!b || b.disabled || !open) return; const k = b.dataset.k, id = open.id; let ok = true;
-  if (k === 'x') close(); else if (k === 'train') { open = { id: 'h' }; shown = ''; } else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = duo.act('raiseBeacon', id); if (ok) close(); } else if (k === 'W') { ok = duo.act('buildWall', id); if (ok) close(); } else if (k === 'R') { const w = wallAt(S, id); if (w) send(mySq().filter(q => !q.carry).map(q => q.id), { wall: w.id }); close(); } else if (k === 'go') { send(mySq().filter(q => !q.carry).map(q => q.id), { site: id }); close(); }
-  else if (k[0] === 'b') { ok = duo.act('light', id, k.slice(1)); if (ok) close(); } else if (k[0] === 't') ok = duo.act('train', id, k.slice(1)); else if (k[0] === 'c') { ok = duo.act('convert', id, k.slice(1)); if (ok) close(); }
+  if (k === 'x') close(); else if (k === 'm') { open.more = true; shown = ''; } else if (k === 'train') { open = { id: 'h' }; shown = ''; } else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = duo.act('raiseBeacon', id); if (ok) close(); } else if (k === 'W') { ok = duo.act('buildWall', id); if (ok) close(); } else if (k === 'R') { const w = wallAt(S, id); if (w) send(troops().map(q => q.id), { wall: w.id }); close(); } else if (k === 'G') { const g = R.hero(S, 0); if (g) send([g.id], { site: id }); close(); } else if (k === 'go') { send(troops().map(q => q.id), { site: id }); close(); }
+  else if (k[0] === 'b') { ok = duo.act('light', id, k.slice(1)); if (ok) close(); } else if (k[0] === 't') ok = duo.act('train', id, k.slice(1)); else if (k[0] === 'c') { ok = duo.act('convert', id, k.slice(1)); if (ok) close(); } else if (k[0] === 'u') { ok = duo.act('upgrade', id, k.slice(1)); if (ok) close(); }
   sound.play(ok ? 'click0' : 'no0', .5); events(); refresh(true); };
 function growPick() { const a = R.AGE[me().age + 1]; if (!a) return; const was = paused; if (!duo.on) setPause(true);
   $('pick').firstElementChild.innerHTML = `<h2>燒成${a.n}</h2><p>花 ${a.cost} 餘燼。接下來 ${R.GROW_T} 秒你的火會變暗，領土縮小、據點更容易被滅。選一種能力：</p>${Object.entries(a.opts).map(([k, [n, d]]) => `<button class="opt" data-o="${k}" ${me().ember >= a.cost ? '' : 'disabled'}>${ic(k)}<div><b>${n}</b><span>${d}</span></div></button>`).join('')}${me().ember >= a.cost ? '' : `<p>還差 ${Math.ceil(a.cost - me().ember)} 餘燼。遺跡、古老火種和戰場上都有。</p>`}<button class="sec" data-o="x">先不要</button>`;
   $('pick').classList.add('on'); $('pick').onclick = e => { const b = e.target.closest('[data-o]'); if (!b || b.disabled) return; if (b.dataset.o !== 'x') duo.act('grow', b.dataset.o); $('pick').classList.remove('on'); if (!duo.on) setPause(was); events(); refresh(true); }; }
 
 // ---------- 教學：看局面決定下一句，不照時間走 ----------
+// 現在用招式有沒有用：齊燃要等火被打，黑幕和扛火要等隊伍到了對方據點旁。教學只在有用的時候叫人按，不然餘燼白花
+const powNow = () => S.fac[0] === 'keep' ? R.lit(S, 0).some(s => S.t - s.hurt < 3 && s.fire < R.fireMax(S, s) * .7) : mySq().filter(q => R.lit(S, 1).some(s => R.dist(s, q) < 14)).length > 1;
 function hint() {
   const idle = duo.on && S.t - Math.max(duo.acted || 0, 0) > 30; if (pref.taught && !idle || S.over) return null; const L = R.lit(S, 0), has = t => L.some(s => s.type === t) || S.workers.some(w => w.own === 0 && w.type === t), sn = mySq().some(q => q.k === 'snuff') || L.some(s => s.queue.some(q => q.k === 'snuff')), free = S.sites.filter(s => R.canLight(S, 0, s) && !S.workers.some(w => w.own === 0 && w.to === s.id)).map(s => s.id), land = l => free.filter(i => R.site(S, i).land === l);
   if (S.cyc.night && S.cyc.n === 1) return ['長夜來了。黑影會啃落單的據點，沒派工作的隊伍會自己去守，你也可以點隊伍再點據點，指定他守哪座。', []];
   for (const [t, l, a, b] of [['lumber', 'wood', '點樹林旁發亮的圈，蓋一座伐木場。火要靠木柴養。', '樹林'], ['forge', 'iron', '再到鐵礦旁蓋鐵匠鋪，有鐵才能練兵。', '鐵礦']]) { if (has(t)) seen['h' + t] = 1; if (seen['h' + t]) continue; const g = land(l); return g.length ? [a, g] : [`先往${b}的方向點火，一座接一座連過去。`, free]; } // 教過的不再重複；附近沒有就別叫人去找
   if (L.length < 4) return ['繼續往前點火。遺跡有餘燼，可以讓火升級。', free];
-  if (!sn) return ['點大篝火，練一隊熄火隊。只有他們能滅掉對方的火。', ['h']];
+  if (!sn) return [`點大篝火，練一隊熄火隊。${S.fac[0] === 'bone' ? `除了${R.UNIT.hbone.n}，` : ''}只有他們能滅掉對方的火。`, ['h']];
   if (me().age === 0 && !me().grow && me().ember >= R.AGE[1].cost) return ['餘燼夠了，點右邊的升級。火會暗一陣子，先確定附近沒有敵人。', []];
-  if (!seen.pow && me().age > 0 && R.canPower(S, 0)) return [`按右邊的「${R.POWER[S.fac[0]].n}」：${R.POWER[S.fac[0]].d}。`, []];
+  if (!seen.pow && me().age > 0 && R.canPower(S, 0) && powNow()) return [`按右邊的「${R.POWER[S.fac[0]].n}」：${R.POWER[S.fac[0]].d}。`, []];
   if (!S.side[1].stat.out) return ['點下面的隊伍，再點對方的據點去打。先打中間那座，後面會一起斷。', []];
   if (idle) return ['點下面的隊伍，再點對方的據點去打。有鐵就點大篝火多練幾隊。', []]; // 對打時發呆太久，再提醒一次能做什麼
   pref.taught = true; savePref(); return null;
@@ -202,8 +219,10 @@ let undo = null; const snap = q => ({ id: q.id, to: q.to, slot: q.slot, sp: q.sp
 const goal = to => to.site ? place(R.site(S, to.site)) : to.relic ? '古老火種' : to.wall ? '拆牆' : to.cap ? S.caps.find(c => c.id === to.cap)?.name : '空地';
 function send(ids, to) { undo = { S, t: performance.now(), L: ids.map(i => R.squad(S, i)).filter(Boolean).map(snap), txt: (ids.length > 1 ? `${ids.map(num).sort().join('、')} 號` : who(R.squad(S, ids[0]))) + '，去' + goal(to) + (to.site === 'h' && ids.some(i => !R.isHero(R.squad(S, i))) ? '休息，好了就去巡邏' : '') }; duo.act('order', ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to.wall ? mid(S.walls.find(w => w.id === to.wall)) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.wall ? '拆牆' : to.cap ? t.name : '空地'}`); }
 let chipKey = '';
+// 第一次有餘力升級時說一次，點訊息就會看到那座
+function upTip() { if (seen.upTip || S.t < 90 || !can({ wood: R.UP_COST.wood + 40, iron: R.UP_COST.iron + 30 })) return; const L = R.lit(S, 0); if (L.length < 4) return; const s = L.find(s => R.canUpgrade(S, 0, s) && (s.type === 'lumber' || s.type === 'forge')); if (s) { seen.upTip = 1; if (!L.some(s => s.up)) toast(`有剩的木柴和鐵了，點${place(s)}可以升級`, 'good', s); } }
 const LANDTIP = [['woods', R.inWoods, '進到密林了：走得比較慢，但敵人要靠很近才看得到你'], ['stones', R.onStones, '站上石陣了：看得更遠、打得更痛，弩手也射得更遠']]; // 第一次走進去時說明
-function refresh(force) { if (playing && !S.over) for (const [k, on, t] of LANDTIP) { if (seen[k]) continue; const q = mySq().find(on); if (q) { seen[k] = 1; toast(t, 'good', q); } }
+function refresh(force) { if (playing && !S.over) upTip(); if (playing && !S.over) for (const [k, on, t] of LANDTIP) { if (seen[k]) continue; const q = mySq().find(on); if (q) { seen[k] = 1; toast(t, 'good', q); } }
   for (const id of ui.sel) if (!R.squad(S, id)) ui.sel.delete(id); // 選到的人已經不在了
   const p = me(), r = R.income(S, 0), res = (id, icon, n, v, rate) => { const h = `${ic(icon)}<div>${Math.floor(v)}<small>${rate >= 0 ? '+' : ''}${rate.toFixed(1)}/秒</small></div>`; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } $(id).classList.toggle('low', rate < 0 || (id === 'rw' && v < 1)); $(id).title = n; };
   res('rw', 'wood', '木柴', p.wood, r.wood); res('ri', 'iron', '鐵', p.iron, r.iron); res('re', 'ember', '餘燼', p.ember, r.ember);
@@ -344,7 +363,7 @@ $('bPause').onclick = () => { setPause(!paused); if (paused && !duo.on) toast('�
 let quitAsk = false; // 離開要再按另一顆，免得亂點就結束
 const labels = () => { $('bQuit2').hidden = !quitAsk; $('bQuit2').textContent = duo.on ? '真的離開，兩邊都會結束' : '真的放棄這場'; $('bQuit').textContent = quitAsk ? '先不要離開' : duo.on ? '離開對戰' : '放棄這場，回標題'; $('bSnd').textContent = '聲音：' + (pref.snd ? '開' : '關'); $('bQual').textContent = '畫質：' + ['省電', '一般', '細緻'][pref.q]; $('ver').textContent = document.querySelector('#title .v').textContent = 'v' + VERSION; for (const b of $('diff').children) b.classList.toggle('on', +b.dataset.d === pref.diff);
   const seg = (id, L, now) => { $(id).innerHTML = L.map(([k, n, off]) => `<button data-v="${k}" class="${k == now ? 'on' : ''}" ${off ? 'disabled' : ''}>${n}</button>`).join(''); }, F = Object.entries(R.FACTION);
-  seg('me', F.map(([k, f]) => [k, f.n]), pref.me); seg('foe', F.map(([k, f]) => [k, f.n, k === pref.me]), pref.foe); seg('map', R.MAPS.map((m, i) => [i, m.n]), pref.map); const f = R.FACTION[pref.me], P = R.POWER[pref.me], X = R.POST[f.post]; const U = R.UNIT['h' + pref.me]; $('about').innerHTML = `<b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。<br>${R.MAPS[pref.map].n}：${R.MAPS[pref.map].d}。`; };
+  seg('me', F.map(([k, f]) => [k, f.n]), pref.me); seg('foe', F.map(([k, f]) => [k, f.n, k === pref.me]), pref.foe); seg('map', R.MAPS.map((m, i) => [i, m.n]), pref.map); const f = R.FACTION[pref.me], P = R.POWER[pref.me], X = R.POST[f.post]; const U = R.UNIT['h' + pref.me]; $('about').innerHTML = `<b>${f.s}</b>：${f.d}。<br><b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。<br>${R.MAPS[pref.map].n}：${R.MAPS[pref.map].d}。`; };
 for (const id of ['me', 'foe', 'map']) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.disabled) return; pref[id] = id === 'map' ? +b.dataset.v : b.dataset.v; if (id === 'me' && pref.me === pref.foe) pref.foe = Object.keys(R.FACTION).find(k => k !== pref.me); savePref(); labels(); demo(); if (id === 'me') sound.pick(pref.me); };
 $('bSnd').onclick = () => { pref.snd = !pref.snd; sound.set(pref.snd); savePref(); labels(); }; $('bQual').onclick = () => { pref.q = (pref.q + 2) % 3; savePref(); resize(); labels(); }; $('bLog').onclick = e => copyLog(e.target); $('bQuit').onclick = () => { quitAsk = !quitAsk; labels(); }; $('bQuit2').onclick = () => { if (!duo.on) store.del(KEY); toTitle(); }; $('bDuo').onclick = () => { sound.init(pref.me); duo.menu(); };
 $('diff').onclick = e => { const b = e.target.closest('[data-d]'); if (b) { pref.diff = +b.dataset.d; savePref(); labels(); } }; $('bNew').onclick = () => { sound.init(pref.me); start(); $('bNew').blur(); }; $('bCont').onclick = () => { sound.init(); const s = store.get(KEY); if (!s || !R.restore(s.S)) { store.del(KEY); toTitle(); return; } start(s); setPause(true); toast('接回上一場，按右上角繼續'); }; $('grow').onclick = () => { if (!me().grow) growPick(); };
@@ -371,7 +390,7 @@ load.addEventListener('pointerdown', () => sound.init(pref.me)); load.addEventLi
 
 try {
   $('ver0').textContent = 'v' + VERSION; load.querySelector('span').textContent = '正在生火';
-  V = new View(cv); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
+  V = new View(cv); V.gags.sfx = (n, v, r) => sound.play(n, v, r, .4); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
   await V.load(k => { $('load').querySelector('b').style.width = k * 100 + '%'; });
   toTitle(); const back = duo.resume(); if (back || duo.invited() || location.hash === '#test' || matchMedia('(prefers-reduced-motion:reduce)').matches) load.remove(); else { setTimeout(landed, SPLASH * 1000 + 800); splash = { t: performance.now(), zoom: V.zoom, z: V.at.z }; document.body.classList.add('splash'); load.classList.add('film'); load.querySelector('span').textContent = '點一下跳過'; } if (!back && duo.invited()) duo.menu(); if (location.hash !== '#test') requestAnimationFrame(loop);
   if (location.hash === '#test' || globalThis.EMBER_BROKER) Object.assign(window, { T: { R, V, ui, frame, advance, refresh, tap, hit, start, think, newMind, send, patrol, get S() { return S; }, set S(v) { S = v; } } }); // 自動測試用：自己控制時間

@@ -176,8 +176,43 @@ function tree(b, x, z, s = 1, dead = false) {
   if (dead) { for (let i = 0; i < 5; i++) { const a = rr(0, 6.28), y = h * rr(1.1, 2.1); b.cyl(.03, .08, 1.1 * s, 5, 0x584034, x + Math.cos(a) * .4 * s, y + .3, z + Math.sin(a) * .4 * s, Math.sin(a) * .9, 0, -Math.cos(a) * .9); } return; }
   for (let i = 0; i < 4; i++) b.cyl(.02, (1.25 - i * .25) * s, 1.15 * s, 7, [0x3f5a48, 0x476450, 0x4f6d55, 0x5b7a5e][i], x + rr(-.05, .05), h + i * .68 * s, z, rr(-.05, .05), rr(0, 1), rr(-.05, .05), { j: .09 * s });
 }
+// 據點升級後多出來的東西：從高處一眼就要看得出來，所以都做得比實際大
+const extra = {
+  saw(b, P) { // 大圓鋸
+    b.cyl(1.35, 1.35, .12, 20, P.metal, 2.7, 1.5, .5, Math.PI / 2).cyl(.3, .3, .2, 8, 0xe05a2a, 2.7, 1.5, .5, Math.PI / 2);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; b.box(.34, .34, .1, 0xdfe4ea, 2.7 + Math.cos(a) * 1.35, 1.5 + Math.sin(a) * 1.35, .5, 0, 0, a + .5); } b.box(3, .22, .9, P.light, 2.7, .75, .5);
+  },
+  cellar(b, P) { // 半埋的石窖，堆滿木柴
+    b.cyl(1.7, 1.7, 2.6, 12, P.stone, 2.9, .3, .3, Math.PI / 2, 0, 0, { j: .06 }).cyl(1.35, 1.35, .1, 12, P.dark, 2.9, .4, 1.62, Math.PI / 2);
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 4 - r; i++) b.log(.26, .9, P, 2.05 + i * .55 + r * .27, .3 + r * .48, 1.7, Math.PI / 2);
+  },
+  bellows(b, P) { // 第二支高煙囪和大風箱
+    b.box(1.2, 5.4, 1.2, P.stone2, 1.9, 2.7, -3.2, 0, 0, 0, { j: .07 }).box(1.5, .3, 1.5, P.stone, 1.9, 5.4, -3.2).box(.85, .12, .85, 0xff7a30, 1.9, 5.58, -3.2, 0, 0, 0, { glow: 1.2 });
+    for (let i = 0; i < 4; i++) b.box(1.7 - i * .1, .16, 1.2 - i * .16, i % 2 ? P.dark : 0xb4552e, -2.7, .35 + i * .3, .9, .12); b.cyl(.1, .22, .9, 6, P.metal, -1.6, .6, .9, 0, 0, Math.PI / 2);
+  },
+  armory(b, P) { // 布棚下掛著盾牌和盔甲
+    for (const [x, z] of [[1.6, -.4], [4, -.4], [1.6, 1.6], [4, 1.6]]) b.cyl(.09, .1, 2.3, 6, P.dark, x, 1.15, z);
+    for (let i = 0; i < 4; i++) b.box(.72, .1, 2.6, i % 2 ? P.cloth2 : P.cloth, 1.75 + i * .7, 2.4, .6, .16);
+    for (const x of [2.1, 3.5]) b.cyl(.55, .55, .12, 10, P.metal, x, 1.1, 1.75, 1.45).cyl(.2, .2, .16, 8, P.trim, x, 1.1, 1.83, 1.45);
+  },
+  drill(b, P) { // 一排草靶
+    for (let i = 0; i < 3; i++) { const x = 1.9 + i * 1.1, z = .2 + i * .5; b.cyl(.09, .1, 1.3, 5, P.dark, x, .6, z).cyl(.55, .55, .16, 12, 0xe8d6a8, x, 1.35, z + .1, 1.4).cyl(.36, .36, .18, 12, 0xc8402a, x, 1.36, z + .12, 1.4).cyl(.15, .15, .2, 8, 0xf4e8c0, x, 1.37, z + .14, 1.4); }
+  },
+  veteran(b, P) { // 高掛的大盾和交叉的劍
+    b.log(.16, 4.4, P, 2.7, 2.2, .2).box(1.7, 1.5, .16, P.cloth, 2.7, 3.4, .36, 0, 0, .785).box(1.25, 1.1, .2, P.trim, 2.7, 3.4, .4, 0, 0, .785);
+    for (const s of [-1, 1]) b.box(.16, 3, .1, 0xdfe4ea, 2.7, 3.4, .54, 0, 0, s * .75).box(.7, .14, .14, P.dark, 2.7 + s * .72, 2.6, .56, 0, 0, s * .75);
+  },
+  ballista(b, P) { // 塔頂的大弩
+    b.box(.3, .3, 3.2, P.wood, 0, 7, -2.3, .06).box(.14, .14, 3.6, 0xdfe4ea, 0, 7.25, -2, .06).cyl(0, .28, .6, 4, 0xdfe4ea, 0, 7.15, -.1, 1.63);
+    for (const s of [-1, 1]) b.box(2, .22, .24, P.trim, s * .95, 7, -1.2, 0, s * .35).box(.05, .05, 2.3, 0xf0e8d0, s * .95, 7.05, -2.3, 0, s * .95);
+  },
+  lens(b, P) { // 加高的燈罩
+    for (const [x, z] of [[-.9, -.9], [.9, -.9], [-.9, .9], [.9, .9]]) b.cyl(.09, .1, 3, 6, P.dark, x, 7.3, -2.7 + z);
+    b.cyl(.1, 1.7, 1, 8, P.roof, 0, 9.3, -2.7).cyl(.9, .5, .5, 8, P.metal, 0, 7.5, -2.7); for (const s of [-1, 1]) b.box(.1, 1.7, 1.5, 0xfff0b8, s * 1.05, 8, -2.7, 0, 0, 0, { glow: .9 });
+  },
+};
 const cache = {};
-export function model(kind, own = 0) { const k = kind + own; if (!cache[k]) { seed = 11 + kind.length * 97 + kind.charCodeAt(0) * 31 + own; const b = new B(); make[kind](b, PAL[own], own); cache[k] = b.geo(); } return cache[k]; }
+export function model(kind, own = 0) { const k = kind + own; if (!cache[k]) { const [base, up] = kind.split('+'); seed = 11 + base.length * 97 + base.charCodeAt(0) * 31 + own; const b = new B(); make[base](b, PAL[own], own); if (up) extra[up](b, PAL[own]); cache[k] = b.geo(); } return cache[k]; }
 // 給大量重複擺放的小東西（樹、石頭、草）
 export function prop(kind, i = 0) {
   const k = 'p' + kind + i; if (cache[k]) return cache[k]; seed = 991 + i * 77 + kind.charCodeAt(0); const b = new B();
