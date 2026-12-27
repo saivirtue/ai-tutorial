@@ -32,7 +32,7 @@ export class View {
     this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.2;
     this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.shadowMap.autoUpdate = false;
     this.scene = new THREE.Scene(); this.bg = new THREE.Color(0x15121f); this.scene.background = this.bg; this.scene.fog = new THREE.Fog(0x15121f, 60, 130);
-    this.cam = new THREE.PerspectiveCamera(38, 1, 1, 240); this.at = V(0, 0, 30); this.zoom = 1; this.q = 2; this.shake = 0;
+    this.cam = new THREE.PerspectiveCamera(38, 1, 1, 340); this.at = V(0, 0, 30); this.zoom = 1; this.q = 2; this.shake = 0;
     this.hemi = new THREE.HemisphereLight(0x9aa6d8, 0x4a3a3c, 1.0); this.moon = new THREE.DirectionalLight(0xb9c4ff, 1.35); this.moon.position.set(-34, 60, 18); this.moon.castShadow = true;
     const sc = this.moon.shadow.camera; sc.left = -46; sc.right = 46; sc.top = 58; sc.bottom = -58; sc.near = 1; sc.far = 160; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.002; this.moon.shadow.normalBias = 0.05;
     this.scene.add(this.hemi, this.moon, this.moon.target);
@@ -167,6 +167,8 @@ export class View {
       const dim = S.side[s.own].grow > 0 ? .5 : 1, home = s.type === 'home'; c1.setHex(g); this.light(s.x, s.z, Math.max(2, v.r), c1.lerp(this._w ||= new THREE.Color(0xffe8d0), S.fac[s.own] === 'keep' ? .12 : .3), (S.fac[s.own] === 'keep' ? 1 : .72) * (home ? 1 : .85) * (.45 + .55 * v.f) * (dim < 1 ? .7 : 1) * (1 + Math.sin(T * 9 + s.x) * .03)); c1.setHex(g);
       const sz = (home ? 4.4 : 2.3) * (.4 + .6 * v.f) * (dim < 1 ? .62 : 1), ph = (s.x * .37 + s.z * .13) % 1; this.fl.put([s.x, home ? 1.4 : .25, s.z, sz], [c1.r, c1.g, c1.b, Math.abs(ph)]); if (home) this.fl.put([s.x + .5, 1.4, s.z + .2, sz * .66], [c1.r, c1.g, c1.b, .37]);
       if (s.type === 'beacon' && s.busy <= 0) { this.fl.put([s.x, 9, s.z - 2.9, 4.6 * (.5 + .5 * v.f)], [c1.r, c1.g, c1.b, .7]); this.fl.put([s.x + .3, 9, s.z - 2.7, 3], [c1.r, c1.g, c1.b, .2]); this.sp.put([s.x, 11, s.z - 2.9, 22], [c1.r, c1.g, c1.b, .45 + Math.sin(T * 3) * .06]); if (s.linked) this.light(s.x, s.z, 80, c1, .13); for (let k = 0; k < 2; k++) { const r = 6 + (T * 7 + k * 14) % 28; this.dc.put([s.x, .1, s.z, r * 2], [c1.r, c1.g, c1.b, .5 * (1 - r / 34)], [1, 0, r * 2, 0]); } }
+      if (s.type === 'shrine' && s.busy <= 0) { this.fl.put([s.x, 3.1, s.z - 2.7, 2.6 * (.5 + .5 * v.f)], [c1.r, c1.g, c1.b, .55]); this.sp.put([s.x, 4, s.z - 2.7, 8], [c1.r, c1.g, c1.b, .4]); }
+      if (R.power(S, s.own, 'keep')) this.dc.put([s.x, .1, s.z, 8 + Math.sin(T * 6) * .5], [c1.r, c1.g, c1.b, .8], [1, 0, 8 + Math.sin(T * 6) * .5, 0]);
       if (s.type === 'tower') this.fl.put([s.x, 6.2, s.z - 2.7, 1.5 * (.4 + .6 * v.f)], [c1.r, c1.g, c1.b, .7]);
       this.sp.put([s.x, home ? 3 : 1.2, s.z, home ? 11 : 6], [c1.r, c1.g, c1.b, .3 * v.f * dim]);
       if (Math.random() < dt * (home ? 9 : 3) * v.f) this.dot(s.x + Math.random() - .5, home ? 3 : 1, s.z + Math.random() - .5, (Math.random() - .5) * .8, 1.6 + Math.random() * 1.6, (Math.random() - .5) * .8, 1.6, .16, g);
@@ -191,7 +193,7 @@ export class View {
         this.dc.put([c.x, .07, c.z, 1.5], [0, 0, 0, .42], [0, 0, 1.5, 0]); }); };
     for (const q of S.squads) { const n = R.members(q), v = upd(q, q.k + q.fac, n); walk(q, v, n); if (!v.vis) continue; const sel = ui.sel.has(q.id); c1.setHex(RING[S.fac[q.own]]);
       this.dc.put([q.x, .08, q.z, 4.4], [c1.r, c1.g, c1.b, sel ? .28 : .1], [3, 0, 4.4, 0]); this.dc.put([q.x, .09, q.z, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4], sel ? [1, .97, .85, 1] : [c1.r, c1.g, c1.b, .75], [1, 0, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4, 0]);
-      this.light(q.x, q.z, 5.5, c1.setHex(RING[S.fac[q.own]]), q.own ? .14 : .36);
+      const lug = R.power(S, q.own, 'orc'); this.light(q.x, q.z, lug ? 8 : 5.5, c1.setHex(RING[S.fac[q.own]]), lug ? .8 : q.own ? .14 : .36); if (lug) for (const c of v.m) this.fl.put([c.x, 2.3, c.z, 1.2], [c1.r, c1.g, c1.b, .3]); // 扛火：每個人頭上一把火
       if (q.act === 'cast' && Math.random() < dt * 26) { const s = R.site(S, q.to.site || 'o'), a = v.m[Math.random() * v.m.length | 0]; if (a) { const k = 1.7; this.dot(a.x, 1.7, a.z, (s.x - a.x) * k, 1.6, (s.z - a.z) * k, .62, .6, 0x4aa8e8, 4); } }
       if (sel || ui.last?.has(q.id)) { const t = q.to.site ? R.site(S, q.to.site) : q.to.relic ? S.relics.find(r => r.id === q.to.relic) : q.to.cap ? S.caps.find(c => c.id === q.to.cap) || q : q.to, L = R.dist(q, t); if (L > 5) this.dc.put([(q.x + t.x) / 2, .12, (q.z + t.z) / 2, L - 2], [1, .95, .8, .55], [2, -Math.atan2(t.z - q.z, t.x - q.x), .5, L / 2]); } }
     let tn = 0; for (const w of S.workers) { const v = upd(w, 'work' + S.fac[w.own], 1); walk({ ...w, foe: 0 }, v, 1); if (!v.vis) continue; const c = v.m[0]; c1.setHex(fire(S, w.own)); this.torch.setMatrixAt(tn++, M.makeTranslation(c.x + .45, .9, c.z + .2)); this.fl.put([c.x + .45, 1.95, c.z + .2, .75], [c1.r, c1.g, c1.b, .3]); this.light(c.x, c.z, 5, c1, .5); if (w.prog) { this.fl.put([R.site(S, w.to).x, .2, R.site(S, w.to).z, 1.7 * w.prog / R.BUILD_T], [c1.r, c1.g, c1.b, .5]); } }
@@ -215,7 +217,7 @@ export class View {
     this.camera(dt); this.r.render(this.scene, this.cam);
   }
   // ---------- 鏡頭 ----------
-  camera(dt = 0) { const A = this.at, wide = this.cam.aspect > 1, z = this.zoom; A.x = cl(A.x, -R.W * .72, R.W * .72); A.z = cl(A.z, -R.H + 6, R.H + 1); const D = (wide ? 44 : 53) * z; this.shake = Math.max(0, this.shake - dt); const sh = this.shake * .5; this.cam.position.set(A.x + (Math.random() - .5) * sh, D * .8, A.z + D * .6); this.cam.lookAt(A.x, 0, A.z); this.cam.updateMatrixWorld(); }
+  camera(dt = 0) { const A = this.at, wide = this.cam.aspect > 1, z = this.zoom, fk = Math.max(1, z / 1.4); this.scene.fog.near = 60 * fk; this.scene.fog.far = 130 * fk; A.x = cl(A.x, -R.W * .72, R.W * .72); A.z = cl(A.z, -R.H + 6, R.H + 1); const D = (wide ? 44 : 53) * z; this.shake = Math.max(0, this.shake - dt); const sh = this.shake * .5; this.cam.position.set(A.x + (Math.random() - .5) * sh, D * .8, A.z + D * .6); this.cam.lookAt(A.x, 0, A.z); this.cam.updateMatrixWorld(); }
   resize(w, h) { this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.q])); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 40 : 38; this.cam.updateProjectionMatrix(); }
   proj(x, y, z) { const v = this._p ||= V(); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
   on(x, z) { const p = this.proj(x, 1, z); return p.x > -60 && p.x < this.w + 60 && p.y > -60 && p.y < this.h + 80; }
