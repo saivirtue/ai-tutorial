@@ -12,7 +12,7 @@ export function think(S, own, M, dt) {
   if (S.over) return; M.t += dt; if (M.t < M.next) return;
   const hard = own ? S.diff : 1; M.next = M.t + (M.style === 'smart' ? [3.2, 2, 1.3][hard] : M.style === 'casual' ? 4 : 3);
   if (M.style === 'mash') return mash(S, own);
-  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), sq = S.squads.filter(q => q.own === own), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
+  const p = S.side[own], foe = 1 - own, mine = R.lit(S, own), his = R.lit(S, foe), hr = R.hero(S, own), sq = S.squads.filter(q => q.own === own && !(q === hr && S.fac[own] === 'keep')), en = S.squads.filter(q => q.own === foe); if (!mine.length) return;
   const n = t => mine.filter(s => s.type === t).length + S.workers.filter(w => w.own === own && w.type === t).length, inc = R.income(S, own);
   const fac = S.fac[own], keep = fac === 'keep', bone = fac === 'bone', orc = fac === 'orc'; // 三個陣營打法不同：守火人圍成一片、骷髏等天黑、獸人小隊到處搶
   if (M.style === 'smart' || rand() < 0.4) cast(S, own, M, mine, sq, en);
@@ -45,12 +45,14 @@ export function think(S, own, M, dt) {
     const at = mine.filter(s => s.linked && ['barracks', 'home', 'warcamp'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];
     const sn = sq.filter(q => q.k === 'snuff').length + mine.reduce((k, s) => k + s.queue.filter(j => j.k === 'snuff').length, 0);
     let k; if (sq.length >= 3 && sn < (R.beacon(S, foe) || S.t > 420 || sq.length >= 6 ? 2 : 1)) k = 'snuff';
-    else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
+    else if (M.style === 'smart' && en.length && rand() < [0.35, 0.6, 0.85][hard]) k = counter[en[Math.floor(rand() * en.length)].k] || ['bow', 'axe'][Math.floor(rand() * 2)]; else k = ['shield', 'bow', 'axe'][Math.floor(rand() * 3)];
     if (at) R.train(S, own, at.id, k);
   }
   // 用兵
-  if (!sq.length) return;
   const threat = mine.map(s => ({ s, e: [...en, ...S.shadows].filter(e => dist(e, s) < 11) })).filter(x => x.e.length).sort((x, y) => (y.s.type === 'home') - (x.s.type === 'home') || y.e.length - x.e.length)[0];
+  // 燭婆婆不出征：哪座被攻擊就去哪座，平常站在斷了最痛的那座
+  if (keep && hr && !hr.carry) { const s = threat ? threat.s : mine.map(s => ({ s, v: s.type === 'beacon' ? 99 : R.behind(S, s.id).length * 2 - dist(s, site(S, R.homeId(foe))) * 0.05 + (hr.to.site === s.id ? 0.5 : 0) })).sort((x, y) => y.v - x.v)[0].s; if (hr.to.site !== s.id) R.order(S, own, [hr.id], { site: s.id }); }
+  if (!sq.length) return;
   const free = sq.filter(q => !q.rest && !q.carry), core = free.filter(q => q.k !== 'snuff'), hurt = free.filter(q => q.hp < q.max * 0.4);
   const go = (L, to) => { const I = L.filter(q => to.site ? q.to.site !== to.site : true).map(q => q.id); if (I.length) R.order(S, own, I, to); };
   const pl = M.plan;
@@ -89,7 +91,7 @@ function rally(S, own, mine, his) { const f = site(S, R.homeId(1 - own)); return
 function mash(S, own) { // 亂按：隨機蓋、隨機練、隨機派
   const pk = L => L[Math.floor(rand() * L.length)], c = S.sites.filter(s => R.canLight(S, own, s)), h = R.homeId(own);
   if (c.length && rand() < 0.5) R.light(S, own, pk(c).id, pk(R.postsOf(S, own)));
-  if (rand() < 0.5) R.train(S, own, h, pk(Object.keys(R.UNIT)));
+  if (rand() < 0.5) R.train(S, own, h, pk(R.TROOPS));
   const q = pk(S.squads.filter(q => q.own === own)); if (q && rand() < 0.4) R.order(S, own, [q.id], { site: pk(S.sites).id });
   if (rand() < 0.1) R.usePower(S, own);
   if (rand() < 0.1) R.grow(S, own, pk(['long', 'temper', 'blaze', 'heir']));
