@@ -3,7 +3,7 @@ import * as R from './rules.js';
 import { View, FIRE, RING } from './view.js';
 import { newMind, think } from './ai.js';
 import { sound } from './sound.js';
-const $ = id => document.getElementById(id), VERSION = '0.5';
+const $ = id => document.getElementById(id), VERSION = '0.6';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -19,20 +19,22 @@ const UI = { shield: ['#3f7fe8', 'M12 2L20 5V11C20 17 16 20.500 12 22.500C8 20.5
 const ub = (k, c = '') => `<svg class="ub ${c}" viewBox="-5 -5 34 34" aria-hidden="true" style="background:${UI[k][0]}"><path d="${UI[k][1]}"/></svg>`, UP = {}; for (const k in UI) UP[k] = new Path2D(UI[k][1]);
 
 let S = null, mind = null, V = null, paused = true, playing = false, open = null, W = 0, H = 0, hist = [], uiT = 0, saveT = 0, seen = {}, bubbles = [], toasts = [], shown = '';
-const ui = { sel: new Set(), glow: [], marks: [], slot: new Map(), pos: new Map(), multi: false, aim: null, shift: false }, me = () => S.side[0], ov = $('ov'), cx = ov.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
+const ui = { sel: new Set(), glow: [], marks: [], slot: new Map(), pos: new Map(), multi: false, aim: null, touch: null, last: new Set(), shift: false }, me = () => S.side[0], ov = $('ov'), cx = ov.getContext('2d'), mini = $('mini'), mc = mini.getContext('2d');
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, mySq = () => S.squads.filter(q => q.own === 0), hex = c => '#' + c.toString(16).padStart(6, '0'), foeN = () => R.FACTION[S.fac[1]].n, color = (own, a) => '#' + FIRE[S.fac[own]][a].toString(16).padStart(6, '0');
 const place = R.postName;
+// 每一隊有固定的號碼：地圖上的徽章、下方隊伍列、訊息、鍵盤都用同一個。有人倒下就空著，不會重排
+const num = id => { if (!ui.slot.has(id)) { const used = new Set(ui.slot.values()); let i = 0; while (used.has(i)) i++; ui.slot.set(id, i); } return ui.slot.get(id) + 1; }, who = q => `${num(q.id)} 號${q.name}`;
 const rec = t => { hist.push(mmss(S.t) + ' ' + t); if (hist.length > 400) hist.shift(); };
 
 // ---------- 開局、存檔 ----------
 function start(saved) {
-  fightT = -9; outro = null; document.body.classList.remove('over', 'told'); ui.sel.clear(); ui.slot.clear(); ui.multi = false; ui.aim = undo = null; bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
+  fightT = -9; outro = null; document.body.classList.remove('over', 'told'); ui.sel.clear(); ui.slot = new Map(saved?.slot); ui.multi = false; ui.touch = null; ui.aim = undo = null; bubbles = []; toasts = []; $('log').innerHTML = ''; open = null;
   if (saved) { S = saved.S; hist = saved.hist || []; seen = saved.seen || {}; S.ev = []; S.shots = []; } else { S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, pref.diff, { map: pref.map, fac: [pref.me, pref.foe] }); hist = []; seen = {}; rec(`開始：${R.FACTION[pref.me].n}對${foeN()}，${R.MAPS[S.map].n}，${['輕鬆', '普通', '困難'][S.diff]}`); }
   sound.begin(S.fac[0], S.fac[1], !saved); V.reset(); document.documentElement.style.setProperty('--foe', hex(FIRE[S.fac[1]][1]));
   mind = newMind('smart'); mind.t = S.t; mind.next = S.t + 1; mind.wait = S.t + (saved ? 15 : [130, 85, 55][S.diff]);
   V.at.set(0, 0, saved ? 28 : 31); V.zoom = 1.22; playing = true; document.body.classList.remove('menu'); for (const k of ['title', 'menu', 'end', 'pick']) $(k).classList.remove('on'); setPause(false); shown = ''; refresh(true); if (!saved) opening();
 }
-const save = () => { if (playing && S && !S.over) store.set(KEY, { S: { ...S, ev: [], shots: [] }, hist, seen }); };
+const save = () => { if (playing && S && !S.over) store.set(KEY, { S: { ...S, ev: [], shots: [] }, hist, seen, slot: [...ui.slot] }); };
 function toTitle() { sound.title(); endCine(); outro = null; document.body.classList.remove('over', 'told'); playing = false; paused = true; document.body.classList.add('menu'); for (const k of ['menu', 'end', 'pick']) $(k).classList.remove('on'); $('title').classList.add('on'); const s = store.get(KEY); $('bCont').hidden = !(s && s.S && [1, 2].includes(s.S.v)); demo(); }
 // 片頭：鏡頭從敵方的大篝火一路掃回自己的火，碰一下就跳過
 let cine = null, outro = null;
@@ -47,7 +49,8 @@ function demo() { S = R.newGame(4, 1, { fac: [pref.me, pref.foe], map: pref.map 
 function setPause(p) { paused = p; $('bPause').innerHTML = ic(p ? 'play' : 'pause'); $('bPause').setAttribute('aria-label', p ? '繼續' : '暫停'); }
 
 // ---------- 事件：提示、泡泡、聲音、紀錄 ----------
-function toast(t, kind = '', at) { const b = document.createElement('button'); b.className = kind; b.textContent = t; if (at) b.onclick = () => { V.at.x = at.x; V.at.z = at.z + 4; }; $('log').append(b); toasts.push({ b, t: 5.5 }); while (toasts.length > 3) toasts.shift().b.remove(); }
+// 訊息底下剛好蓋著人或據點時，點到的算底下那個
+function toast(t, kind = '', at) { const b = document.createElement('button'); b.className = kind; b.textContent = t; if (!at) b.style.pointerEvents = 'none'; else b.onclick = e => { const h = playing && !S.over && hit(e.clientX, e.clientY); if (h && (h.c || h.q || h.e || h.s)) return tap(e.clientX, e.clientY); V.at.x = at.x; V.at.z = at.z + 4; }; $('log').append(b); toasts.push({ b, t: 5.5 }); while (toasts.length > (W < 760 ? 2 : 3)) toasts.shift().b.remove(); }
 const LINE = { retreat: ['先退一下！', '撐不住了，回火邊', '活著才有下一次'], back: ['我好了，再來', '暖和多了'], chase: ['別跑！', '追上去！', '一個都別放過'], help: ['撐住，我來了！', '有人在打他們！'], greed: ['地上那個，我要', '別浪費了'] };
 const LINEO = { chase: ['吼！追！'], retreat: ['痛！退！'], back: ['再打！'], help: ['吼——！'], greed: ['我的！'] }, talk = q => q.fac === 'orc' ? LINEO : q.fac === 'bone' ? LINE1 : LINE;
 const LINE1 = { chase: ['喀喀喀！'], retreat: ['火……'], back: ['喀。'], help: ['喀喀！'], greed: ['亮亮的……'] }, any = a => a[Math.random() * a.length | 0];
@@ -60,7 +63,7 @@ function events() {
       case 'loot': if (mine) toast(`遺跡裡找到 ${e.n} 餘燼`, 'good', s); break;
       case 'convert': if (mine) { sound.play('chop0', .5); rec(`${s.id} 改成 ${R.POST[e.type].n}`); } break;
       case 'train': if (mine) { sound.play('anvil0', .35); rec('練 ' + R.UNIT[e.k].n); } break;
-      case 'born': if (mine && q) { sound.jing('born', .6); toast(`${q.name}帶${R.UNIT[q.k].n}報到，個性${R.TRAIT[q.trait].n}`, 'good', q); } break;
+      case 'born': if (mine && q) { sound.jing('born', .6); toast(`${who(q)}帶${R.UNIT[q.k].n}報到，個性${R.TRAIT[q.trait].n}`, 'good', q); } break;
       case 'quench': if (mine) { sound.play('hiss', .55, 1, 3); sound.jing('alarm', .7, 14); toast(`${place(s)}的火被潑水了！`, 'bad', s); } break;
       case 'gnaw': if (mine) { sound.play('whisper0', .5, 1, 3); toast(`黑影在啃${place(s)}的火`, 'night', s); } break;
       case 'out': { const n = place({ type: e.type }); V.burst(s.x, 1, s.z, 26, 0x8898a8, 4, .8); sound.play('hiss', .6); if (mine) { sound.jing('lost', .8); V.shake = .4; toast(`${n}熄了`, 'bad', s); } else { sound.play('good0', .5); toast(`滅掉${foeN()}的${n}`, 'good', s); } rec(`${mine ? '我方' : foeN()} ${s.id} ${n} 熄滅`); break; }
@@ -73,12 +76,12 @@ function events() {
       case 'dawn': sound.jing('dawn', .8); toast('天亮了', 'good'); break;
       case 'grow': sound.play('power1', .5); if (mine) { rec('開始升級：' + R.AGE[e.age].opts[e.opt][0]); toast('火暗下來了，守住這一段', 'night'); } else { toast(`${foeN()}的火變暗了，現在正好打過去！`, 'good', R.site(S, 'H')); rec(foeN() + '開始升級'); } break;
       case 'age': if (mine) { sound.jing('age', .9); toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, 37, 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else sound.play('power1', .5), toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
-      case 'carry': if (mine && q) toast(`${q.name}扛起古老火種，正往家裡搬`, 'good', q); else toast(`${foeN()}搬走了一顆古老火種`, 'bad', q); rec((mine ? '我方' : foeN()) + '扛起火種'); break;
+      case 'carry': if (mine && q) toast(`${who(q)}扛起古老火種，正往家裡搬`, 'good', q); else toast(`${foeN()}搬走了一顆古老火種`, 'bad', q); rec((mine ? '我方' : foeN()) + '扛起火種'); break;
       case 'relic': mine ? sound.jing('relic', .85) : sound.play('power1', .5); toast(mine ? '古老火種到家了，會一直產出餘燼' : `${foeN()}把古老火種搬回家了`, mine ? 'good' : 'bad'); rec((mine ? '我方' : foeN()) + '火種到家'); break;
       case 'drop': toast('古老火種掉在地上了', ''); break;
       case 'pick': if (mine) { sound.play('coins0', .3); bubbles.push({ x: e.x, z: e.z, txt: `+${e.n} 餘燼`, t: 1.6, up: 1 }); } break;
       case 'chat': if (q && (e.own === 0 || R.visible(S, q))) bubbles = bubbles.filter(b => b.id !== q.id).concat({ id: q.id, txt: any(talk(q)[e.k]), t: 2.8 }); if (mine && q) rec(`${q.name}（${R.TRAIT[q.trait].n}）自己決定：${{ retreat: '撤退', back: '歸隊', chase: '追擊', help: '去幫忙', greed: '去撿餘燼' }[e.k]}`); break;
-      case 'die': sound.play(mine ? 'thud0' : 'bone0', .5); if (mine) { toast(`${e.name}那隊沒了`, 'bad', e); ui.sel.delete(e.id); if (!ui.sel.size) unsel(); rec(`${e.name}（${R.UNIT[e.k].n}）倒下`); } break;
+      case 'die': sound.play(mine ? 'thud0' : 'bone0', .5); if (mine) { toast(`${who(e)}那隊沒了`, 'bad', e); ui.sel.delete(e.id); if (!ui.sel.size) unsel(); rec(`${e.name}（${R.UNIT[e.k].n}）倒下`); } break;
       case 'raise': V.burst(e.x, .5, e.z, 14, 0x54e07a, 3, .4); if (!seen.raise) { seen.raise = 1; toast(`${S.fac[0] === 'bone' ? '你的骷髏' : '骷髏'}把倒下的人補進隊伍了`, '', e); } break;
       case 'fade': toast('燒太久了，兩邊的大篝火都會越來越弱，黑影也會來啃', 'night'); rec('大篝火開始變弱'); break;
       case 'loot2': if (mine) toast('獸人搶到一批木柴、鐵和餘燼', 'good', s); break;
@@ -86,7 +89,7 @@ function events() {
       case 'shine': sound.jing(mine ? 'age' : 'alarm', .9); toast(mine ? '大燈塔亮了，守住它就贏' : `${foeN()}的大燈塔亮了，快帶熄火隊去`, mine ? 'good' : 'bad', s); rec((mine ? '我方' : foeN()) + '大燈塔點亮'); break;
       case 'kneel': toast(mine ? `${e.name}還活著，快派人去接他` : `${e.name}跪下了，可以去勸降`, mine ? 'bad' : 'good', e); break;
       case 'leave': if (mine) toast(`沒等到人，${e.name}走了`, 'bad'); break;
-      case 'turn': if (mine) { sound.jing('join', .8); toast(e.same ? `${q.name}歸隊了` : `${q.name}願意跟你走了`, 'good', q); rec(`${e.same ? '接回' : '勸降'} ${q.name}`); } else { toast(e.same ? `${foeN()}救回了${q.name}` : `${q.name}被${foeN()}帶走了`, 'bad', q); rec(`${foeN()}${e.same ? '救回' : '帶走'} ${q.name}`); } break;
+      case 'turn': if (mine) { sound.jing('join', .8); toast(e.same ? `${who(q)}歸隊了` : `${who(q)}願意跟你走了`, 'good', q); rec(`${e.same ? '接回' : '勸降'} ${q.name}`); } else { toast(e.same ? `${foeN()}救回了${q.name}` : `${q.name}被${foeN()}帶走了`, 'bad', q); rec(`${foeN()}${e.same ? '救回' : '帶走'} ${q.name}`); } break;
       case 'free': if (mine) toast(`隊伍滿了或餘燼不夠，放${e.name}走，他留下 8 餘燼`, '', e); break;
       case 'over': finish(); break;
     }
@@ -132,15 +135,16 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
     if (!home && s.type !== 'beacon') { if (s.busy > 0) h += '<p>改建中。</p>'; else h += `<p style="margin-top:8px">改成別的用途，要 40 木柴：</p><div class="opts">` + Object.entries(R.POST).filter(([k]) => k !== s.type).map(([k, p]) => opt('c' + k, k, p.n, '', '', null, me().wood >= 40)).join('') + '</div>'; }
   } else {
     const b = R.behind(S, s.id).length, G = S.squads.filter(q => q.own === 1 && R.dist(q, s) < 12 && R.visible(S, q)), g = G.length, sn = mySq().some(q => q.k === 'snuff');
-    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}<button class="wide" data-k="go" ${mySq().length ? '' : 'disabled'}>全部的人都去打這座</button>`;
+    h = head(`${foeN()}的${place(s)}`) + `<p>${s.type === 'beacon' ? `<b>${beaconInfo(s)}</b>` : ''}${s.type === 'home' ? `滅掉它就贏了。他們外面還有 ${R.lit(S, 1).filter(x => x.linked).length - 1} 座據點撐著。` : b ? `滅掉它，後面會<b>斷掉 ${b} 座</b>。` : '滅掉它，不會影響別座。'}${g ? `守軍：<i class="vs">${G.map(q => ub(q.k)).join('')}</i>` : '目前看不到守軍。'}${s.type === 'tower' ? '瞭望塔會射人。' : ''}</p>${sn ? '' : '<p style="color:var(--bad)">你沒有熄火隊，去了也滅不了火。回大篝火練一隊。</p>'}${mySq().length ? '<button class="wide" data-k="go">全部的人都去打這座</button>' : TRAIN}`;
   }
   if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on');
 }
+const TRAIN = '<p style="color:var(--bad)">目前沒有隊伍可以派，先練一隊。</p><button class="wide" data-k="train">去大篝火練兵</button>'; // 不能做的時候要說原因，並帶人去下一步
 function capSheet(el) { const c = S.caps.find(c => c.id === open.cap); if (!c) return close(); const mine = c.own === 0, full = R.army(S, 0) >= R.cap(S, 0), poor = !mine && me().ember < R.TALK_COST;
-  const h = `<h2>${ub(c.k, 's')}${c.name}<button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}<button class="wide" data-k="cap" ${mySq().length ? '' : 'disabled'}>${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>`;
+  const h = `<h2><span>${ub(c.k, 's')}${c.name}</span><button data-k="x" aria-label="關閉">${ic('x')}</button></h2><p>${R.FACTION[c.fac].n}的${R.UNIT[c.k].n}隊長，個性<b>${R.TRAIT[c.trait].n}</b>：${R.TRAIT[c.trait].d}。再 ${Math.ceil(c.t)} 秒就會離開。</p>${full || poor ? `<p style="color:var(--bad)">${full ? '你的隊伍滿了' : '你的餘燼不夠'}，只能放他走，換 8 餘燼。</p>` : ''}${mySq().length ? `<button class="wide" data-k="cap">${full || poor ? '派最近的一隊去放他走' : mine ? '派最近的一隊去接他' : `派最近的一隊去勸降（${R.TALK_COST} 餘燼）`}</button>` : TRAIN}`;
   if (h !== shown && !hold) { el.innerHTML = h; shown = h; } el.classList.add('on'); }
 $('sheet').onclick = e => { const b = e.target.closest('[data-k]'); if (!b || b.disabled || !open) return; const k = b.dataset.k, id = open.id; let ok = true;
-  if (k === 'x') close(); else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = R.raiseBeacon(S, 0, id); if (ok) close(); } else if (k === 'go') { send(mySq().filter(q => !q.carry).map(q => q.id), { site: id }); close(); }
+  if (k === 'x') close(); else if (k === 'train') { open = { id: 'h' }; shown = ''; } else if (k === 'cap') { const c = S.caps.find(c => c.id === open.cap), q = c && mySq().filter(q => !q.carry).sort((a, b) => R.dist(a, c) - R.dist(b, c))[0]; if (q) send([q.id], { cap: c.id }); close(); } else if (k === 'B') { ok = R.raiseBeacon(S, 0, id); if (ok) close(); } else if (k === 'go') { send(mySq().filter(q => !q.carry).map(q => q.id), { site: id }); close(); }
   else if (k[0] === 'b') { ok = R.light(S, 0, id, k.slice(1)); if (ok) close(); } else if (k[0] === 't') ok = R.train(S, 0, id, k.slice(1)); else if (k[0] === 'c') { ok = R.convert(S, 0, id, k.slice(1)); if (ok) close(); }
   sound.play(ok ? 'click0' : 'no0', .5); events(); refresh(true); };
 function growPick() { const a = R.AGE[me().age + 1]; if (!a) return; const was = paused; setPause(true);
@@ -151,8 +155,7 @@ function growPick() { const a = R.AGE[me().age + 1]; if (!a) return; const was =
 function hint() {
   if (pref.taught || S.over) return null; const L = R.lit(S, 0), has = t => L.some(s => s.type === t) || S.workers.some(w => w.own === 0 && w.type === t), sn = mySq().some(q => q.k === 'snuff') || L.some(s => s.queue.some(q => q.k === 'snuff')), free = S.sites.filter(s => R.canLight(S, 0, s) && !S.workers.some(w => w.own === 0 && w.to === s.id)).map(s => s.id), land = l => free.filter(i => R.site(S, i).land === l);
   if (S.cyc.night && S.cyc.n === 1) return ['長夜來了。黑影會啃落單的據點，點下面的隊伍，再點據點，派人過去守。', []];
-  if (!has('lumber')) return ['點樹林旁發亮的圈，蓋一座伐木場。火要靠木柴養。', land('wood')];
-  if (!has('forge')) return ['再到鐵礦旁蓋鐵匠鋪，有鐵才能練兵。', land('iron')];
+  for (const [t, l, a, b] of [['lumber', 'wood', '點樹林旁發亮的圈，蓋一座伐木場。火要靠木柴養。', '樹林'], ['forge', 'iron', '再到鐵礦旁蓋鐵匠鋪，有鐵才能練兵。', '鐵礦']]) { if (has(t)) seen['h' + t] = 1; if (seen['h' + t]) continue; const g = land(l); return g.length ? [a, g] : [`先往${b}的方向點火，一座接一座連過去。`, free]; } // 教過的不再重複；附近沒有就別叫人去找
   if (L.length < 4) return ['繼續往前點火。遺跡有餘燼，可以讓火升級。', free];
   if (!sn) return ['點大篝火，練一隊熄火隊。只有他們能滅掉對方的火。', ['h']];
   if (me().age === 0 && !me().grow && me().ember >= R.AGE[1].cost) return ['餘燼夠了，點右邊的升級。火會暗一陣子，先確定附近沒有敵人。', []];
@@ -164,7 +167,7 @@ $('hint').lastElementChild.onclick = () => { pref.taught = true; savePref(); ref
 // 剛下的命令四秒內可以收回，點錯了不用再重選一次
 let undo = null; const snap = q => ({ id: q.id, to: q.to, slot: q.slot, sp: q.sp, obey: q.obey, mode: q.mode, rest: q.rest });
 const goal = to => to.site ? place(R.site(S, to.site)) : to.relic ? '古老火種' : to.cap ? S.caps.find(c => c.id === to.cap)?.name : '空地';
-function send(ids, to) { undo = { S, t: performance.now(), L: ids.map(i => R.squad(S, i)).filter(Boolean).map(snap), txt: (ids.length > 1 ? `${ids.length} 隊` : R.squad(S, ids[0])?.name) + '，去' + goal(to) }; R.order(S, 0, ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.cap ? t.name : '空地'}`); }
+function send(ids, to) { undo = { S, t: performance.now(), L: ids.map(i => R.squad(S, i)).filter(Boolean).map(snap), txt: (ids.length > 1 ? `${ids.map(num).sort().join('、')} 號` : who(R.squad(S, ids[0]))) + '，去' + goal(to) }; R.order(S, 0, ids, to); sound.play('whoosh0', .4); const t = to.site ? R.site(S, to.site) : to.relic ? S.relics.find(r => r.id === to.relic) : to.cap ? S.caps.find(c => c.id === to.cap) : to; ui.marks.push({ x: t.x, z: t.z, t: 0 }); rec(`${ids.map(i => R.squad(S, i)?.name).join('、')} → ${to.site ? to.site + (t.own === 1 ? '（進攻）' : '') : to.relic ? '古老火種' : to.cap ? t.name : '空地'}`); }
 let chipKey = '';
 function refresh(force) {
   const p = me(), r = R.income(S, 0), res = (id, icon, n, v, rate) => { const h = `${ic(icon)}<div>${Math.floor(v)}<small>${rate >= 0 ? '+' : ''}${rate.toFixed(1)}/秒</small></div>`; if ($(id)._h !== h) { $(id).innerHTML = h; $(id)._h = h; } $(id).classList.toggle('low', rate < 0 || (id === 'rw' && v < 1)); $(id).title = n; };
@@ -172,16 +175,18 @@ function refresh(force) {
   const c = S.cyc, left = Math.max(0, c.next - S.t); $('sky').className = c.night ? 'night' : c.warned ? 'warn' : ''; $('sky').innerHTML = ic(c.night ? 'moon' : 'sun') + (c.night ? '天亮 ' : '入夜 ') + mmss(left);
   const a = R.AGE[p.age + 1], g = $('grow'); g.className = !p.grow && a && p.ember >= a.cost ? 'ok' : ''; g.disabled = !a && !p.grow; g.children[0].style.height = (p.grow ? 100 - p.grow / R.GROW_T * 100 : a ? Math.min(100, p.ember / a.cost * 100) : 0) + '%'; g.children[1].textContent = p.grow ? '升級中' : a ? '燒成' + a.n : R.AGE[p.age].n; g.children[2].textContent = p.grow ? Math.ceil(p.grow) + ' 秒' : a ? `${Math.min(a.cost, Math.floor(p.ember))}/${a.cost}` : '最旺了';
   const bs = S.sites.filter(s => s.type === 'beacon'); $('bcn').innerHTML = bs.map(s => `<button data-b="${s.id}" class="${s.own ? 'bad' : 'good'}">${ic('beacon')}<span>${s.own ? foeN() : '你的'}燈塔 ${s.busy > 0 ? '蓋 ' + Math.ceil(s.busy) + ' 秒' : mmss(Math.max(0, R.BEACON.hold - (s.hold || 0)))}${s.busy <= 0 && (R.contested(S, s) || !s.linked) ? ' 停' : ''}</span></button>`).join('');
-  const L = mySq(), sl = ui.slot; for (const id of sl.keys()) if (!L.some(q => q.id === id)) sl.delete(id); for (const q of L) if (!sl.has(q.id)) { let i = 0; while ([...sl.values()].includes(i)) i++; sl.set(q.id, i); } // 每隊固定一格：有人倒下就空著，不會讓手指下的按鈕換成別人
+  const L = mySq(), sl = ui.slot; for (const id of sl.keys()) if (!L.some(q => q.id === id)) sl.delete(id); for (const q of L) num(q.id);
   const n0 = Math.max(R.cap(S, 0), ...[...sl.values()].map(i => i + 1)), at = i => L.find(q => sl.get(q.id) === i), key = n0 + ':' + L.map(q => q.id + '.' + sl.get(q.id)).join();
-  if ((key !== chipKey || force) && !hold) { chipKey = key; const n = n0 + 1; $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n},minmax(0,1fr))`; $('chips').innerHTML = Array.from({ length: n0 }, (_, i) => { const q = at(i); return q ? `<button class="chip" data-q="${q.id}" aria-label="${q.name}，${R.UNIT[q.k].n}">${ub(q.k)}<small>${q.name}</small><u><i></i></u></button>` : '<button class="chip none" data-q="new" aria-label="空位，去練兵">＋<small>練兵</small></button>'; }).join('') + `<button class="chip all" data-q="all">${ic('all')}全部</button>`; }
+  if ((key !== chipKey || force) && !hold) { chipKey = key; const n = n0 + 1; $('chips').style.gridTemplateColumns = `repeat(${n > 6 ? Math.ceil(n / 2) : n},minmax(0,1fr))`; $('chips').innerHTML = Array.from({ length: n0 }, (_, i) => { const q = at(i); return q ? `<button class="chip" data-q="${q.id}" aria-label="${who(q)}，${R.UNIT[q.k].n}"><b class="no">${num(q.id)}</b>${ub(q.k)}<small>${q.name}</small><u><i></i></u></button>` : '<button class="chip none" data-q="new" aria-label="空位，去練兵">＋<small>練兵</small></button>'; }).join('') + `<button class="chip all" data-q="all">${ic('all')}全部</button>`; }
   for (const q of L) { const b = $('chips').querySelector(`[data-q="${q.id}"]`); if (!b) continue; b.classList.toggle('on', ui.sel.has(q.id)); b.classList.toggle('fight', q.act === 'hit' || q.act === 'cast' || S.t - (q.hurt ?? -9) < 2); const i = b.querySelector('i'); i.style.width = q.hp / q.max * 100 + '%'; i.style.background = q.hp < q.max * .35 ? '#ff6a4d' : '#7fc46a'; }
-  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); const un = !n && undo && undo.S === S && !S.over && performance.now() - undo.t < 4000 ? undo : null; document.body.classList.toggle('sel', n > 0); $('act').classList.toggle('on', n > 0 || !!un); $('bMulti').hidden = !n || L.length < 2; $('bMulti').classList.toggle('on', ui.multi); $('bNo').textContent = un ? '收回' : '取消'; if (un) $('act').firstElementChild.textContent = un.txt; if (n) $('act').firstElementChild.innerHTML = one ? `${ub(one.k, 's')}${one.name}・${R.UNIT[one.k].n}・${R.TRAIT[one.trait].n}<br><small>點地圖派過去</small>` : `選了 ${n} 隊<br><small>點地圖派過去</small>`;
+  const n = ui.sel.size, one = n === 1 && R.squad(S, [...ui.sel][0]); const un = !n && !open && undo && undo.S === S && !S.over && performance.now() - undo.t < 4000 ? undo : null; document.body.classList.toggle('sel', n > 0); $('act').classList.toggle('on', n > 0 || !!un); $('bMulti').hidden = !n || L.length < 2; $('bMulti').classList.toggle('on', ui.multi); $('bNo').textContent = un ? '收回' : '取消'; if (un) $('act').firstElementChild.textContent = un.txt; if (n) $('act').firstElementChild.innerHTML = one ? `<b class="no">${num(one.id)}</b>${ub(one.k, 's')}${one.name}・${R.UNIT[one.k].n}・${R.TRAIT[one.trait].n}<br><small>${one.to.site || one.to.relic || one.to.cap ? `現在：${goal(one.to)}。` : ''}點地圖派過去</small>` : `${[...ui.sel].map(i => num(i)).sort().map(i => `<b class="no">${i}</b>`).join('')}共 ${n} 隊<br><small>點地圖派過去</small>`;
   const h = open || n || un ? null : hint(); $('hint').classList.toggle('on', !!h); if (h) $('hint').firstElementChild.textContent = h[0]; ui.glow = h ? h[1] : [];
   sheet(); drawMini();
 }
 // 手指按著面板或隊伍列時先不重畫，不然按下去和放開時是不同的按鈕，那一下就白點了
 let hold = false; $('dock').addEventListener('pointerdown', () => { hold = true; }); $('dock').addEventListener('click', () => { hold = false; }, true); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { hold = false; }, 60));
+// 按下的地方和放開後收到點擊的地方不是同一個按鈕時不算：點地圖時剛冒出來的面板或訊息，不會被同一下順便按到
+let downOn = null; addEventListener('pointerdown', e => { downOn = e.target; }, true); addEventListener('click', e => { if (e.detail && downOn && downOn !== e.target && downOn.closest('button') !== e.target.closest('button')) { e.stopPropagation(); e.preventDefault(); } }, true);
 // 點一隊＝只選這一隊；要一次帶幾隊就先按「多選」（電腦按住 Shift）。再點一次取消，快點兩下鏡頭跳過去
 let chipTap = { t: 0, id: '' };
 $('chips').onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; sound.play('click0', .4); close(); const L = mySq(), k = b.dataset.q, now = performance.now();
@@ -195,12 +200,12 @@ $('bMulti').onclick = () => { ui.multi = !ui.multi; refresh(); }; const unsel = 
 // ---------- 地圖上的手指：點、拖、捏 ----------
 const ptr = new Map(); let drag = null, vel = { x: 0, z: 0 };
 const cv = $('cv');
-cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }, ui.aim = ui.sel.size && playing && !S.over && !covered(e.clientY) ? aim(e.clientX, e.clientY) : null; else if (drag) { ui.aim = null; drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
+cv.addEventListener('pointerdown', e => { sound.init(); if (cine) return endCine(); try { cv.setPointerCapture(e.pointerId); } catch { /* 模擬事件 */ } ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); vel.x = vel.z = 0; if (ptr.size === 1) drag = { x: e.clientX, y: e.clientY, g: V.pick(e.clientX, e.clientY), moved: false }, ui.aim = ui.sel.size && playing && !S.over && !covered(e.clientY) ? aim(e.clientX, e.clientY) : null, ui.touch = !ui.sel.size && playing && !S.over && !covered(e.clientY) ? hit(e.clientX, e.clientY).q || null : null; else if (drag) { ui.aim = ui.touch = null; drag.moved = true; const [a, b] = [...ptr.values()]; drag.d = Math.hypot(a.x - b.x, a.y - b.y); drag.z = V.zoom; } });
 cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p || !drag || !playing) return; p.x = e.clientX; p.y = e.clientY;
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (drag.d) V.zoom = Math.min(1.7, Math.max(.6, drag.z * drag.d / d)); return; }
-  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (e.pointerType === 'mouse' ? 6 : 14)) return; if (!drag.moved) { drag.moved = true; ui.aim = null; drag.g = V.pick(e.clientX, e.clientY); return; }
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < (e.pointerType === 'mouse' ? 6 : 14)) return; if (!drag.moved) { drag.moved = true; ui.aim = ui.touch = null; drag.g = V.pick(e.clientX, e.clientY); return; }
   const g = V.pick(e.clientX, e.clientY), dx = drag.g.x - g.x, dz = drag.g.z - g.z; V.at.x += dx; V.at.z += dz; vel = { x: dx * 28, z: dz * 28 }; V.camera(); drag.g = V.pick(e.clientX, e.clientY); });
-const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') tap(drag.x, drag.y); drag = null; ui.aim = null; } };
+const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if (ptr.size === 1 && drag) { const a = [...ptr.values()][0]; drag.g = V.pick(a.x, a.y); drag.d = 0; } if (!ptr.size) { if (drag && !drag.moved && e.type === 'pointerup') tap(drag.x, drag.y); drag = null; ui.aim = ui.touch = null; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { V.zoom = Math.min(1.7, Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
 const near = (L, x, y, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
@@ -208,13 +213,21 @@ const things = (x, y) => [near(S.sites, x, y, 52, o => o.type === 'home' ? 2.2 :
 // 已經選了人時，這一點會派去哪裡。自己的別隊不算目標：下令時絕不會改到選了誰
 function aim(x, y) { const [s, r, c] = things(x, y); if (c && (!s || c.d < s.d) && (!r || c.d < r.d)) return { to: { cap: c.o.id }, at: c.o, solo: 1 }; if (r && (!s || r.d < s.d)) return { to: { relic: r.o.id }, at: r.o, solo: 1 }; if (s) return { to: { site: s.o.id }, at: s.o, foe: s.o.own === 1 }; const g = V.pick(x, y); return { to: g, at: g }; }
 const covered = y => y > $('chips').getBoundingClientRect().top - 5; // 按鈕之間的縫：不要變成對後面的地圖下令
+// 沒選人時，這一點點到的是誰。直接按在徽章上就是那一個；否則看腳下：跪下的人先（他會走），再來是自己人，敵人不能蓋過據點
+function hit(x, y) {
+  const mine = mySq(), foes = S.squads.filter(o => o.own === 1 && R.visible(S, o)); let b = null, bd = 24;
+  for (const [k, L] of [['c', S.caps], ['q', mine], ['e', foes]]) for (const o of L) { const p = ui.pos.get(o.id), d = p ? Math.hypot(p.x - x, p.y - y) + (k === 'e' ? 5 : 0) : 99; if (d < bd) { bd = d; b = { [k]: o }; } }
+  const [s, r, c] = things(x, y); if (b && !(b.e && s && s.d < 14)) return b; const q = near(mine, x, y, 40, () => 1.2), e = near(foes, x, y, 40, () => 1.2), sd = s ? s.d : 99;
+  if (c && c.d < sd && (!q || c.d < 26 || c.d < q.d)) return { c: c.o }; if (q && q.d < sd * .8) return { q: q.o }; if (r && r.d < sd) return { r: r.o }; if (s && (sd < 34 || !e || e.d > sd * .5)) return { s }; return e ? { e: e.o } : { s };
+}
 function tap(x, y) {
   if (!playing || S.over || covered(y)) return; const ids = [...ui.sel].filter(i => R.squad(S, i));
   if (ids.length) { const a = aim(x, y); send(a.solo ? [ids.map(i => R.squad(S, i)).sort((p, q) => R.dist(p, a.at) - R.dist(q, a.at))[0].id] : ids, a.to); unsel(); return refresh(); }
-  const [s, r, c] = things(x, y); let q = near(mySq(), x, y, 40, () => 1.2); for (const o of mySq()) { const p = ui.pos.get(o.id), d = p ? Math.hypot(p.x - x, p.y - y) * .5 : 99; if (d < 11 && (!q || d < q.d)) q = { o, d }; } // 徽章最好點，優先
-  if (c && (!q || c.d < q.d) && (!s || c.d < s.d)) { sound.play('click0', .4); open = { cap: c.o.id }; shown = ''; return refresh(); }
-  if (q && (!s || q.d < s.d * .8)) { close(); ui.sel.add(q.o.id); sound.play('click0', .4); return refresh(); }
-  if (r && (!s || r.d < s.d)) { toast('古老火種：選一隊人再點它，他們會自己搬回家', '', r.o); return; }
+  const { s, r, c, q, e } = hit(x, y);
+  if (c) { sound.play('click0', .4); open = { cap: c.id }; shown = ''; return refresh(); }
+  if (q) { close(); ui.sel.add(q.id); sound.play('click0', .4); return refresh(); }
+  if (e) { close(); sound.play('click0', .4); const u = R.UNIT[e.k], fear = Object.keys(R.UNIT).find(j => R.UNIT[j].beats === e.k); bubbles = bubbles.filter(b => b.id !== e.id).concat({ id: e.id, txt: `${R.FACTION[e.fac].n}的${u.n}${fear ? '，怕' + R.UNIT[fear].n : '，會來滅火'}`, t: 3 }); return refresh(); }
+  if (r) { toast('古老火種：選一隊人再點它，他們會自己搬回家', '', r); return; }
   if (s) { sound.play('click0', .4); open = { id: s.o.id }; shown = ''; refresh(); const p = V.proj(s.o.x, 0, s.o.z), lim = H - $('dock').offsetHeight - 40; if (p.y > lim) { const a = V.pick(W / 2, p.y), b = V.pick(W / 2, lim - 30); pan = { x: 0, z: a.z - b.z }; } } else close(), refresh();
 }
 let pan = null;
@@ -224,13 +237,14 @@ function drawMini() {
   for (const s of S.sites) if (s.own >= 0) { const r = R.radius(S, s) / 58 * w, g = mc.createRadialGradient(X(s.x), Z(s.z), 0, X(s.x), Z(s.z), r), c = color(s.own, S.side[s.own].age); g.addColorStop(0, c + 'aa'); g.addColorStop(1, c + '00'); mc.fillStyle = g; mc.fillRect(X(s.x) - r, Z(s.z) - r, r * 2, r * 2); }
   mc.lineWidth = 2.5; for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), k = a.own >= 0 && a.own === b.own; mc.strokeStyle = k ? (a.linked && b.linked ? color(a.own, S.side[a.own].age) : '#ff4020') : '#ffffff22'; mc.beginPath(); mc.moveTo(X(a.x), Z(a.z)); mc.lineTo(X(b.x), Z(b.z)); mc.stroke(); }
   for (const s of S.sites) { mc.fillStyle = s.own < 0 ? '#8a7f78' : color(s.own, S.side[s.own].age); mc.beginPath(); mc.arc(X(s.x), Z(s.z), s.land === 'home' ? 8 : 4.5, 0, 7); mc.fill(); if (S.t - s.hurt < 3 && s.own === 0 && S.t % .6 < .3) { mc.strokeStyle = '#ff5030'; mc.lineWidth = 4; mc.beginPath(); mc.arc(X(s.x), Z(s.z), 13, 0, 7); mc.stroke(); } }
-  for (const q of S.squads) if (R.visible(S, q)) { mc.fillStyle = q.own ? hex(RING[S.fac[1]]) : '#fff'; mc.fillRect(X(q.x) - 3.5, Z(q.z) - 3.5, 7, 7); } for (const r of S.relics) if (r.home < 0) { mc.fillStyle = '#ffe08a'; mc.save(); mc.translate(X(r.x), Z(r.z)); mc.rotate(.785); mc.fillRect(-4, -4, 8, 8); mc.restore(); }
+  for (const q of S.squads) if (R.visible(S, q)) { mc.fillStyle = q.own ? hex(RING[S.fac[1]]) : '#fff'; mc.fillRect(X(q.x) - 3.5, Z(q.z) - 3.5, 7, 7); if (ui.sel.has(q.id)) { mc.strokeStyle = GOLD; mc.lineWidth = 4; mc.beginPath(); mc.arc(X(q.x), Z(q.z), 11, 0, 7); mc.stroke(); } } for (const r of S.relics) if (r.home < 0) { mc.fillStyle = '#ffe08a'; mc.save(); mc.translate(X(r.x), Z(r.z)); mc.rotate(.785); mc.fillRect(-4, -4, 8, 8); mc.restore(); }
   const a = V.pick(0, 60), b = V.pick(W, 60), c = V.pick(W, H), d = V.pick(0, H); mc.strokeStyle = '#ffffffb0'; mc.lineWidth = 2; mc.beginPath(); for (const p of [a, b, c, d]) mc.lineTo(X(p.x), Z(p.z)); mc.closePath(); mc.stroke();
 }
 // ---------- 疊在 3D 上面的字：血條、火力條、泡泡 ----------
-function badge(k, own, x, y, r) { // 我方是圓的、米色邊；敵方是菱形、對方火的顏色
+const GOLD = '#ffd27a';
+function badge(k, own, x, y, r, on) { // 我方是圓的、米色邊；敵方是菱形、對方火的顏色
   cx.save(); cx.translate(x, y); cx.beginPath(); if (own) { const d = r * 1.32; cx.moveTo(0, -d); cx.lineTo(d, 0); cx.lineTo(0, d); cx.lineTo(-d, 0); cx.closePath(); } else cx.arc(0, 0, r, 0, 7);
-  cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = '#0c0a10d8'; cx.stroke(); cx.lineWidth = 3; cx.strokeStyle = own ? hex(RING[S.fac[1]]) : '#fff0cf'; cx.stroke(); cx.fillStyle = UI[k][0]; cx.fill(); const s = r * (own ? 1.05 : 1.25) / 24; cx.scale(s, s); cx.translate(-12, -12); cx.fillStyle = '#fff'; cx.fill(UP[k]); cx.restore(); }
+  cx.lineJoin = 'round'; cx.lineWidth = 6; cx.strokeStyle = '#0c0a10d8'; cx.stroke(); cx.lineWidth = 3; cx.strokeStyle = own ? hex(RING[S.fac[1]]) : on ? GOLD : '#fff0cf'; cx.stroke(); cx.fillStyle = UI[k][0]; cx.fill(); const s = r * (own ? 1.05 : 1.25) / 24; cx.scale(s, s); cx.translate(-12, -12); cx.fillStyle = '#fff'; cx.fill(UP[k]); cx.restore(); }
 function overlay(dt) {
   const k = ov.width / W; cx.setTransform(k, 0, 0, k, 0, 0); cx.clearRect(0, 0, W, H); cx.textAlign = 'center'; cx.textBaseline = 'middle';
   const F = (n, w = 600) => { cx.font = `${w} ${n}px "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif`; }, bar = (x, y, w, v, c, h = 5) => { cx.fillStyle = '#0c0a10cc'; cx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); cx.fillStyle = c; cx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, v)), h); }, txt = (t, x, y, c) => { cx.lineWidth = 3.5; cx.lineJoin = 'round'; cx.strokeStyle = '#0c0a10d0'; cx.strokeText(t, x, y); cx.fillStyle = c; cx.fillText(t, x, y); };
@@ -239,14 +253,20 @@ function overlay(dt) {
     if (s.own < 0) { if (R.canLight(S, 0, s) && !S.workers.some(w => w.own === 0 && w.to === s.id)) txt(R.LAND[s.land], p.x, p.y + 8, '#e8d6bd'); continue; }
     txt(place(s), p.x, p.y + 8, hex(FIRE[S.fac[s.own]][2])); const v = s.fire / R.fireMax(S, s); if (v < .98 || s.type === 'home') bar(p.x, p.y + 18, s.type === 'home' ? 64 : 42, v, s.linked ? color(s.own, S.side[s.own].age) : '#ff4a2c');
     if (!s.linked) txt('斷線', p.x, p.y + 34, '#ff8a70'); if (tgt?.has(s.id)) { F(14, 700); txt('會跟著斷', p.x, p.y - 26, '#ff8a70'); } if (s.queue.length && s.own === 0) bar(p.x, p.y + 27, 42, s.queue[0].t / R.UNIT[s.queue[0].k].time, '#e8d6bd', 3); }
-  for (const w of S.workers) if (w.own === 0) { const p = V.proj(w.x, 2.8, w.z); if (w.prog) bar(p.x, p.y, 34, w.prog / R.BUILD_T, '#ffb060'); }
-  const B = []; ui.pos.clear(); for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, 3.1, q.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q, x: p.x, y: p.y }); }
-  for (let k = 0; k < 5; k++) for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j], dx = b.x - a.x; if (Math.abs(b.y - a.y) < 32 && Math.abs(dx) < 40) { const d = (40 - Math.abs(dx)) / 2 * (dx < 0 || (dx === 0 && a.q.id > b.q.id) ? -1 : 1); a.x -= d; b.x += d; } } // 幾隊擠在一起時把徽章推開，才看得清楚、點得準
-  for (const { q, x, y } of B) { const on = ui.sel.has(q.id); if (q.own === 0) ui.pos.set(q.id, { x, y: y - 14 }); bar(x, y, 36, q.hp / q.max, q.own ? hex(RING[S.fac[1]]) : q.hp < q.max * .35 ? '#ff6a4d' : '#ffc46a'); badge(q.k, q.own, x, y - 17, on ? 16 : 13.5); if (on) { F(12); txt(q.name, x, y - 43, '#fff'); } }
+  for (const w of S.workers) if (w.own === 0) { const p = V.proj(w.x, 2.8, w.z); F(12); txt('點火人', p.x, p.y - 9, '#ffd9a8'); if (w.prog) bar(p.x, p.y, 34, w.prog / R.BUILD_T, '#ffb060'); }
+  const B = []; ui.pos.clear(); for (const q of S.squads) { if (!R.visible(S, q)) continue; const p = V.proj(q.x, 3.1, q.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q, x: p.x, y: p.y }); } for (const c of S.caps) { const p = V.proj(c.x, 3.1, c.z); if (p.x > -30 && p.x < W + 30 && p.y > 0 && p.y < H) B.push({ q: c, c, x: p.x, y: p.y }); }
+  for (let k = 0; k < 12; k++) for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const a = B[i], b = B[j], dx = b.x - a.x; if (Math.abs(b.y - a.y) < 32 && Math.abs(dx) < 40) { const d = (40 - Math.abs(dx)) / 2 * (dx < 0 || (dx === 0 && a.q.id > b.q.id) ? -1 : 1); a.x -= d; b.x += d; } } // 幾隊擠在一起時把徽章推開，才看得清楚、點得準
+  // 選到的那隊：放大、金邊、頭上掛名牌，其他自己人變淡。剛派出去的四秒內名牌還在，看得到是誰走了
+  const hot = q => q.own === 0 && (ui.sel.has(q.id) || ui.touch === q), any1 = ui.sel.size || ui.touch, tagAt = (t, x, y, on) => { F(on ? 14 : 13, 700); const w = cx.measureText(t).width + 14, X = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, x)); cx.fillStyle = on ? GOLD : '#1f1719f2'; cx.beginPath(); cx.roundRect ? cx.roundRect(X - w / 2, y - 11, w, 22, 7) : cx.rect(X - w / 2, y - 11, w, 22); if (on) { cx.moveTo(x - 6, y + 10); cx.lineTo(x, y + 17); cx.lineTo(x + 6, y + 10); } cx.fill(); cx.fillStyle = on ? '#2b170b' : '#fff0cf'; cx.fillText(t, X, y + .5); };
+  for (const { q, c, x, y } of B.sort((a, b) => hot(a.q) - hot(b.q))) { if (c) { ui.pos.set(c.id, { x, y: y - 14 }); badge(c.k, c.own, x, y - 15, 12); bar(x, y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); F(12); txt('跪下了', x, y - 38, '#fff0cf'); continue; } const on = hot(q), late = ui.last.has(q.id), r = on ? 17 : 13.5; ui.pos.set(q.id, { x, y: y - 14 }); cx.globalAlpha = any1 && !on && q.own === 0 ? .5 : 1; bar(x, y, 36, q.hp / q.max, q.own ? hex(RING[S.fac[1]]) : q.hp < q.max * .35 ? '#ff6a4d' : '#ffc46a'); badge(q.k, q.own, x, y - 17, r, on);
+    if (q.own === 0) { const X = x + r * .85, Y = y - 17 + r * .75; cx.beginPath(); cx.arc(X, Y, 8.5, 0, 7); cx.fillStyle = on ? GOLD : '#fff0cf'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#0c0a10'; cx.stroke(); F(12, 800); cx.fillStyle = '#2b170b'; cx.fillText(num(q.id), X, Y + .5); }
+    cx.globalAlpha = 1; if (on || late) tagAt(on && ui.sel.size > 1 ? q.name : `${num(q.id)} ${q.name}`, x, y - 54, on); }
+  for (const id of ui.sel) { const q = R.squad(S, id); if (!q || B.some(b => b.q === q)) continue; // 選到的人在畫面外：在邊上指出他在哪個方向
+    const dx = q.x - V.at.x, dz = q.z - V.at.z, t = 150, b = $('act').getBoundingClientRect().top - 40, mx = W / 2, my = (t + b) / 2, k = Math.min((W / 2 - 40) / Math.max(.01, Math.abs(dx)), (b - t) / 2 / Math.max(.01, Math.abs(dz))), x = Math.min(mx + dx * k, W - (my + dz * k < 250 ? 130 : 40)), y = my + dz * k, a = Math.atan2(dz, dx);
+    cx.save(); cx.translate(x, y); cx.rotate(a); cx.fillStyle = GOLD; cx.beginPath(); cx.moveTo(33, 0); cx.lineTo(22, -9); cx.lineTo(22, 9); cx.fill(); cx.restore(); badge(q.k, 0, x, y, 15, true); tagAt(`${num(id)} ${q.name}`, x, y + (dz < 0 ? 32 : -32), false); }
   if (ui.aim && !drag?.moved) { const a = ui.aim, p = V.proj(a.at.x, .1, a.at.z), c = a.foe ? '#ff6a4d' : '#fff0cf'; for (const [w, k] of [[7, '#0c0a10b0'], [3.5, c]]) { cx.lineWidth = w; cx.strokeStyle = k; cx.beginPath(); cx.ellipse(p.x, p.y, 46, 30, 0, 0, 7); cx.stroke(); } F(16, 700); txt((a.foe ? '去打' : '去') + goal(a.to), p.x, p.y - 62, c); } // 手指按下就先看到會派去哪；滑開就不算
-  for (const c of S.caps) { const p = V.proj(c.x, 2.9, c.z); badge(c.k, c.own, p.x, p.y - 15, 12); bar(p.x, p.y + 2, 36, c.talk ? c.talk / R.TALK_T : c.t / R.CAP_T, c.talk ? '#fff' : '#d8c8a8', 4); }
   bubbles = bubbles.filter(b => { b.t -= dt; const q = b.id && R.squad(S, b.id); if (b.t <= 0 || (b.id && !q)) return false; const o = q || b, p = V.proj(o.x, 3.1, o.z); F(b.up ? 14 : 13, 700); if (b.up) { cx.globalAlpha = Math.min(1, b.t); txt(b.txt, p.x, p.y - (1.6 - b.t) * 26, '#ffb060'); cx.globalAlpha = 1; return true; }
-    const w = cx.measureText(b.txt).width + 18, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x)), y = p.y - 34; cx.fillStyle = q.own ? '#e4e4d8' : '#fbeed6'; cx.beginPath(); cx.roundRect ? cx.roundRect(x - w / 2, y - 13, w, 26, 9) : cx.rect(x - w / 2, y - 13, w, 26); cx.moveTo(p.x - 5, y + 12); cx.lineTo(p.x, y + 19); cx.lineTo(p.x + 5, y + 12); cx.fill(); cx.fillStyle = '#2b1a12'; cx.fillText(b.txt, x, y + .5); return true; });
+    const w = cx.measureText(b.txt).width + 18, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x)), y = p.y - (hot(q) || ui.last.has(q.id) ? 82 : 46); cx.fillStyle = q.own ? '#e4e4d8' : '#fbeed6'; cx.beginPath(); cx.roundRect ? cx.roundRect(x - w / 2, y - 13, w, 26, 9) : cx.rect(x - w / 2, y - 13, w, 26); cx.moveTo(p.x - 5, y + 12); cx.lineTo(p.x, y + 19); cx.lineTo(p.x + 5, y + 12); cx.fill(); cx.fillStyle = '#2b1a12'; cx.fillText(b.txt, x, y + .5); return true; });
   if (S.cyc.night || S.cyc.warned) { const a = S.cyc.night ? .55 : .25, g = cx.createRadialGradient(W / 2, H / 2, H * .25, W / 2, H / 2, H * .75); g.addColorStop(0, '#0c041a00'); g.addColorStop(1, `rgba(16,4,36,${a})`); cx.globalCompositeOperation = 'destination-over'; cx.fillStyle = g; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = 'source-over'; }
 }
 // ---------- 主迴圈 ----------
@@ -267,6 +287,7 @@ function frame(dt) {
   if (!drag && playing) { V.at.x += vel.x * dt; V.at.z += vel.z * dt; const k = Math.exp(-dt * 5); vel.x *= k; vel.z *= k; if (pan) { const f = Math.min(1, dt * 7); V.at.z += pan.z * f; pan.z *= 1 - f; if (Math.abs(pan.z) < .05) pan = null; } }
   if (playing && keys.size) { const v = dt * 26 * V.zoom; V.at.x += (keys.has('arrowright') - keys.has('arrowleft')) * v; V.at.z += (keys.has('arrowdown') - keys.has('arrowup')) * v; }
   ui.marks = ui.marks.filter(m => (m.t += dt) < .6);
+  ui.last = new Set(undo && undo.S === S && performance.now() - undo.t < 4000 ? undo.L.map(o => o.id) : []);
   V.frame(S, paused && playing ? 0 : dt, ui); if (playing) { if (!cine && !outro) overlay(paused ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); if (f.length > 1) fightT = S.t + 5; music(); } }
   toasts = toasts.filter(t => { t.t -= dt; if (t.t < .5) t.b.style.opacity = 0; if (t.t <= 0) { t.b.remove(); return false; } return true; });
 }
@@ -293,5 +314,5 @@ try {
   V = new View(cv); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
   await V.load(k => { $('load').querySelector('b').style.width = k * 100 + '%'; });
   toTitle(); $('load').remove(); if (location.hash !== '#test') requestAnimationFrame(loop);
-  if (location.hash === '#test') Object.assign(window, { T: { R, V, ui, frame, advance, refresh, tap, start, think, newMind, get S() { return S; }, set S(v) { S = v; } } }); // 自動測試用：自己控制時間
+  if (location.hash === '#test') Object.assign(window, { T: { R, V, ui, frame, advance, refresh, tap, hit, start, think, newMind, get S() { return S; }, set S(v) { S = v; } } }); // 自動測試用：自己控制時間
 } catch (e) { console.error(e); $('load').innerHTML = '<span>火生不起來：這個瀏覽器可能不支援 3D，或網路斷了。<br>重新整理試試。</span>'; }
