@@ -1,5 +1,5 @@
 // 沒派工作的隊伍自己會做的事：新兵集合、巡邏、守據點、養傷、偵察。用跟玩家一樣的指令下令，不碰規則。
-// q.duty＝玩家交代的事：home 回家休息、job 去打或去搬（做完就沒事了）、stay 守在那裡（不會自己走開）。沒有 duty＝自己巡邏。
+// q.duty＝玩家交代的事：home 回家休息、job 去打、去拆或去搬（做完就沒事了）、stay 守在那裡（不會自己走開）。沒有 duty＝自己巡邏。
 // 英雄不自己走動，永遠等玩家下令。連線對戰時兩邊各呼叫一次 patrol(S, own, dt)。
 import * as R from './rules.js';
 const { dist, site } = R, IDLE = 12, SPY_R = 14;
@@ -9,7 +9,7 @@ const sees = (S, own, e) => R.inLight(S, own, e) || S.squads.some(q => q.own ===
 
 // 玩家下令之後呼叫：記住這是哪一種交代
 export function assign(S, own, ids, to) {
-  const s = to.site && site(S, to.site), k = to.relic || to.cap || (s && s.own === 1 - own) ? 'job' : to.site === R.homeId(own) ? 'home' : 'stay';
+  const s = to.site && site(S, to.site), k = to.relic || to.cap || to.wall || (s && s.own === 1 - own) ? 'job' : to.site === R.homeId(own) ? 'home' : 'stay';
   for (const q of S.squads) if (q.own === own && ids.includes(q.id) && !R.isHero(q)) { q.duty = { k, own: s ? s.own : -1, t: S.t }; q.heal = false; }
 }
 // 對手選了什麼：要有人靠近他們的據點才看得到。age＝看過的升級，還沒看到的回傳 null
@@ -21,7 +21,7 @@ export function patrol(S, own, dt) {
   spy(S, own, A, all);
   // 交代的事做完了，附近也沒有敵人，過一會兒就自己回去巡邏
   for (const q of all) { const d = q.duty; if (!d) continue;
-    const done = d.k === 'home' ? dist(q, hm) < 9 && q.hp >= q.max * 0.8 : d.k === 'stay' ? d.own === own && site(S, q.to.site)?.own !== own : q.to.site ? site(S, q.to.site).own !== d.own : !q.to.relic && !q.to.cap && !q.carry;
+    const done = d.k === 'home' ? dist(q, hm) < 9 && q.hp >= q.max * 0.8 : d.k === 'stay' ? d.own === own && site(S, q.to.site)?.own !== own : q.to.site ? site(S, q.to.site).own !== d.own : !q.to.relic && !q.to.cap && !q.to.wall && !q.carry;
     if (!done || q.carry || foes.some(e => dist(e, q) < 10)) d.t = S.t; else if (d.k === 'home' || S.t - d.t > IDLE) { q.duty = null; if (d.k !== 'home') S.ev.push({ t: 'chat', at: S.t, own, id: q.id, k: 'patrol' }); } }
   const men = all.filter(q => isAuto(q) && !q.rest).sort((a, b) => a.id - b.id), posts = R.lit(S, own).filter(s => s.linked); if (!men.length || !posts.length) return;
   const go = (q, s) => { if (q.to.site === s.id) return; R.order(S, own, [q.id], { site: s.id }); q.slot = 1 + q.id % 6; };
