@@ -16,6 +16,7 @@
        options：[{ text, correct }]
        say(done)：唸題目
      letters   選項用英文字體
+     idOf(item) 要記熟練度的話，這一題的編號（shared/progress.js）；不寫就不記
 
    需要先載入：game-utils.js、speech.js、stickers.js、vision-client.js、zhuyin.js
 
@@ -31,6 +32,7 @@ function startTrain(spec) {
   var mode = null;
   var deck = [];
   var q = null;
+  var qId = null;      // 這一題記熟練度的編號；選過第一次就清掉
   var loaded = 0;      // 車上有幾隻了
   var firstTry = 0;    // 幾題第一次就對
   var tries = 0;
@@ -89,7 +91,9 @@ function startTrain(spec) {
 
   function nextQuestion(first) {
     if (deck.length === 0) deck = shuffle(mode.items);
-    q = mode.make(deck.pop());
+    var item = deck.pop();
+    q = mode.make(item);
+    qId = mode.idOf ? mode.idOf(item) : null;
     tries = 0;
     locked = false;
     el.picture.textContent = q.picture;
@@ -114,6 +118,8 @@ function startTrain(spec) {
   function pick(opt, btn) {
     if (locked) return;
     var cur = q;
+    if (qId) recordAnswer(qId, opt.correct);
+    qId = null;
     if (opt.correct) {
       locked = true;
       if (tries === 0) firstTry++;
