@@ -6,7 +6,7 @@ import { newMind, think, MOODS } from './ai.js';
 import { patrol, assign, isAuto, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
-const $ = id => document.getElementById(id), VERSION = '0.14';
+const $ = id => document.getElementById(id), VERSION = '0.15';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -322,7 +322,7 @@ function music() {
 function frame(dt) {
   if (!playing && (mixT += dt) > .3) { mixT = 0; sound.mix({ s_title: .9, amb_fire: .1 }); }
   film(dt); const guest = playing && duo.frame(dt), still = paused || duo.hold(); if (guest) events(); else if (playing && !still && !S.over && !cine) { advance(dt); saveT += dt; if (saveT > 5) { saveT = 0; save(); } }
-  if (!playing) V.at.x = Math.sin(performance.now() / 5000) * .5;
+  if (!playing) V.at.x = Math.sin(performance.now() / 5000) * .5; descend();
   if (!drag && playing) { V.at.x += vel.x * dt; V.at.z += vel.z * dt; const k = Math.exp(-dt * 5); vel.x *= k; vel.z *= k; if (pan) { const f = Math.min(1, dt * 7); V.at.z += pan.z * f; pan.z *= 1 - f; if (Math.abs(pan.z) < .05) pan = null; } }
   if (playing && keys.size) { const v = dt * 26 * V.zoom; V.at.x += (keys.has('arrowright') - keys.has('arrowleft')) * v; V.at.z += (keys.has('arrowdown') - keys.has('arrowup')) * v; }
   if (zoomTo) { V.zoom += (zoomTo - V.zoom) * Math.min(1, dt * 7); if (Math.abs(zoomTo - V.zoom) < .01) { V.zoom = zoomTo; zoomTo = 0; } }
@@ -337,7 +337,7 @@ function resize() { W = innerWidth; H = innerHeight; const k = Math.min(devicePi
 
 $('bPause').onclick = () => { setPause(!paused); if (paused && !duo.on) toast('暫停中，還是可以下命令'); }; $('bMenu').onclick = () => { if (!duo.on) setPause(true); $('menu').querySelector('h2').textContent = duo.on ? '選單' : '暫停中'; $('menuNote').hidden = !duo.on; quitAsk = false; $('menu').scrollTop = 0; labels(); $('menu').classList.add('on'); $('bLog').textContent = '複製遊玩紀錄'; }; $('bBack').onclick = () => { $('menu').classList.remove('on'); if (!duo.on) setPause(false); };
 let quitAsk = false; // 離開要再按另一顆，免得亂點就結束
-const labels = () => { $('bQuit2').hidden = !quitAsk; $('bQuit2').textContent = duo.on ? '真的離開，兩邊都會結束' : '真的放棄這場'; $('bQuit').textContent = quitAsk ? '先不要離開' : duo.on ? '離開對戰' : '放棄這場，回標題'; $('bSnd').textContent = '聲音：' + (pref.snd ? '開' : '關'); $('bQual').textContent = '畫質：' + ['省電', '一般', '細緻'][pref.q]; $('ver').textContent = 'v' + VERSION; for (const b of $('diff').children) b.classList.toggle('on', +b.dataset.d === pref.diff);
+const labels = () => { $('bQuit2').hidden = !quitAsk; $('bQuit2').textContent = duo.on ? '真的離開，兩邊都會結束' : '真的放棄這場'; $('bQuit').textContent = quitAsk ? '先不要離開' : duo.on ? '離開對戰' : '放棄這場，回標題'; $('bSnd').textContent = '聲音：' + (pref.snd ? '開' : '關'); $('bQual').textContent = '畫質：' + ['省電', '一般', '細緻'][pref.q]; $('ver').textContent = document.querySelector('#title .v').textContent = 'v' + VERSION; for (const b of $('diff').children) b.classList.toggle('on', +b.dataset.d === pref.diff);
   const seg = (id, L, now) => { $(id).innerHTML = L.map(([k, n, off]) => `<button data-v="${k}" class="${k == now ? 'on' : ''}" ${off ? 'disabled' : ''}>${n}</button>`).join(''); }, F = Object.entries(R.FACTION);
   seg('me', F.map(([k, f]) => [k, f.n]), pref.me); seg('foe', F.map(([k, f]) => [k, f.n, k === pref.me]), pref.foe); seg('map', R.MAPS.map((m, i) => [i, m.n]), pref.map); const f = R.FACTION[pref.me], P = R.POWER[pref.me], X = R.POST[f.post]; const U = R.UNIT['h' + pref.me]; $('about').innerHTML = `<b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。<br>${R.MAPS[pref.map].n}：${R.MAPS[pref.map].d}。`; };
 for (const id of ['me', 'foe', 'map']) $(id).onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.disabled) return; pref[id] = id === 'map' ? +b.dataset.v : b.dataset.v; if (id === 'me' && pref.me === pref.foe) pref.foe = Object.keys(R.FACTION).find(k => k !== pref.me); savePref(); labels(); demo(); if (id === 'me') sound.pick(pref.me); };
@@ -358,9 +358,16 @@ async function copy(txt) { try { await navigator.clipboard.writeText(txt); retur
 // 兩人連線（duo.js）：指令都走 duo.act，單機時就是直接呼叫規則
 const duo = createDuo({ version: VERSION, pref, savePref, sound, toast, setPause, demo, copy, title: toTitle, start: (g, rest) => start(null, g, rest), get S() { return S; }, get cine() { return cine; }, get paused() { return paused; }, get playing() { return playing; } });
 
+// 一打開遊戲的短片頭：遊戲名稱和版本號亮著，鏡頭從上空降到標題畫面。載入時點一下會先放標題曲，片頭時點一下就跳過
+const SPLASH = 4.2; let splash = null; const load = $('load');
+function descend() { if (!splash) return; const k = Math.min(1, (performance.now() - splash.t) / 1000 / SPLASH), e = 1 - (1 - k) ** 3; V.zoom = splash.zoom + (FAR - splash.zoom) * (1 - e); V.at.z = splash.z - 22 * (1 - e); if (k === 1) landed(); }
+function landed() { if (!splash) return; V.zoom = splash.zoom; V.at.z = splash.z; splash = null; document.body.classList.remove('splash'); load.classList.add('out'); setTimeout(() => load.remove(), 700); }
+load.addEventListener('pointerdown', () => sound.init(pref.me)); load.addEventListener('click', () => { sound.init(pref.me); landed(); }); addEventListener('keydown', () => { if (splash) { sound.init(pref.me); landed(); } });
+
 try {
+  $('ver0').textContent = 'v' + VERSION; load.querySelector('span').textContent = '正在生火';
   V = new View(cv); sound.set(pref.snd); labels(); resize(); setPause(true); $('bMenu').innerHTML = ic('menu');
   await V.load(k => { $('load').querySelector('b').style.width = k * 100 + '%'; });
-  toTitle(); $('load').remove(); if (!duo.resume() && duo.invited()) duo.menu(); if (location.hash !== '#test') requestAnimationFrame(loop);
+  toTitle(); const back = duo.resume(); if (back || duo.invited() || location.hash === '#test' || matchMedia('(prefers-reduced-motion:reduce)').matches) load.remove(); else { setTimeout(landed, SPLASH * 1000 + 800); splash = { t: performance.now(), zoom: V.zoom, z: V.at.z }; document.body.classList.add('splash'); load.classList.add('film'); load.querySelector('span').textContent = '點一下跳過'; } if (!back && duo.invited()) duo.menu(); if (location.hash !== '#test') requestAnimationFrame(loop);
   if (location.hash === '#test' || globalThis.EMBER_BROKER) Object.assign(window, { T: { R, V, ui, frame, advance, refresh, tap, hit, start, think, newMind, send, patrol, get S() { return S; }, set S(v) { S = v; } } }); // 自動測試用：自己控制時間
 } catch (e) { console.error(e); $('load').innerHTML = '<span>火生不起來：這個瀏覽器可能不支援 3D，或網路斷了。<br>重新整理試試。</span>'; }

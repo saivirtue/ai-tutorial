@@ -70,8 +70,8 @@ export class Link {
     else if (!this.host && this.began && now - this.began > (this.ever ? 6000 : TRY)) { if (this.ever) this.dial(); else this.fail(this.seen ? 'blocked' : 'silent'); }
     else if (this.host && !this.ever && this.conn && now - this.began > TRY * 2) { this.guest = null; this.drop(); this.on.state('wait', 'missed'); } // 沒接成，讓別人可以再試
   }
-  kick() { this.drop(); this.ever = this.seen = false; this.guest = null; this.note('對方離開房間'); this.on.state('wait'); } // 還沒開打對方就走了：房間留著，等人再進來
   drop() { const c = this.conn; this.conn = null; this.up = false; if (c) try { c.close(); } catch { /* 已經關了 */ } }
   gone() { const was = this.up; this.drop(); if (this.closed) return; if (was) { this.note('斷線'); this.on.lost(); } if (!this.host) { if (this.ever) this.dial(); else this.fail('blocked'); } else if (!this.ever) { this.guest = null; this.on.state('wait', 'missed'); } }
+  kick(why = '', wait = 0) { setTimeout(() => { if (this.closed) return; this.note('對方離開房間'); this.drop(); this.guest = null; this.ever = this.seen = false; this.on.state('wait', why); }, wait); } // 對方走了，或請舊版的客人先出去：房間留著等人再來。請人出去時晚一點斷，讓對方先收到原因
   close() { this.closed = true; clearInterval(this.timer); this.conn = null; this.up = false; const p = this.peer; setTimeout(() => { try { p?.destroy(); } catch { /* 已經關了 */ } }, 300); } // 晚一點關，讓最後一句話送得出去
 }
