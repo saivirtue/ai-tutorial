@@ -26,8 +26,8 @@ export const POST = {
   barracks: { n: '兵營', d: '可以在這裡練兵，練得更快，隊伍上限 +1' },
   tower: { n: '瞭望塔', d: '照得更遠，會射擊靠近的敵人，火也比較耐滅' },
   // 各陣營專屬，最多兩座
-  shrine: { n: '薪火堂', d: '自己就是火源：和大篝火斷線了，它和接著它的據點照樣燒。隊伍上限 +1', fac: 'keep' },
-  crypt: { n: '墓穴', d: '附近有隊伍倒下，不分敵我，都會免費爬起來一隊骷髏。隊伍上限 +1', fac: 'bone' },
+  shrine: { n: '薪火堂', d: '自己就是火源：和大篝火斷線了，它和接著它的據點照樣燒。隊伍上限 +1，蓋兩座也只加一次', fac: 'keep' },
+  crypt: { n: '墓穴', d: '附近有隊伍倒下，不分敵我，都會免費爬起來一隊骷髏。隊伍上限 +1，蓋兩座也只加一次', fac: 'bone' },
   warcamp: { n: '戰營', d: '不用連線：隊伍走到哪個冷火堆旁都能蓋，還能就地練兵', fac: 'orc' },
 };
 export const POST_MAX = 2, CRYPT_R = 24, CRYPT_CD = 20, CAMP_R = 9;
@@ -137,7 +137,7 @@ export const HIDE = 5, STONE = { dmg: 1.25, range: 2, sight: 13 };
 export const inWoods = p => zone('woods', p), onStones = p => zone('stones', p);
 export const seen = (S, own, e) => { if (inLight(S, own, e)) return true; const deep = e.k && inWoods(e) && S.t - (e.hurt ?? -9) > 2; return S.squads.some(o => o.own === own && o.hp > 0 && dist(o, e) < (deep ? HIDE : onStones(o) ? STONE.sight : 8.5)); };
 export const visible = (S, q) => q.own === 0 || S.over || shining(S, 0) || seen(S, 0, q);
-export const cap = (S, own) => Math.min(8, 4 + S.sites.filter(s => s.own === own && s.type === 'barracks' && s.linked).length + (S.sites.some(s => s.own === own && (s.type === 'shrine' || s.type === 'crypt') && s.linked) ? 1 : 0) + (has(S, own, 'heir') ? 2 : 0));
+export const CAP_MAX = 8, cap = (S, own) => Math.min(CAP_MAX, 4 + S.sites.filter(s => s.own === own && s.type === 'barracks' && s.linked).length + (S.sites.some(s => s.own === own && (s.type === 'shrine' || s.type === 'crypt') && s.linked) ? 1 : 0) + (has(S, own, 'heir') ? 2 : 0));
 export const army = (S, own) => S.squads.filter(q => q.own === own && !isHero(q)).length + S.sites.reduce((n, s) => n + (s.own === own ? s.queue.length : 0), 0);
 export const lit = (S, own) => S.sites.filter(s => s.own === own && s.fire > 0);
 export const buildCost = (S, own) => 40 + 8 * (lit(S, own).length - 1 + S.workers.filter(w => w.own === own).length);
@@ -150,11 +150,12 @@ const camper = (S, own, s) => S.squads.filter(q => q.own === own && q.hp > 0 && 
 export const canCamp = (S, own, s) => s.own < 0 && S.fac[own] === 'orc' && !!camper(S, own, s); // 獸人的隊伍在旁邊，就能直接蓋戰營
 export const canPut = (S, own, s, type) => postsOf(S, own).includes(type) && !postFull(S, own, type) && (canLight(S, own, s) || (type === 'warcamp' && canCamp(S, own, s)));
 export const ring = (S, s) => NEI[s.id].filter(n => { const o = site(S, n); return o.own === s.own && o.linked; }).length >= 2;
+export const netBonus = S => S.map < 100 ? 0.15 : 0.25; // 守火人的據點連著兩座以上時多產多少
 export function income(S, own) {
   const r = { wood: 0, iron: 0, ember: 0 }, fac = S.fac[own];
   for (const s of lit(S, own)) {
     if (!s.linked) continue;
-    const net = fac === 'orc' ? 0.8 : fac === 'keep' && s.type !== 'home' && ring(S, s) ? (S.map < 100 ? 1.15 : 1.25) : 1; // 陣營差別：守火人靠連線，獸人不太會生產
+    const net = fac === 'orc' ? 0.8 : fac === 'keep' && s.type !== 'home' && ring(S, s) ? 1 + netBonus(S) : 1; // 陣營差別：守火人靠連線，獸人不太會生產
     if (s.type === 'home') { r.wood += 0.95; r.iron += 0.55; }
     if (s.type === 'lumber') r.wood += (s.land === 'wood' ? 1.1 : 0.5) * net;
     if (s.type === 'forge') r.iron += (s.land === 'iron' ? 1.0 : 0.45) * net;
@@ -192,6 +193,7 @@ export function light(S, own, id, type) {
 }
 export function convert(S, own, id, type) {
   const s = site(S, id); if (s.own !== own || s.type === 'home' || s.type === 'beacon' || !postsOf(S, own).includes(type) || postFull(S, own, type) || s.type === type || s.busy > 0 || !pay(S.side[own], 40)) return false;
+  const p = S.side[own]; for (const j of s.queue) { const c = unitCost(S, own, j.k); p.wood = Math.min(400, p.wood + c.wood); p.iron = Math.min(400, p.iron + c.iron); } // 還沒練好的退錢
   s.type = type; s.busy = 8; s.queue = []; s.fire = Math.min(s.fire, fireMax(S, s)); relink(S); say(S, 'convert', { own, id, type }); return true;
 }
 // 大燈塔要蓋在地圖中段，才會變成兩邊都要搶的地方
@@ -367,9 +369,9 @@ export function step(S, dt) {
       if (f) { chat(S, q, 'help'); walk(S, q, f, U.speed, dt); continue; }
     }
     if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13 && !blocked(p, q)).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); walk(S, q, pl, U.speed, dt); continue; } }
-    // 連線對戰：位子被先到的隊友站走了，就站在旁邊，不要一直在原地跑（單人的難度是照舊的走法調的，先不動）
-    if (S.pvp && gd < 5 && !blocked(q, g) && !q.to.relic && !q.to.cap && !q.to.wall && S.squads.some(o => o !== q && o.own === q.own && o.mode === 'hold' && dist(o, q) < 2.3 && dist(o, g) < gd && dist(o, g) < 2)) { q.mode = 'hold'; continue; }
-    if (walk(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold';
+    // 位子被先到的隊友站走了，就站在旁邊，不要一直在原地跑。單人的難度是照舊的走法調的，所以只改看起來的樣子，走法不動
+    const crowd = gd < 5 && !blocked(q, g) && !q.to.relic && !q.to.cap && !q.to.wall && S.squads.some(o => o !== q && o.own === q.own && o.mode === 'hold' && dist(o, q) < 2.3 && dist(o, g) < gd && dist(o, g) < 2); if (S.pvp && crowd) { q.mode = 'hold'; continue; }
+    if (walk(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold'; if (crowd && q.act === 'run') q.act = 'idle';
   }
   // --- 黑影：啃據點的火，也咬人 ---
   for (const m of S.shadows) {
