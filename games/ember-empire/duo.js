@@ -32,16 +32,18 @@ export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isAr
 const WHY = {
   nobroker: '配對服務沒有回應。先確認手機有網路，過幾分鐘再試一次。', noroom: '找不到這個房間。看一下房號有沒有打錯，還有對方的畫面是不是還停在房號那一頁。', full: '這個房間已經有人在玩了。', taken: '這個房號有人在用，再開一次就會換一個。',
   silent: '房間還在，但是對方的手機沒有回應。請對方讓遊戲停在房號那一頁、螢幕不要關，再試一次。',
-  blocked: '找到對方了，但是兩支手機接不通。', old: '兩支手機的遊戲版本不一樣。兩邊都重新整理網頁再試。',
+  blocked: '找到對方了，但是兩支手機接不通。', mine: '這支手機的遊戲是舊版。按下面更新，存檔不會不見。更新完再連一次。', his: '對方手機的遊戲是舊版。請他按「更新遊戲」，再重新連一次。',
 };
 
 // 接不通時該做什麼。這支是 Android 17 以上就直接說是它，不是的話提醒看另一支
 const ALLOW = '到手機的「設定」→「應用程式」→「Chrome」→「權限」→「鄰近裝置」，選「允許」，再把 Chrome 完全關掉重開';
 const steps = () => `<ol>${phone.denied ? '<li><b>這個網站的區域網路權限被關掉了。</b>點網址列左邊的圖示，打開「權限」，把區域網路改成允許。</li>' : ''}<li>${phone.android >= 17 ? `<b>最可能是這支手機擋住了。</b>${ALLOW}。` : `如果有一支是 <b>Android 17</b> 以上，${ALLOW}。`}用別的瀏覽器時，選那個瀏覽器。</li><li>兩支都關掉 VPN，確認連同一個 Wi-Fi，不要用訪客網路。</li></ol>`;
 
+const older = (a, b) => { const [x, y] = [a, b].map(v => String(v).split('.').map(Number)); return x[0] !== y[0] ? x[0] < y[0] : x[1] < y[1]; }; // 0.9 比 0.13 舊
+
 // G：main.js 給的東西 { version, pref, start, title, demo, toast, setPause, sound, ic, get S, get cine, get paused, get playing }
 export function createDuo(G) {
-  const D = { on: false, host: false }, el = $('duo'), box = el.firstElementChild; let L = null, view = '', why = '', fac = ['keep', 'bone'], map = 0, there = false, ready = false, mineReady = false, away = false, cut = false, ev = [], shots = [], wait = 0, live = false, lock = null, code = '';
+  const D = { on: false, host: false }, el = $('duo'), box = el.firstElementChild; let L = null, view = '', why = '', fac = ['keep', 'bone'], map = 0, there = false, ready = false, mineReady = false, away = false, cut = false, ev = [], shots = [], wait = 0, live = false, lock = null, code = '', news = '';
   const guest = () => D.on && !D.host, names = Object.keys(R.FACTION);
   const hash = v => { try { history.replaceState(null, '', location.pathname + location.search + (v ? '#r=' + v : '')); } catch { /* 沒差 */ } };
 
@@ -49,10 +51,10 @@ export function createDuo(G) {
   const seg = (id, list, now) => `<div class="seg" data-g="${id}">${list.map(([k, n, off]) => `<button data-v="${k}" class="${k == now ? 'on' : ''}" ${off ? 'disabled' : ''}>${n}</button>`).join('')}</div>`;
   function draw() {
     let h = ''; const back = '<button class="sec" data-k="back">回標題</button>', log = '<button class="sec" data-k="log">複製連線紀錄</button>';
-    if (view === 'menu') h = `<h2>跟家人連線玩</h2><p>一人一支手機或電腦，連同一個 Wi-Fi。一個人開房間，另一個人加入，誰開都可以。</p>${phone.android >= 17 && !G.pref.linked ? `<p class="tip">這支是 Android ${phone.android}，第一次玩要先${ALLOW}。不然會連不上。</p>` : ''}<button class="go" data-k="host">開房間</button><div class="join"><input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="四位數房號" aria-label="房號" value="${code}"><button data-k="join">加入</button></div>${back}`;
+    if (view === 'menu') h = `<h2>跟家人連線玩</h2><p>一人一支手機或電腦，連同一個 Wi-Fi。一個人開房間，另一個人加入，誰開都可以。</p>${news ? `<div class="tip">有新版 v${news}，要先更新才能和新版的人連線。存檔不會不見。<button data-k="update">更新遊戲</button></div>` : ''}${phone.android >= 17 && !G.pref.linked ? `<p class="tip">這支是 Android ${phone.android}，第一次玩要先${ALLOW}。不然會連不上。</p>` : ''}<button class="go" data-k="host">開房間</button><div class="join"><input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="四位數房號" aria-label="房號" value="${code}"><button data-k="join">加入</button></div>${back}`;
     else if (view === 'busy') h = `<h2>${why}</h2><p>通常幾秒鐘就好，最久半分鐘。兩支手機的螢幕都先不要關。</p>${back}`;
-    else if (view === 'fail') h = `<h2>沒有連上</h2><p>${WHY[why] || '連線中斷了。'}</p>${why === 'blocked' ? steps() : ''}<button class="go" data-k="again">再試一次</button>${log}${back}`;
-    else if (view === 'wait') h = `<h2>等對方加入</h2>${why ? `<p class="miss">剛才有人要加入，但是兩支手機接不通。</p>${steps()}` : ''}<div class="room">${code}</div><div id="qr"></div><p>另一支手機用相機掃這個圖，或打開遊戲按「跟家人連線玩」，輸入上面的房號。兩支都要連同一個 Wi-Fi，這一頁先不要關。</p>${why ? log : ''}${back}`;
+    else if (view === 'fail') h = `<h2>沒有連上</h2><p>${WHY[why] || '連線中斷了。'}</p>${why === 'blocked' ? steps() : ''}<button class="go" data-k="${why === 'mine' ? 'update">更新遊戲' : 'again">再試一次'}</button>${log}${back}`;
+    else if (view === 'wait') h = `<h2>等對方加入</h2>${why === 'old' ? '<p class="miss">剛才加入的手機是舊版。請他按「更新遊戲」，再用同一個房號加入。</p>' : why ? `<p class="miss">剛才有人要加入，但是兩支手機接不通。</p>${steps()}` : ''}<div class="room">${code}</div><div id="qr"></div><p>另一支手機用相機掃這個圖，或打開遊戲按「跟家人連線玩」，輸入上面的房號。兩支都要連同一個 Wi-Fi，這一頁先不要關。</p>${why === 'missed' ? log : ''}${back}`;
     else if (view === 'room') { const me = D.host ? 0 : 1, f = fac[me], o = fac[1 - me], P = R.POWER[f], X = R.POST[R.FACTION[f].post], U = R.UNIT['h' + f];
       h = `<h2>${L?.up ? '連上了' : '對方斷線了'}</h2><p>${L?.up ? `<span id="rtt">${speed()}</span>` : '等他連回來就能開始。'}</p><div class="pickrow"><span>你是</span>${seg('fac', names.map(k => [k, R.FACTION[k].n, k === o]), f)}<span>對方</span><b>${R.FACTION[o].n}</b><span>地圖</span>${D.host ? seg('map', R.MAPS.map((m, i) => [i, m.n]), map) : `<b>${R.MAPS[map].n}</b>`}</div><p class="about"><b>${U.n}</b>：${U.d}。<br><b>${X.n}</b>：${X.d}。<br><b>${P.n}</b>：${P.d}。</p>${D.host ? `<button class="go" data-k="start" ${L?.up && there ? '' : 'disabled'}>${there ? '點火開始' : '等對方準備好'}</button>` : '<p>等房主按開始。</p>'}${log}${back}`; }
     box.innerHTML = h; if (view === 'wait') qr();
@@ -76,7 +78,7 @@ export function createDuo(G) {
   function begin(S, rest) { R.useMap(S.map); live = true; L.locked = true; ev = []; shots = []; wait = 0; ready = mineReady = false; el.classList.remove('on'); G.start(S, rest); awake(); }
   function msg(m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'hi') { away = !!m.away; if (m.v !== G.version) { const l = L; D.on = false; l.close(); live = false; if (G.playing) G.title(); show('fail', 'old'); } }
+    if (m.t === 'hi') { away = !!m.away; if (m.v !== G.version) { const me = older(G.version, m.v); if (D.host && !live && !me) return L.kick(); const l = L; D.on = false; l.close(); live = false; if (G.playing) G.title(true); show('fail', me ? 'mine' : 'his'); } }
     else if (m.t === 'bye') { const was = live && G.playing && !G.S.over; D.quit(true); G.title(); G.toast('對方離開了' + (was ? '，這場就到這裡' : ''), 'bad'); }
     else if (m.t === 'pause') G.setPause(!!m.on, true); else if (m.t === 'away') away = !!m.on; else if (m.t === 'ready') ready = true;
     else if (D.host) {
@@ -113,13 +115,13 @@ export function createDuo(G) {
   el.onclick = async e => {
     const g = e.target.closest('[data-v]'), b = e.target.closest('[data-k]'); if (g && !g.disabled) { const v = g.dataset.v; if (g.parentNode.dataset.g === 'map') { map = +v; lobby(); } else if (D.host) { fac[0] = v; lobby(); } else { fac = [fac[0], v]; L.send({ t: 'pick', fac: v }); } scene(); return draw(); }
     if (!b || b.disabled) return; const k = b.dataset.k;
-    if (k === 'back') { D.quit(); G.title(); } else if (k === 'host') { code = String(1000 + Math.random() * 9000 | 0); open(true); }
+    if (k === 'back') { D.quit(); G.title(); } else if (k === 'update') { b.disabled = true; b.textContent = '更新中'; window.emberUpdate ? window.emberUpdate() : location.reload(); } else if (k === 'host') { code = String(1000 + Math.random() * 9000 | 0); open(true); }
     else if (k === 'join') { code = $('code').value.replace(/\D/g, ''); if (code.length !== 4) { $('code').focus(); return; } hash(code); open(false); } else if (k === 'again') { const h = L?.host; if (h === false) open(false); else show('menu'); }
     else if (k === 'log') { b.textContent = await G.copy(`餘燼帝國連線紀錄 v${G.version}（${D.host ? '房主' : '客人'}）\n${navigator.userAgent}\n${(L?.log || []).join('\n')}`) ? '複製好了，貼給我就行' : '這個瀏覽器不給複製'; }
     else if (k === 'start') { const S = R.newGame((Date.now() ^ Math.random() * 1e9) >>> 0, 1, { map, fac: [...fac], pvp: true }); L.send({ t: 'start', S: pack(S) }); begin(S, false); }
   };
   probe.then(() => { if (view === 'menu' && el.classList.contains('on') && phone.android >= 17 && !$('code').value) draw(); });
-  D.menu = () => { const m = /^#r=(\d{4})$/.exec(location.hash); if (m) code = m[1]; show('menu'); };
+  D.menu = () => { const m = /^#r=(\d{4})$/.exec(location.hash); if (m) code = m[1]; show('menu'); window.emberLatest?.().then(v => { if (v && older(G.version, v)) { news = v; if (view === 'menu' && !$('code').value || view === 'menu' && $('code').value === code) draw(); } }); }; // 遊戲開著很久沒關的話，這裡會發現有新版
   D.invited = () => /^#r=\d{4}$/.test(location.hash);
   return D;
 }
