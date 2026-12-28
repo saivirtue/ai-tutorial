@@ -49,7 +49,7 @@ python3 -m http.server 8000
 | 🎪 小夜市 | 純娛樂（動機來源） | 花貼紙玩打地鼠、射氣球、撈金魚、套圈圈，贏了拿獎品 🎁。鎚子（準心、網子）一直都在畫面上，**手舉到哪一排，那一排的地鼠通通打得到**；打滿星星就贏，時間到還差一點會自動加時。開著鏡頭時**四攤都能站遠一點用手玩**。**「學英文模式」**（攤位上方有開關，預設開）：打對的字母、射對的單字、撈字母拼單字、套對的圖。英文旁邊一定有圖、中文和注音，語音念完英文會接著念中文 |
 | 🏆 我的貼紙簿 | 收集的樂趣 | 手上的貼紙、夜市獎品、獎盃都在這；獎品集滿一整組就能**跟爸媽換 10 元** |
 
-大人玩的不放在小孩的首頁上，集中在 [`play/`](https://saivirtue.github.io/ai-tutorial/play/)（分享用的入口，預告片的 QR code 指到這裡，網址不要改）。也可以直接開：[`games/off-work/`](https://saivirtue.github.io/ai-tutorial/games/off-work/)（準時下班：一局一分鐘的跑酷）、[`games/forty-seven/`](https://saivirtue.github.io/ai-tutorial/games/forty-seven/)（第四十七個：冬天的村子，井底下傳來敲鐵聲，去認出那些忘了自己的人是誰）、[`games/ember-depths/`](https://saivirtue.github.io/ai-tutorial/games/ember-depths/)（餘燼地城）、[`games/ember-empire/`](https://saivirtue.github.io/ai-tutorial/games/ember-empire/)（餘燼帝國：點火蓋據點、切斷對方的火線，設計筆記在 `games/ember-empire/設計.md`）。
+大人玩的不放在小孩的首頁上，集中在 [`play/`](https://saivirtue.github.io/ai-tutorial/play/)（分享用的入口，預告片的 QR code 指到這裡，網址不要改）。也可以直接開：[`games/off-work/`](https://saivirtue.github.io/ai-tutorial/games/off-work/)（準時下班：一局一分鐘的跑酷）、[`games/earthfire-city/`](https://saivirtue.github.io/ai-tutorial/games/earthfire-city/)（地火城：往下挖，一間一間點亮地底下的城）、[`games/forty-seven/`](https://saivirtue.github.io/ai-tutorial/games/forty-seven/)（第四十七個：冬天的村子，井底下傳來敲鐵聲，去認出那些忘了自己的人是誰）、[`games/ember-depths/`](https://saivirtue.github.io/ai-tutorial/games/ember-depths/)（餘燼地城）、[`games/ember-empire/`](https://saivirtue.github.io/ai-tutorial/games/ember-empire/)（餘燼帝國：點火蓋據點、切斷對方的火線，設計筆記在 `games/ember-empire/設計.md`）。
 
 ### 📘 英文學習（配合學校單字表）
 
