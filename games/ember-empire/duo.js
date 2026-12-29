@@ -2,7 +2,7 @@
 // 房主每 0.1 秒把整個局面傳給客人；客人把局面「轉半圈、敵我對調」後再畫，所以兩邊都覺得自己是下方的 0 號，main.js 和 view.js 不用分誰是誰。
 import * as R from './rules.js';
 import { Link, phone, probe } from './net.js';
-import { assign } from './auto.js';
+import { assign, stance } from './auto.js';
 const $ = id => document.getElementById(id), SEND = .1, REST = 15000, LONG = 15000, KEEP = 'ember-duo', KEEP_T = 15 * 60000, fresh = n => typeof n === 'number' && isFinite(n);
 
 // ---------- 換邊：靠欄位名稱判斷，規則新增的欄位照同樣的命名就會自動換 ----------
@@ -23,10 +23,11 @@ const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeo
 const CHECK = {
   light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id), upgrade: ([id, k]) => isSite(id) && typeof k === 'string', buildWall: ([id]) => isSite(id),
   grow: ([k]) => ['long', 'temper', 'blaze', 'heir'].includes(k), usePower: () => true, order: ([ids, to], S) => Array.isArray(ids) && ids.length < 30 && isTo(to, S),
-  recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest)) && (!o.duty || ['home', 'job', 'stay'].includes(o.duty.k) && [-1, 0, 1].includes(o.duty.own) && fresh(o.duty.t))),
+  recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest)) && (!o.duty || !o.duty.site || isSite(o.duty.site)) && (!o.guard || fresh(o.guard.slot) && (isSite(o.guard.site) || fresh(o.guard.x) && fresh(o.guard.z)))),
+  stance: ([ids, v]) => Array.isArray(ids) && ids.length < 30 && ['patrol', 'guard'].includes(v),
 };
 // 下指令：派兵時順便記住是玩家交代的，巡邏才不會把人叫走（auto.js）
-const give = (S, own, k, a) => { const ok = R[k](S, own, ...a); if (k === 'order') assign(S, own, ...a); return ok; };
+const give = (S, own, k, a) => { if (k === 'stance') return stance(S, own, ...a); const ok = R[k](S, own, ...a); if (k === 'order') assign(S, own, ...a); return ok; };
 export function run(S, m) { try { return Object.hasOwn(CHECK, m.k) && Array.isArray(m.a) && CHECK[m.k](m.a, S) ? give(S, 1, m.k, m.a) : false; } catch { return false; } }
 
 const WHY = {
