@@ -92,6 +92,7 @@ export function createDuo(G) {
   // 重新整理、手機把網頁收掉再打開：記得剛才在哪一場，自動接回去。房主連局面一起記
   const forget = () => { try { sessionStorage.removeItem(KEEP); } catch { /* 沒差 */ } };
   function keep() { kept = Date.now(); if (G.S.over) return forget(); try { sessionStorage.setItem(KEEP, JSON.stringify({ v: G.version, at: kept, host: D.host, code, gid, who: L.guest, S: D.host ? { ...G.S, ev: [], shots: [] } : null })); } catch { /* 存不了就算了 */ } }
+  Object.defineProperty(D, 'gid', { get: () => gid }); // 這一場的編號，兩支手機相同，遊玩紀錄用它配對
   D.resume = () => {
     let k = null; try { k = JSON.parse(sessionStorage.getItem(KEEP)); } catch { /* 沒有 */ } if (!k || k.v !== G.version || !(Date.now() - k.at < KEEP_T)) return false; code = k.code; if (!k.host) { hash(code); open(false); return true; }
     open(true); fac = k.S.fac; map = k.S.map; gid = k.gid; L.ever = true; L.guest = k.who; begin(k.S, true); cut = true; return true;
