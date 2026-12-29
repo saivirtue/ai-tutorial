@@ -4,9 +4,9 @@ const disk = (max = Infinity) => { const m = new Map(), used = () => [...m].redu
 let clock = 1000, wall = 1e12; Date.now = () => wall; const st = { t: 0, sel: [], cam: { x: 0, z: 0, q: 1 } }, make = d => createLog({ version: '9', ls: () => d, state: () => st, now: () => clock });
 const tap = (L, x, y, what, did, map) => { clock += 1500; L.down(x, y, what, map); clock += 80; L.up(false); if (did) L.did(did); };
 { // 每一下都記得到
-  const d = disk(), L = make(d); st.t = 65; L.begin('a', '測試'); st.sel = [1, 3]; tap(L, 100, 200, undefined, '派 1,3 號去打 m', { x: 1.23, z: -4 }); st.sel = []; tap(L, 50, 60, '巡邏'); tap(L, 9, 9, undefined, '', { x: 0, z: 0 });
+  const d = disk(), L = make(d); st.t = 65; L.begin('a', '測試'); st.sel = [1, 3]; tap(L, 100, 200, undefined, '派 1,3 號去打 m', { x: 1.23, z: -4 }); st.sel = []; tap(L, 50, 60, '巡邏'); tap(L, 50, 60, '關閉'); L.ran(); tap(L, 9, 9, undefined, '', { x: 0, z: 0 });
   clock += 12000; tap(L, 300, 500, '收回', '收回命令'); clock += 100; L.down(300, 500, '收回'); clock += 700; L.up(false); for (let i = 0; i < 3; i++) { clock += 2000; L.down(10, 10, undefined, { x: 0, z: 0 }); st.cam.x += 5; clock += 100; L.up(true); } L.save();
-  const T = L.text(L.list()[0]); assert.match(T, /1:05 點\(100,200\) 地\(1\.2,-4\) 選1,3 鏡頭\(0,0\)x1 → 派 1,3 號去打 m/); assert.match(T, /按「巡邏」/); assert.match(T, /點\(9,9\) 地\(0,0\) → 沒反應/); assert.match(T, /停14秒 → 收回命令/); assert.match(T, /長按「收回」.*隔0\.1秒連點/); assert.match(T, /拖地圖.*鏡頭\(15,0\)x1（連續 3 次）/);
+  const T = L.text(L.list()[0]); assert.match(T, /1:05 點\(100,200\) 地\(1\.2,-4\) 選1,3 鏡頭\(0,0\)x1 → 派 1,3 號去打 m/); assert.match(T, /按「巡邏」.*→ 沒收到點擊/); assert.match(T, /按「關閉」.*→ 有執行/); assert.match(T, /點\(9,9\) 地\(0,0\) → 沒反應/); assert.match(T, /停14秒 → 收回命令/); assert.match(T, /長按「收回」.*隔0\.1秒連點/); assert.match(T, /拖地圖.*鏡頭\(15,0\)x1（連續 3 次）/);
   const L2 = make(d); L2.begin('a', '測試'); assert.match(L2.text(L2.cur), /派 1,3 號[^]*接回這場/); // 重新整理後接回同一場
   L2.end('獲勝'); L2.line('結束後不再記'); assert.ok(!L2.text(L2.cur).includes('結束後')); L2.shared('a'); assert.equal(make(d).list()[0].shared, true);
 }

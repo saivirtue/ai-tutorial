@@ -3,8 +3,9 @@
 // 空間：每場一把鑰匙，場數和總量都有上限，滿了先刪最舊的。存不進去就只留在記憶體，絕不影響遊戲，也不擠掉「繼續上一場」。
 const PRE = 'ember-log-';
 export const KEEP = 8, ONE = 120000, ALL = 500000, PASTE = 24000; // 最多幾場；一場、全部、貼上時最多幾個字（一個字佔 2 位元組，全部約 1 MB）
+const NOBTN = ['空白處', '沒有作用的地方', '小地圖'];
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, r1 = v => Math.round(v * 10) / 10 || 0, clip = (s, n) => s.length > n ? s.slice(0, n) + '…' : s;
-const LEGEND = `格式：遊戲時間　動作(螢幕x,y)　地(地圖x,z)　選＝當時選了幾號隊（★是英雄）　鏡頭(x,z)x縮放，有變才寫　停N秒／隔N秒＝和上一下隔多久（真實時間）　→ 遊戲怎麼理解
+const LEGEND = `格式：遊戲時間　動作(螢幕x,y)　地(地圖x,z)　選＝當時選了幾號隊（★是英雄）　鏡頭(x,z)x縮放，有變才寫　停N秒／隔N秒＝和上一下隔多久（真實時間）　→ 遊戲怎麼理解；「沒收到點擊」＝手指按了，瀏覽器卻沒通知遊戲
 沒有「點／按／拖」的行是遊戲自己發生的事；「提示」是畫面跳出來的規則說明。地圖 z 越小越靠近對方；據點代號小寫 h 是自己的大篝火、大寫 H 是對方的。連線時兩邊都把自己當下方，對照時座標正負相反、代號大小寫對調。`;
 
 // ls＝localStorage；state()＝{ t, sel:[號碼], cam:{x,z,q} }；now＝真實時間（毫秒）
@@ -26,7 +27,7 @@ export function createLog({ version, ls, state, now = () => performance.now() })
   // 一下點擊：按下時先占好位置，放開後才知道結果，所以先放物件，存檔時才變成文字
   function show(a) {
     if (typeof a === 'string') return a; const n = a.n > 1 ? `（連續 ${a.n} 次）` : '';
-    return `${a.t} ${a.kind}${a.what ? `「${a.what}」` : ''}${a.at}${a.map}${a.sel}${a.cam}${a.gap}${n}${a.res.length ? ' → ' + a.res.join('；') : a.kind === '點' ? ' → 沒反應' : ''}`;
+    return `${a.t} ${a.kind}${a.what ? `「${a.what}」` : ''}${a.at}${a.map}${a.sel}${a.cam}${a.gap}${n}${a.res.length ? ' → ' + a.res.join('；') : a.kind === '點' ? ' → 沒反應' : a.kind.endsWith('按') && !NOBTN.includes(a.what) ? ' → 沒收到點擊' : ''}`;
   }
   const camNow = () => { const c = state().cam, k = ` 鏡頭(${Math.round(c.x)},${Math.round(c.z)})x${r1(c.q)}`; if (k === cam) return ''; cam = k; return k; };
   const L = {
@@ -47,6 +48,7 @@ export function createLog({ version, ls, state, now = () => performance.now() })
       } else if (t - act.from > 450) act.kind = act.kind === '點' ? '長按地圖' : '長按';
     },
     did(t) { if (act && (!act.up || now() - act.up < 400)) { act.res.push(t); dirty = true; size += t.length; } else line('（鍵盤或自動）' + t); }, // 遊戲怎麼理解剛才那一下
+    ran() { if (act && !act.res.length && (!act.up || now() - act.up < 400)) { act.res.push('有執行'); dirty = true; } }, // 按鈕有反應，但沒有別的好說
     end(t) { if (!cur || cur.end) return; act = null; cur.dur = state().t; cur.end = t; dirty = true; L.save(); },
     save() { if (!cur || !dirty) return; if (!cur.end) cur.dur = state().t; dirty = false; try { L.ok = put(cur); } catch { L.ok = false; } },
     list: () => keys().map(get).filter(r => r?.id && Array.isArray(r.L)).sort((a, b) => b.at - a.at),
