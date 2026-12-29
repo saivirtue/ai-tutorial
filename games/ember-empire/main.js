@@ -6,7 +6,7 @@ import { newMind, think, MOODS } from './ai.js';
 import { patrol, assign, isAuto, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
-const $ = id => document.getElementById(id), VERSION = '0.21';
+const $ = id => document.getElementById(id), VERSION = '0.22';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -67,9 +67,9 @@ function setPause(p, quiet) { if (!quiet && duo.on) return p !== paused && duo.p
 // ---------- 事件：提示、泡泡、聲音、紀錄 ----------
 // 訊息底下剛好蓋著人或據點時，點到的算底下那個
 function toast(t, kind = '', at) { const b = document.createElement('button'); b.className = kind; b.textContent = t; if (!at) b.style.pointerEvents = 'none'; else b.onclick = e => { const h = playing && !S.over && hit(e.clientX, e.clientY); if (h && (h.c || h.q || h.e || h.s)) return tap(e.clientX, e.clientY); V.at.x = at.x; V.at.z = at.z + 4; }; $('log').append(b); toasts.push({ b, t: 5.5 }); while (toasts.length > (W < 760 ? 2 : 3)) toasts.shift().b.remove(); }
-const LINE = { retreat: ['先退一下！', '撐不住了，回火邊', '活著才有下一次'], back: ['我好了，再來', '暖和多了'], chase: ['別跑！', '追上去！', '一個都別放過'], help: ['撐住，我來了！', '有人在打他們！'], greed: ['地上那個，我要', '別浪費了'], patrol: ['這邊沒事了，我去巡邏'], scout: ['我去看看他們在幹嘛'] };
-const LINEO = { chase: ['吼！追！'], retreat: ['痛！退！'], back: ['再打！'], help: ['吼——！'], greed: ['我的！'], patrol: ['沒架打，走走'], scout: ['去偷看！'] }, talk = q => q.fac === 'orc' ? LINEO : q.fac === 'bone' ? LINE1 : LINE;
-const LINE1 = { chase: ['喀喀喀！'], retreat: ['火……'], back: ['喀。'], help: ['喀喀！'], greed: ['亮亮的……'], patrol: ['喀，巡邏'], scout: ['喀……偷看'] }, any = a => a[Math.random() * a.length | 0];
+const LINE = { retreat: ['先退一下！', '撐不住了，回火邊', '活著才有下一次'], back: ['我好了，再來', '暖和多了'], chase: ['別跑！', '追上去！', '一個都別放過'], help: ['撐住，我來了！', '有人在打他們！'], greed: ['地上那個，我要', '別浪費了'], patrol: ['這邊沒事了，我去巡邏'], next: ['下一座！', '順路，再來一座'], bring: ['我帶水過去！'], scout: ['我去看看他們在幹嘛'] };
+const LINEO = { chase: ['吼！追！'], retreat: ['痛！退！'], back: ['再打！'], help: ['吼——！'], greed: ['我的！'], patrol: ['沒架打，走走'], next: ['還沒搶夠！'], bring: ['水來了！'], scout: ['去偷看！'] }, talk = q => q.fac === 'orc' ? LINEO : q.fac === 'bone' ? LINE1 : LINE;
+const LINE1 = { chase: ['喀喀喀！'], retreat: ['火……'], back: ['喀。'], help: ['喀喀！'], greed: ['亮亮的……'], patrol: ['喀，巡邏'], next: ['喀，下一座'], bring: ['水……喀'], scout: ['喀……偷看'] }, any = a => a[Math.random() * a.length | 0];
 function events() {
   duo.tap(S);
   const list = S.ev; S.ev = []; for (const e of list) try { // 先清空：有一件出錯也不會每一格都卡在同一件
@@ -100,13 +100,15 @@ function events() {
       case 'dawn': sound.jing('dawn', .8); toast('天亮了', 'good'); break;
       case 'grow': sound.play('power1', .5); if (mine) { rec('開始升級：' + R.AGE[e.age].opts[e.opt][0]); toast('火暗下來了，守住這一段', 'night'); } else { toast(`${foeN()}的火變暗了，現在正好打過去！`, 'good', R.site(S, 'H')); rec(foeN() + '開始升級'); } break;
       case 'age': if (mine) { sound.jing('age', .9); toast(`火變成${R.AGE[e.age].n}了`, 'good'); V.burst(0, 3, homeZ(), 40, FIRE[S.fac[0]][e.age], 9, .5); if (e.age === 2) toast('靠近地圖中央的瞭望塔，可以改建成大燈塔了', 'good'); } else sound.play('power1', .5), toast(`${foeN()}的火變亮了`, 'bad'); rec(`${mine ? '我方' : foeN()}升到第 ${e.age + 1} 階`); break;
+      case 'next': if (mine) { toast(`順路再打${place(s)}。不想打就點隊伍改派`, 'good', s); rec(`自己接著打 ${s.id}`); } break;
+      case 'nosnuff': if (mine) { toast(`沒有熄火隊，滅不了${foeN()}的${place(s)}，先回來了。去大篝火練一隊`, 'bad', s); rec(`沒熄火隊，從 ${s.id} 撤回`); } break;
       case 'spy': if (mine) { const [n, d] = R.AGE[e.age].opts[e.opt]; toast(`看清楚了，${foeN()}選了「${n}」：${d}`, 'bad', R.site(S, 'H')); rec(`偵察到${foeN()}的${n}`); } break;
       case 'spy2': if (mine) { toast(`${foeN()}快要升級了。等他們的火一變暗，就打過去`, 'good', R.site(S, 'H')); rec(`偵察到${foeN()}快升級`); } break;
       case 'carry': if (mine && q) toast(`${who(q)}扛起古老火種，正往家裡搬`, 'good', q); else toast(`${foeN()}搬走了一顆古老火種`, 'bad', q); rec((mine ? '我方' : foeN()) + '扛起火種'); break;
       case 'relic': mine ? sound.jing('relic', .85) : sound.play('power1', .5); toast(mine ? '古老火種到家了，會一直產出餘燼' : `${foeN()}把古老火種搬回家了`, mine ? 'good' : 'bad'); rec((mine ? '我方' : foeN()) + '火種到家'); break;
       case 'drop': toast('古老火種掉在地上了', ''); break;
       case 'pick': if (mine) { sound.play('coins0', .3); bubbles.push({ x: e.x, z: e.z, txt: `+${e.n} 餘燼`, t: 1.6, up: 1 }); } break;
-      case 'chat': if (q && (e.own === 0 || R.visible(S, q))) bubbles = bubbles.filter(b => b.id !== q.id).concat({ id: q.id, txt: any(talk(q)[e.k]), t: 2.8 }); if (mine && q) rec(`${q.name}（${R.TRAIT[q.trait].n}）自己決定：${{ retreat: '撤退', back: '歸隊', chase: '追擊', help: '去幫忙', greed: '去撿餘燼', patrol: '去巡邏', scout: '去偵察' }[e.k]}`); break;
+      case 'chat': if (q && (e.own === 0 || R.visible(S, q))) bubbles = bubbles.filter(b => b.id !== q.id).concat({ id: q.id, txt: any(talk(q)[e.k]), t: 2.8 }); if (mine && q) rec(`${q.name}（${R.TRAIT[q.trait].n}）自己決定：${{ retreat: '撤退', back: '歸隊', chase: '追擊', help: '去幫忙', greed: '去撿餘燼', patrol: '去巡邏', scout: '去偵察', next: '打下一座', bring: '去滅火' }[e.k]}`); break;
       case 'die': sound.play(mine ? 'thud0' : 'bone0', .5); if (R.UNIT[e.k].hero) { sound.jing(mine ? 'lost' : 'join', .8); toast(mine ? `${e.name}倒下了，${R.HERO_BACK} 秒後回來` : `打倒${e.name}了！他們暫時用不了${R.POWER[S.fac[1]].n}`, mine ? 'bad' : 'good', e); if (mine) { ui.sel.delete(e.id); if (!ui.sel.size) unsel(); } rec(`${e.name}倒下`); } else if (mine) { toast(`${who(e)}那隊沒了`, 'bad', e); ui.sel.delete(e.id); if (!ui.sel.size) unsel(); rec(`${e.name}（${R.UNIT[e.k].n}）倒下`); } break;
       case 'power': { const P = R.POWER[e.f], at = { own: e.own }; sound.play(e.f === 'bone' ? 'doom0' : 'power1', .7); if (R.visible(S, { ...at, own: e.own, x: e.x, z: e.z }) || mine) { V.burst(e.x, 3, e.z, 40, FIRE[e.f][1], 9, .5); V.wave(e.x, e.z, 34, FIRE[e.f][1], 1.4); V.shake = .5; } bubbles.push({ id: R.hero(S, e.own)?.id, txt: P.n + '！', t: 2.8 }); toast(mine ? `${P.n}！${{ keep: '所有的火都旺起來了', bone: '對手的火光縮小了，快打過去', orc: '每一隊都扛起火來了' }[e.f]}` : `${foeN()}用了${P.n}：${{ keep: '他們的火現在很難滅', bone: '你的火光縮小了，先把人叫回來', orc: '他們帶著火衝過來了' }[e.f]}`, mine ? 'good' : 'bad'); rec(`${mine ? '我方' : foeN()}用${P.n}`); break; }
       case 'smash': if (R.visible(S, { own: e.own, x: e.x, z: e.z })) { V.wave(e.x, e.z, 4.5, 0xff8ac0, .35); V.burst(e.x, .4, e.z, 5, 0xc8a090, 4, .3); } break;
@@ -267,15 +269,19 @@ const up = e => { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); if
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { zoomTo = 0; V.zoom = Math.min(FAR(), Math.max(.6, V.zoom * (1 + e.deltaY * .001))); }, { passive: true });
 const near = (L, x, y, r, h) => { let b = null, d = r; for (const o of L) { const p = V.proj(o.x, h(o), o.z), k = Math.hypot(p.x - x, p.y - y); if (k < d) { d = k; b = o; } } return b && { o: b, d }; };
-const things = (x, y) => [near(S.sites, x, y, 52, o => o.type === 'home' ? 2.2 : 1), near(S.relics.filter(r => r.home < 0 && !r.by), x, y, 40, () => 1), near(S.caps, x, y, 40, () => 1.2)];
+// 據點：按在房子的任何一塊都算。房子蓋在火堆後面，畫面上比火堆高出一大截，只看火堆的位置會有一半按不到。p＝離火堆多遠
+function nearSite(x, y) { let b = null; for (const o of S.sites) { const c = V.proj(o.x, o.type === 'home' ? 2.2 : 1, o.z), p = Math.hypot(c.x - x, c.y - y), r = V.box(o), k = r ? Math.hypot(Math.max(0, r.l - x, x - r.r), Math.max(0, r.t - y, y - r.b)) + 12 : 99, d = Math.min(p, k); if (d < (p < 52 ? 52 : 30) && (!b || d < b.d || d === b.d && p < b.p)) b = { o, d, p }; } return b; }
+const things = (x, y) => [nearSite(x, y), near(S.relics.filter(r => r.home < 0 && !r.by), x, y, 40, () => 1), near(S.caps, x, y, 40, () => 1.2)];
 // 已經選了人時，這一點會派去哪裡。自己的別隊不算目標：下令時絕不會改到選了誰
-function aim(x, y) { const [s, r, c] = things(x, y), g0 = V.pick(x, y), wl = S.walls.map(w => ({ w, d: w.own === 1 && w.busy <= 0 ? closest(w, g0).d : 9 })).sort((a, b) => a.d - b.d)[0]; if (wl && wl.d < 1.5 && !(c && c.d < 26) && !(s && s.d < 26)) return { to: { wall: wl.w.id }, at: closest(wl.w, g0), foe: 1 }; if (c && (!s || c.d < s.d) && (!r || c.d < r.d)) return { to: { cap: c.o.id }, at: c.o, solo: 1 }; if (r && (!s || r.d < s.d)) return { to: { relic: r.o.id }, at: r.o, solo: 1 }; if (s) return { to: { site: s.o.id }, at: s.o, foe: s.o.own === 1 }; const g = V.pick(x, y); return { to: g, at: g }; }
+function aim(x, y) { const [s, r, c] = things(x, y), g0 = V.pick(x, y), wl = S.walls.map(w => ({ w, d: w.own === 1 && w.busy <= 0 ? closest(w, g0).d : 9 })).sort((a, b) => a.d - b.d)[0]; if (wl && wl.d < 1.5 && !(c && c.d < 26) && !(s && s.d < 26)) return { to: { wall: wl.w.id }, at: closest(wl.w, g0), foe: 1 }; if (c && (!s || c.d < s.d) && (!r || c.d < r.d)) return { to: { cap: c.o.id }, at: c.o, solo: 1 }; if (r && (!s || r.d < s.d)) return { to: { relic: r.o.id }, at: r.o, solo: 1 }; if (s) return { to: { site: s.o.id }, at: s.o, foe: s.o.own === 1 }; 
+  const e = near(S.squads.filter(q => q.own === 1 && R.visible(S, q)), x, y, 34, () => 1.8), t = e && S.sites.filter(s => s.own === 1 && R.dist(s, e.o) < 12).sort((a, b) => R.dist(a, e.o) - R.dist(b, e.o))[0]; if (t) return { to: { site: t.id }, at: t, foe: 1 }; // 點到守軍＝打他守的那座
+  const g = V.pick(x, y); return { to: g, at: g }; }
 const covered = y => y > $('chips').getBoundingClientRect().top - 5; // 按鈕之間的縫：不要變成對後面的地圖下令
 // 沒選人時，這一點點到的是誰。直接按在徽章上就是那一個；否則看腳下：跪下的人先（他會走），再來是自己人，敵人不能蓋過據點
 function hit(x, y) {
   const mine = mySq(), foes = S.squads.filter(o => o.own === 1 && R.visible(S, o)); let b = null, bd = 24;
   for (const [k, L] of [['c', S.caps], ['q', mine], ['e', foes]]) for (const o of L) { const p = ui.pos.get(o.id), d = p ? Math.hypot(p.x - x, p.y - y) + (k === 'e' ? 5 : 0) : 99; if (d < bd) { bd = d; b = { [k]: o }; } }
-  const [s, r, c] = things(x, y); if (b && !(b.e && s && s.d < 14)) return b; const q = near(mine, x, y, 40, () => 1.2), e = near(foes, x, y, 40, () => 1.2), sd = s ? s.d : 99;
+  const [s, r, c] = things(x, y); if (b && !(b.e && s && s.d < 14 && bd > 13)) return b; const q = near(mine, x, y, 40, () => 1.2), e = near(foes, x, y, 40, () => 1.2), sd = s ? s.o.own === 0 ? s.p : s.d : 99; // 自己的據點旁常站著自己人，照舊看離火堆多遠，才點得到人
   if (c && c.d < sd && (!q || c.d < 26 || c.d < q.d)) return { c: c.o }; if (q && q.d < sd * .8) return { q: q.o }; if (r && r.d < sd) return { r: r.o }; if (s && (sd < 34 || !e || e.d > sd * .5)) return { s }; return e ? { e: e.o } : { s };
 }
 function tap(x, y) {

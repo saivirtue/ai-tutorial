@@ -255,6 +255,10 @@ export class View {
   camera(dt = 0) { const A = this.at, wide = this.cam.aspect > 1, z = this.zoom, fk = Math.max(1, z / 1.4); this.scene.fog.near = 60 * fk; this.scene.fog.far = 130 * fk; A.x = cl(A.x, -R.W * .72, R.W * .72); A.z = cl(A.z, -R.H + 6, R.H + 1); const D = (wide ? 44 : 53) * z; this.shake = Math.max(0, this.shake - dt); const sh = this.shake * .5; this.cam.position.set(A.x + (Math.random() - .5) * sh, D * .8, A.z + D * .6); this.cam.lookAt(A.x, 0, A.z); this.cam.updateMatrixWorld(); }
   resize(w, h) { this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.q])); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 40 : 38; this.cam.updateProjectionMatrix(); }
   proj(x, y, z) { const v = this._p ||= V(); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
+  box(s) { // 據點的房子在畫面上的範圍
+    const m = this.sites[s.id]?.m; if (!m) return null; const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const { min: a, max: b } = g.boundingBox, r = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
+    for (const x of [a.x, b.x]) for (const y of [0, b.y]) for (const z of [a.z, b.z]) { const p = this.proj(s.x + x, y, s.z + z); r.l = Math.min(r.l, p.x); r.r = Math.max(r.r, p.x); r.t = Math.min(r.t, p.y); r.b = Math.max(r.b, p.y); } return r;
+  }
   on(x, z) { const p = this.proj(x, 1, z); return p.x > -60 && p.x < this.w + 60 && p.y > -60 && p.y < this.h + 80; }
   pick(sx, sy) { const v = V(sx / this.w * 2 - 1, 1 - sy / this.h * 2, .5).unproject(this.cam).sub(this.cam.position), k = -this.cam.position.y / v.y; return { x: this.cam.position.x + v.x * k, z: this.cam.position.z + v.z * k }; }
 }
