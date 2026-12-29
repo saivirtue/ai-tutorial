@@ -236,13 +236,20 @@ export function usePower(S, own) {
   if (f === 'keep') for (const s of lit(S, own)) s.fire = Math.min(fireMax(S, s), s.fire + fireMax(S, s) * 0.5);
   const h = hero(S, own); say(S, 'power', { own, f, x: h.x, z: h.z }); return true;
 }
+// 打敵人的據點時每隊站不同的位置，熄火隊先挑。不然晚到的熄火隊會被先到的隊友擋在外面，搆不到火，就一直站著
+function seats(S, own, L, id) {
+  const used = new Set(S.squads.filter(q => q.own === own && q.hp > 0 && !L.includes(q) && q.to.site === id).map(q => q.slot)), M = new Map(); if (L.some(isHero)) used.add(4);
+  for (const q of L) if (isHero(q)) M.set(q, 4); for (const q of [...L].sort((a, b) => (b.k === 'snuff') - (a.k === 'snuff'))) if (!M.has(q)) { let k = L.indexOf(q) + 1; if (used.has(k) || k > 8) k = [1, 2, 3, 4, 5, 6, 7, 8].find(j => !used.has(j)) || k; used.add(k); M.set(q, k); }
+  return M;
+}
 // 出兵：to＝{site} 或 {x,z} 或 {relic} 或 {cap}（去勸降，或去接回自己人）
 export function order(S, own, ids, to) {
   const L = S.squads.filter(q => q.own === own && ids.includes(q.id)); if (!L.length) return;
   const sp = Math.min(...L.map(q => UNIT[q.k].speed)), n = L.length;
+  const seat = to.site && site(S, to.site).own === 1 - own ? seats(S, own, L, to.site) : null;
   L.forEach((q, i) => {
     q.to = to.site ? { site: to.site } : to.relic ? { relic: to.relic } : to.cap ? { cap: to.cap } : to.wall ? { wall: to.wall } : { x: cl(to.x, -W, W), z: cl(to.z, -H, H) };
-    q.slot = isHero(q) && to.site ? 4 : n === 1 && !to.site ? 0 : i + 1; q.sp = sp; q.obey = 5; q.mode = 'go'; q.rest = false;
+    q.slot = isHero(q) && to.site ? 4 : n === 1 && !to.site ? 0 : i + 1; if (seat?.has(q)) q.slot = seat.get(q); q.sp = sp; q.obey = 5; q.mode = 'go'; q.rest = false;
   });
 }
 
