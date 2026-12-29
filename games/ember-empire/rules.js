@@ -65,7 +65,7 @@ export const AGE = [
 export const GROW_T = 24; // 升級時火變暗的時間
 export const TRAIT = {
   hot: { n: '衝動', d: '打得兇，但會追過頭' },
-  careful: { n: '謹慎', d: '快撐不住時會自己退回火邊' },
+  careful: { n: '謹慎', d: '快撐不住時會自己退回火邊，駐守時不會' },
   kind: { n: '護短', d: '看到隊友被打會跑去幫忙' },
   lead: { n: '英雄', d: '全軍的招式由他施放' },
   greedy: { n: '愛撿', d: '看到地上的餘燼就想撿，撿得也比較多' },
@@ -254,7 +254,7 @@ export function order(S, own, ids, to) {
 }
 
 // 收回剛下的命令：L 是下令前記下來的樣子
-export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest, duty: o.duty ? { k: o.duty.k, own: o.duty.own, t: o.duty.t } : null }); } }
+export function recall(S, own, L) { for (const o of L) { const q = squad(S, o.id); if (q && q.own === own && !(o.to.cap && !S.caps.some(c => c.id === o.to.cap))) Object.assign(q, { to: o.to, slot: o.slot, sp: o.sp, obey: o.obey, mode: o.mode, rest: o.rest, tail: null, duty: o.duty ? { k: 'job', site: o.duty.site || null, t: S.t } : null, guard: o.guard ? { ...(o.guard.site ? { site: o.guard.site } : { x: cl(o.guard.x, -W, W), z: cl(o.guard.z, -H, H) }), slot: o.guard.slot, t: S.t } : null }); } }
 
 // ---------- 模擬 ----------
 const maxHp = (S, own, k, vet) => Math.round(UNIT[k].hp * (1 + 0.12 * S.side[own].age) * (vet ? 1.2 : 1));
@@ -292,6 +292,8 @@ function walk(S, q, g, sp, dt) { // 隊伍走路：遇到對方的牆會繞，�
   if (inWoods(q)) sp *= 0.75; const n = nav(S, q, g); if (n.w) { hitWall(S, q, n.w, has(S, q.own, 'temper') ? 1.25 : 1); return false; }
   const done = move(S, q, n.p, sp, dt); return done && n.p === g;
 }
+// 玩家派一群人去打時，熄火隊走在同行的人後面，等他們到了才上前。同行的人都倒下或改派了就不等
+const trailing = (S, q, s) => { if (!q.tail || s.own !== 1 - q.own) return false; const L = S.squads.filter(o => q.tail.includes(o.id) && o.own === q.own && o.hp > 0 && !o.rest && o.to.site === s.id); if (!L.length) return false; const d = Math.min(...L.map(o => dist(o, s))); return d > 9 && dist(q, s) < d + 5; };
 export function step(S, dt) {
   if (S.over) return; S.t += dt;
   const c = S.cyc;
@@ -367,7 +369,8 @@ export function step(S, dt) {
     // 休息：在自己的火邊回血
     if (nd > 7 && inLight(S, q.own, q)) q.hp = Math.min(q.max, q.hp + 3.2 * (q.hp < q.max && S.sites.some(s => s.own === q.own && s.fire > 0 && up(s, 'armory') && dist(s, q) < MEND_R) ? 3 : 1) * dt);
     if (q.rest) { if (q.hp >= q.max * 0.95) { q.rest = false; chat(S, q, 'back'); } else { if (walk(S, q, g, U.speed * 1.1, dt) && near && nd < rg) attack(S, q, near); continue; } }
-    if (tr === 'careful' && q.obey <= 0 && q.hp < q.max * 0.35 && nd < 9) {
+    const post = q.guard && !q.duty; // 駐守：不追遠、不擅自離開（auto.js）
+    if (tr === 'careful' && !post && q.obey <= 0 && q.hp < q.max * 0.35 && nd < 9) {
       const b = lit(S, q.own).filter(s => !S.squads.some(e => e.own !== q.own && dist(e, s) < 7)).sort((a, b) => dist(a, q) - dist(b, q))[0];
       if (b) { q.rest = b.id; chat(S, q, 'retreat'); continue; }
     }
@@ -380,20 +383,20 @@ export function step(S, dt) {
     if (U.quench && q.to.site) {
       const s = site(S, q.to.site);
       if (s.own === 1 - q.own && s.fire > 0 && dist(q, s) < 4.6) { const m = S.side[s.own].grow > 0 || s.type === 'beacon' ? 1.5 : 1; s.fire -= U.quench * m * ward(S, s) * dt * (0.4 + 0.6 * q.hp / q.max); if (S.t - s.hurt > 6) say(S, 'quench', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.act = 'cast'; q.face = Math.atan2(s.x - q.x, s.z - q.z); q.mode = 'hold'; continue; }
-      if (q.mode === 'go') { walk(S, q, g, sp, dt); if (gd < 0.6) q.mode = 'hold'; continue; }
+      if (q.mode === 'go') { if (trailing(S, q, s)) continue; walk(S, q, g, sp, dt); if (gd < 0.6) q.mode = 'hold'; continue; }
     }
     // 打得到就打；追不追看個性
-    const aggro = U.quench ? 3 : q.mode === 'go' && q.obey > 0 ? rg : tr === 'hot' ? 11 : Math.max(7.5, rg), leash = tr === 'hot' ? 17 : 8.5;
+    const aggro = U.quench ? 3 : q.mode === 'go' && q.obey > 0 ? rg : tr === 'hot' ? 11 : Math.max(7.5, rg), leash = tr === 'hot' ? post ? 9 : 17 : 8.5;
     if (near && nd < aggro && (q.mode === 'go' || dist(near, g) < leash || (rg > U.range && nd <= rg))) {
       q.foe = near.id; if (tr === 'hot' && dist(near, g) > 9 && q.mode !== 'go') chat(S, q, 'chase');
       if (nd <= rg) attack(S, q, near); else walk(S, q, near, U.speed * (q.own === 1 || S.pvp ? 1 : 1.05), dt); continue;
     }
     if (q.to.wall) { const w = S.walls.find(w => w.id === q.to.wall); if (w && w.own !== q.own && gd < Math.min(U.range, 5)) { hitWall(S, q, w, has(S, q.own, 'temper') ? 1.25 : 1); continue; } }
     if (tr === 'kind' && q.mode === 'hold' && q.obey <= 0) { // 去幫附近被打的隊友
-      const f = S.squads.find(o => o.own === q.own && o !== q && S.t - (o.hurt ?? -9) < 1.5 && dist(o, q) < 15 && dist(o, q) > 5 && !blocked(o, q));
+      const f = S.squads.find(o => o.own === q.own && o !== q && S.t - (o.hurt ?? -9) < 1.5 && dist(o, q) < 15 && dist(o, q) > 5 && !(post && dist(o, g) > 9) && !blocked(o, q));
       if (f) { chat(S, q, 'help'); walk(S, q, f, U.speed, dt); continue; }
     }
-    if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13 && !blocked(p, q)).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); walk(S, q, pl, U.speed, dt); continue; } }
+    if (tr === 'greedy' && q.obey <= 0 && nd > 9) { const pl = S.piles.filter(p => dist(p, q) < 13 && !(post && dist(p, g) > 6) && !blocked(p, q)).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (pl) { chat(S, q, 'greed'); walk(S, q, pl, U.speed, dt); continue; } }
     // 位子被先到的隊友站走了，就站在旁邊，不要一直在原地跑。單人的難度是照舊的走法調的，所以只改看起來的樣子，走法不動
     const crowd = gd < 5 && !blocked(q, g) && !q.to.relic && !q.to.cap && !q.to.wall && S.squads.some(o => o !== q && o.own === q.own && o.mode === 'hold' && dist(o, q) < 2.3 && dist(o, g) < gd && dist(o, g) < 2); if (S.pvp && crowd) { q.mode = 'hold'; continue; }
     if (walk(S, q, g, sp, dt) || gd < 0.5) q.mode = 'hold'; if (crowd && q.act === 'run') q.act = 'idle';

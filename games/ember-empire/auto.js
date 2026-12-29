@@ -1,26 +1,45 @@
 // 沒派工作的隊伍自己會做的事：新兵集合、巡邏、守據點、養傷、偵察。用跟玩家一樣的指令下令，不碰規則。
-// q.duty＝玩家交代的事：home 回家休息、job 去打、去拆或去搬、stay 守在那裡（守自己的據點就一直守）。沒有 duty＝自己巡邏。
-// 交代的事做完之後由 work() 接手：順路再打一座、叫熄火隊來、沒熄火隊就回來，不會站在原地。t＝最後一次有事做的時間
-// 英雄不自己出門，等玩家下令，打完會跟著隊伍打下一座或回到最近的據點；只有燭婆婆沒事時會自己去救火（電腦的本來就會）。連線對戰時兩邊各呼叫一次 patrol(S, own, dt)。
+// 每隊只有兩種狀態：q.guard 有東西＝駐守（{site} 或 {x,z}，到了就不動，追遠了會回來），沒有＝巡邏。
+// q.duty＝玩家派出去辦的事（打、拆、搬、勸降），辦完由 work() 接手：順路再打一座、叫熄火隊來，都沒有就 off()，回到出發前的狀態。t＝最後一次有事做的時間
+// 英雄只有駐守，只有燭婆婆可以自己去救火（電腦的本來就會）。連線對戰時兩邊各呼叫一次 patrol(S, own, dt)。
 import * as R from './rules.js';
-const { dist, site } = R, IDLE = 12, SPY_R = 14, DONE = 3, WAIT = 10, HOLD = 30, NEXT_R = 24, BY = 10;
-export const isAuto = q => !q.duty && !q.carry && (!R.isHero(q) || q.k === 'hkeep');
+const { dist, site } = R, IDLE = 120, NAG = 120, SPY_R = 14, DONE = 3, WAIT = 10, NEXT_R = 24, BY = 10, POST_R = 9;
+export const canRoam = q => !R.isHero(q) || q.k === 'hkeep';
+export const isAuto = q => !q.duty && !q.guard && !q.carry && canRoam(q);
+export const stateOf = q => q.duty || q.carry ? 'job' : isAuto(q) ? 'patrol' : 'guard';
 const mem = (S, own) => S.side[own].auto ||= { t: 0, spy: 140, seen: -99, opts: [], near: -1 };
 const sees = (S, own, e) => R.seen(S, own, e);
 
-// 玩家下令之後呼叫：記住這是哪一種交代
+// 玩家下令之後呼叫：派去打、去搬＝辦完會回到原本的狀態（guard 不動它）；派去別的地方＝駐守在那裡。點在敵方據點腳邊的空地，算是要打那座
 export function assign(S, own, ids, to) {
-  const s = to.site && site(S, to.site), k = to.relic || to.cap || to.wall || (s && s.own === 1 - own) ? 'job' : to.site === R.homeId(own) ? 'home' : 'stay';
-  for (const q of S.squads) if (q.own === own && ids.includes(q.id)) { q.duty = { k, own: s ? s.own : -1, t: S.t }; q.heal = false; }
+  const L = S.squads.filter(q => q.own === own && ids.includes(q.id)), s = to.site && site(S, to.site);
+  const foot = !to.site && !to.relic && !to.cap && !to.wall && R.lit(S, 1 - own).filter(s => dist(s, to) < BY).sort((a, b) => dist(a, to) - dist(b, to))[0], foe = s && s.own === 1 - own, van = L.filter(q => q.k !== 'snuff').map(q => q.id);
+  for (const q of L) {
+    q.heal = false; q.tail = foe && q.k === 'snuff' && van.length ? van : null; // 熄火隊跟在同行的人後面，走法在 rules.js
+    if (to.relic || to.cap || to.wall || foe || foot) q.duty = { k: 'job', site: foot ? foot.id : null, t: S.t }; else { q.duty = null; q.guard = to.site ? { site: to.site, slot: q.slot, t: S.t } : { x: q.to.x, z: q.to.z, slot: q.slot, t: S.t }; }
+  }
 }
+// 切換巡邏或駐守。駐守＝停在現在的地方，旁邊有自己的據點就守那座；巡邏＝馬上放下手邊的事
+export function stance(S, own, ids, v) {
+  const L = S.squads.filter(q => q.own === own && ids.includes(q.id) && canRoam(q)), posts = R.lit(S, own); if (!L.length) return false;
+  for (const q of L) {
+    q.duty = q.tail = null; q.heal = false; if (q.carry) { q.guard = v === 'guard' ? { site: R.homeId(own), slot: 1 + q.id % 6, t: S.t } : null; continue; }
+    if (v === 'guard') { const s = posts.filter(s => dist(s, q) < POST_R).sort((a, b) => dist(a, q) - dist(b, q))[0]; post(S, own, q, s ? { site: s.id, slot: q.to.site === s.id ? q.slot : 1 + q.id % 6 } : { x: q.x, z: q.z, slot: 0 }); }
+    else { q.guard = null; const t = q.to.site && site(S, q.to.site); if ((!t || t.own !== own) && posts.length) { R.order(S, own, [q.id], { site: R.mendAt(posts, q).id }); q.slot = 1 + q.id % 6; } }
+  }
+  return true;
+}
+function post(S, own, q, g) { R.order(S, own, [q.id], g.site ? { site: g.site } : { x: g.x, z: g.z }); q.slot = g.slot; q.guard = { ...g, t: S.t, told: false }; }
 // 對手選了什麼：要有人靠近他們的據點才看得到。age＝看過的升級，還沒看到的回傳 null
 export const known = (S, own) => S.side[1 - own].opts.map((o, i) => mem(S, own).opts[i] || null);
 
 export function patrol(S, own, dt) {
   const A = mem(S, own); if (S.over || (A.t -= dt) > 0) return; A.t = 1;
   const all = S.squads.filter(q => q.own === own && q.hp > 0), foes = [...S.squads.filter(q => q.own !== own && q.hp > 0), ...S.shadows].filter(e => sees(S, own, e)), hm = site(S, R.homeId(own)), fh = site(S, R.homeId(1 - own));
+  for (const q of all) if (q.duty && q.duty.k !== 'job') { if (q.duty.k === 'stay') q.guard = { ...q.to, slot: q.slot, t: S.t }; q.duty = null; } // 0.22 的存檔
   spy(S, own, A, all);
   work(S, own, all, foes);
+  nag(S, own, A, all);
   guard(S, own, all.find(q => q.k === 'hkeep' && isAuto(q)), foes, fh);
   const men = all.filter(q => isAuto(q) && !R.isHero(q) && !q.rest).sort((a, b) => a.id - b.id), posts = R.lit(S, own).filter(s => s.linked); if (!men.length || !posts.length) return;
   const go = (q, s) => { if (q.to.site === s.id) return; R.order(S, own, [q.id], { site: s.id }); q.slot = 1 + q.id % 6; };
@@ -61,33 +80,47 @@ function work(S, own, all, foes) {
   const his = R.lit(S, 1 - own), posts = R.lit(S, own).filter(s => s.linked), chat = (q, k) => S.ev.push({ t: 'chat', at: S.t, own, id: q.id, k });
   const strike = (L, s) => { const ids = L.map(q => q.id); R.order(S, own, ids, { site: s.id }); assign(S, own, ids, { site: s.id }); };
   const by = q => his.filter(s => dist(s, q) < BY).sort((a, b) => dist(a, q) - dist(b, q))[0];
-  const off = q => { q.duty = null; if (R.isHero(q) && q.k !== 'hkeep' && posts.length) R.order(S, own, [q.id], { site: R.mendAt(posts, q).id }); }; // 其他人沒了交代就會去巡邏；英雄不巡邏，回最近的據點
+  // 回到出發前的狀態。駐守的那座被搶走了，或英雄還沒有指定過位置，就守最近的一座
+  const off = (q, say = true) => {
+    q.duty = q.tail = null; let g = q.guard; const lost = g?.site && site(S, g.site).own === 1 - own;
+    if ((lost || !g && !canRoam(q)) && posts.length) g = { site: R.mendAt(posts, q).id, slot: R.isHero(q) ? 4 : 1 + q.id % 6 };
+    if (g) post(S, own, q, g); if (say) chat(q, g ? 'post' : 'patrol');
+  };
   for (const q of all) {
-    const d = q.duty; if (!d) continue; const t = q.to.site && site(S, q.to.site), still = S.t - d.t;
-    if (q.carry || foes.some(e => dist(e, q) < 8)) { d.t = S.t; continue; }
-    if (d.k === 'home') { if (dist(q, site(S, R.homeId(own))) < 9 && q.hp >= q.max * 0.8) q.duty = null; continue; }
-    if (d.k === 'stay') {
-      if (t && t.own === own) { d.own = own; d.t = S.t; continue; } // 守自己的據點：一直守
-      if (q.mode === 'go') { d.t = S.t; continue; }
-      const s = !t && by(q); if (s) { if (still > DONE) { strike([q], s); chat(q, 'next'); } continue; } // 站到敵人的據點腳邊了，就是要打它
-      if (still > (d.own === own ? IDLE : HOLD) && !(!t && (R.inWoods(q) || R.onStones(q)))) { off(q); chat(q, 'patrol'); } continue; // 空地站久了沒事就回來；密林和石陣是埋伏的地方，不走
-    }
+    const d = q.duty; if (!d) { if (q.guard || !canRoam(q)) watch(S, own, q, foes, strike); continue; }
+    const t = q.to.site && site(S, q.to.site), still = S.t - d.t;
+    if (q.carry || q.mode === 'go' && !t || foes.some(e => dist(e, q) < 8)) { d.t = S.t; continue; }
+    const foot = d.site && site(S, d.site); if (foot) { d.site = null; if (foot.own === 1 - own) { strike([q], foot); chat(q, 'next'); continue; } } // 派到敵人的據點腳邊了，就是要打它
     if (t && t.own === 1 - own) { // 正在打這座
       if (dist(q, t) > BY || all.some(o => quencher(o) && o.to.site === t.id)) { d.t = S.t; continue; }
-      const sn = all.filter(o => o.k === 'snuff' && (isAuto(o) || o.duty?.k === 'stay' && !o.to.site && dist(o, t) < 20) && !o.rest && o.hp > o.max * 0.5).sort((a, b) => dist(a, t) - dist(b, t))[0];
+      const sn = all.filter(o => o.k === 'snuff' && isAuto(o) && !o.rest && o.hp > o.max * 0.5).sort((a, b) => dist(a, t) - dist(b, t))[0];
       if (sn) { strike([sn], t); chat(sn, 'bring'); d.t = S.t; continue; }
+      const wait = all.find(o => o.k === 'snuff' && o.guard && !o.duty && dist(o, t) < 30); // 熄火隊被叫去旁邊駐守：不擅自動他，提醒一次就等
+      if (wait) { if (!d.told) { for (const o of all) if (o.duty && o.to.site === t.id) o.duty.told = true; S.ev.push({ t: 'asksnuff', at: S.t, own, id: wait.id }); } d.t = S.t; continue; }
       if (t.type === 'beacon' || S.sites.some(s => s.own === own && s.queue.some(j => j.k === 'snuff'))) { d.t = S.t; continue; } // 站在大燈塔旁能停住倒數；熄火隊練好就會自己來
-      if (still > WAIT) { for (const o of all) if (o.duty?.k === 'job' && o.to.site === t.id) off(o); S.ev.push({ t: 'nosnuff', at: S.t, own, id: t.id }); } continue;
+      if (still > WAIT) { for (const o of all) if (o.duty && o.to.site === t.id) off(o, false); S.ev.push({ t: 'nosnuff', at: S.t, own, id: t.id }); } continue;
     }
     if (q.to.relic || q.to.cap || q.to.wall) { d.t = S.t; continue; }
     if (still <= DONE) continue;
     // 打完了：同一群人一起決定。還有力氣、有人能滅火、不是晚上，就順路打下一座；大篝火留給玩家決定
-    const L = all.filter(o => o.duty?.k === 'job' && !o.carry && o.k !== 'hkeep' && dist(o, q) < 14 && (t ? o.to.site === t.id : o === q)), fit = L.filter(o => !o.rest && o.hp > o.max * 0.5);
+    const L = all.filter(o => o.duty && !o.carry && o.k !== 'hkeep' && dist(o, q) < 14 && (t ? o.to.site === t.id : o === q)), fit = L.filter(o => !o.rest && o.hp > o.max * 0.5);
     const s = !S.cyc.night && !S.cyc.warned && (t || by(q)) && fit.some(quencher) && fit.length > 1 && his.filter(s => s.type !== 'home' && dist(s, q) < NEXT_R && sum(fit) > sum(foes.filter(e => dist(e, s) < 12)) * 1.2).map(s => ({ s, v: dist(s, q) - R.behind(S, s.id).length * 2 })).sort((a, b) => a.v - b.v)[0]?.s;
     if (s) { strike(fit, s); S.ev.push({ t: 'next', at: S.t, own, id: s.id }); chat(fit[0], 'next'); if (!fit.includes(q)) off(q); }
     else if (!t && by(q)) { strike([q], by(q)); chat(q, 'next'); } // 牆拆掉了，接著打牆後面那座
-    else { off(q); chat(q, 'patrol'); }
+    else off(q);
   }
+}
+// 駐守的人：不擅自撤退也不擅自換地方，快撐不住時只提醒一次；守的據點被敵人點走了才打回來
+function watch(S, own, q, foes, strike) {
+  const g = q.guard, near = foes.some(e => dist(e, q) < 12); if (g && (near || q.mode === 'go')) g.t = S.t;
+  if (q.hp > q.max * 0.6) q.weak = false; else if (q.hp < q.max * 0.35 && near && !q.weak) { q.weak = true; S.ev.push({ t: 'weak', at: S.t, own, id: q.id }); }
+  if (g && !q.carry && (g.site ? q.to.site !== g.site : q.to.x !== g.x || q.to.z !== g.z)) post(S, own, q, g); // 搬完火種之類的，目的地被改掉了，回原位
+  if (g?.site && q.to.site === g.site && site(S, g.site).own === 1 - own) strike([q], site(S, g.site));
+}
+// 駐守很久沒事、又沒什麼人在巡邏時提醒一次，不替玩家改決定
+function nag(S, own, A, all) {
+  if (S.cyc.night || S.cyc.warned || S.t < (A.nag || 0)) return; const L = all.filter(q => q.guard && !q.duty && !q.guard.told && !R.isHero(q) && S.t - q.guard.t > IDLE); if (!L.length || L.length < all.filter(q => isAuto(q) && !R.isHero(q)).length) return;
+  A.nag = S.t + NAG; for (const q of L) q.guard.told = true; S.ev.push({ t: 'idle', at: S.t, own, ids: L.map(q => q.id) });
 }
 // 燭婆婆：哪座的火正被滅就去哪座（大篝火優先，再挑近的），再來是敵人靠近的；平常站在外面斷了最痛的那座，離前線近才趕得上。傷重先去養傷
 function guard(S, own, h, foes, fh) {
