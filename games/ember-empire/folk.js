@@ -134,3 +134,25 @@ const ITEM = {
   hen(d) { d.add('h', ball(.27, 10), 'white', [0, .24, -.03], [.15, 0, 0], [.95, .9, 1.2]).add('h', ball(.15, 9), 'white', [0, .54, .18]).add('h', cone(.06, .15, 5), 'beak', [0, .53, .37], [HALF, 0, 0]).add('h', cone(.12, .28, 5), 'white', [0, .42, -.36], [-.7, 0, 0]); for (const z of [.12, .19, .26]) d.add('h', ball(.05, 6), 'comb', [0, .69, z]); for (const s of [-1, 1]) d.add('h', ball(.15, 7), 'bone2', [s * .23, .25, -.05], [.2, 0, 0], [.4, .75, 1.2]).add('h', ball(.028, 5), 'dark', [s * .1, .57, .28]).add('h', cone(.03, .1, 4), 'beak', [s * .1, .02, 0]); d.add('h', ball(.05, 6), 'comb', [0, .43, .31], [0, 0, 0], [.7, 1.2, .7]); },
 };
 export const item = k => { const d = new Doll(); ITEM[k](d); return geom(write(d.L, null, fresh())); };
+
+// ---------- Blender 雕的人 ----------
+// assets/s_*.glb：頭、身體、手上的武器三塊，顏色和明暗畫在一張貼圖裡。做法在 sculpt/。骨架還是騎士的，關節移到雕像的位置
+const MOVE = { orc: [['hips', 0, .14, 0], ['head', 0, 0, .06], ...[['l', 1], ['r', -1]].flatMap(([k, s]) => [['upperarm' + k, s * .19, 0, 0], ['upperleg' + k, s * .06, 0, 0], ['lowerleg' + k, 0, -.07, 0], ['foot' + k, 0, -.07, 0]])],
+  bone: [['hips', 0, .1, 0], ...[['l', 1], ['r', -1]].flatMap(([k, s]) => [['upperarm' + k, s * .05, 0, 0], ['lowerleg' + k, 0, -.05, 0], ['foot' + k, 0, -.05, 0]])] };
+export function sculpted(scene, clone, gltf, fac, patch, o = {}) {
+  const src = clone(scene), kill = []; let sk; src.traverse(m => { if (m.isSkinnedMesh) sk ||= m.skeleton; }); sk.pose(); src.traverse(m => { if (m.isMesh || /IK|control/.test(m.name)) kill.push(m); }); kill.forEach(m => m.removeFromParent());
+  const by = {}; src.updateMatrixWorld(true); src.traverse(b => { if (b.isBone) by[b.name] = b; }); for (const [n, x, y, z] of MOVE[fac]) { const b = by[n], v = b.getWorldPosition(new THREE.Vector3()); v.x += x; v.y += y; v.z += z; b.position.copy(b.parent.worldToLocal(v)); src.updateMatrixWorld(true); }
+  const list = Object.values(by), S = new THREE.Skeleton(list), names = gltf.parser.json.extras.bones, P = [], N = [], U = [], G = [], J = [], W = [], I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(); let map, headGeo;
+  gltf.scene.traverse(m => { if (!m.isMesh) return; map ||= m.material.map; const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, gl = g.attributes._glow, off = P.length / 3, hold = m.name === 'hold', M = hold ? by.handslotr.matrixWorld.clone().multiply(new THREE.Matrix4().makeScale(o.arm || 1, o.arm || 1, o.arm || 1)) : null; if (M) nm.getNormalMatrix(M);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); if (M) v.applyMatrix4(M); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i); if (M) v.applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(u.getX(i), u.getY(i)); G.push(gl.getX(i)); if (hold) { J.push(list.indexOf(by.handslotr), 0, 0, 0); W.push(1, 0, 0, 0); } else for (const f of ['getX', 'getY', 'getZ', 'getW']) { J.push(Math.max(0, list.indexOf(by[names[si[f](i)]]))); W.push(sw[f](i)); } }
+    for (let i = 0; i < g.index.count; i++) I.push(off + g.index.getX(i)); if (m.name === 'head') headGeo = g; });
+  const g = new THREE.BufferGeometry(); for (const [k, a, n] of [['position', P, 3], ['normal', N, 3], ['uv', U, 2], ['aGlow', G, 1], ['skinWeight', W, 4]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, n)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4)); g.setIndex(I); g.computeBoundingSphere();
+  const mat = patch(new THREE.MeshLambertMaterial({ map }), true), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.name = 'folk'; src.add(mesh); mesh.bind(S, new THREE.Matrix4());
+  src.userData.mat = mat; src.userData.head = () => { const h = headGeo.clone(); h.setAttribute('aGlow', h.attributes._glow); return h.applyMatrix4(by.head.matrixWorld.clone().invert()); }; return src;
+}
+// 站著和走路時把斧頭豎起來拿，從高處才看得到斧面；揮的時候照原本的動作
+export function carry(root, clone, clips, names, up, side) {
+  const c = clone(root), mx = new THREE.AnimationMixer(c), b = c.getObjectByName('handslotr'), Y = up.clone().normalize(), Z = side.clone().cross(Y).normalize(), X = Y.clone().cross(Z), want = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  for (const n of names) { if (!clips[n]) continue; mx.stopAllAction(); mx.clipAction(clips[n]).play(); mx.update(.01); c.updateMatrixWorld(true); const q = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want); clips[n].tracks = clips[n].tracks.filter(t => t.name !== 'handslotr.quaternion').concat(new THREE.QuaternionKeyframeTrack('handslotr.quaternion', [0], q.toArray())); }
+  return clips;
+}

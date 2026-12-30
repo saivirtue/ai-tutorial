@@ -11,7 +11,7 @@ export class Gags {
   reset() { this.loose = []; this.risen.clear(); for (const k in this.P) { this.P[k].count = 0; this.P[k].visible = false; } }
   // ---------- 地上和頭上的東西：同一種一次畫完 ----------
   put(k, pos, quat, s, sy = s) {
-    const p = this.P[k] ||= k === 'snot' ? this.v.pool(new THREE.SphereGeometry(1, 10, 8), 12, new THREE.MeshBasicMaterial({ color: 0xc4f0ff, transparent: true, opacity: .6, depthWrite: false })) : this.v.pool(k in TALL ? item(k) : this.v.kinds[k].root.userData.head(), MAX, folkMat());
+    const p = this.P[k] ||= k === 'snot' ? this.v.pool(new THREE.SphereGeometry(1, 10, 8), 12, new THREE.MeshBasicMaterial({ color: 0xc4f0ff, transparent: true, opacity: .6, depthWrite: false })) : this.v.pool(k in TALL ? item(k) : this.v.kinds[k].root.userData.head(), MAX, this.v.kinds[k]?.root.userData.mat || folkMat());
     if (p.count < p.instanceMatrix.count) p.setMatrixAt(p.count++, this.m.compose(pos, quat, this.s.set(s, sy, s)));
   }
   begin() { for (const k in this.P) this.P[k].count = 0; }

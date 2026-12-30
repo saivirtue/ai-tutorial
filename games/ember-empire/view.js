@@ -7,7 +7,7 @@ import { model, prop } from './models.js';
 import * as R from './rules.js';
 import { WALL, mid, closest } from './walls.js';
 import { MAX_W, MAX_H, BLOCK, offLine } from './maps.js';
-import { folk, retune } from './folk.js';
+import { folk, retune, sculpted, carry } from './folk.js';
 import { Gags } from './gags.js';
 const { GLTFLoader, cloneSkinned } = THREE;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = (a, b, k) => a + (b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -127,7 +127,7 @@ export class View {
 
   // ---------- 載入角色 ----------
   async load(onP) {
-    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'm_bluedemon'], A = {}; let n = 0;
+    const L = new GLTFLoader(), names = ['knight', 'h_rogue', 'h_barb', 'h_mage', 'npc', 'm_bluedemon', 's_axeorc', 's_axebone'], A = {}; let n = 0;
     const cib = self.createImageBitmap; self.createImageBitmap = undefined; // 讓貼圖走 <img>：有些網頁環境不准用 fetch 讀 blob
     await Promise.all(names.map(k => L.loadAsync(`assets/${k}.glb`).then(g => { A[k] = g; const at = /^m_/.test(k) ? 'mon' : /barb|axe/.test(k) ? 'barb' : /mage|staff/.test(k) ? 'mage' : /rogue|npc|crossbow/.test(k) ? 'rogue' : k; g.scene.traverse(m => { if (m.material?.map?.image) A_KEY.set(m.material.map.image, at); }); onP(++n / names.length); }))); self.createImageBitmap = cib;
     const clip = g => Object.fromEntries(g.animations.map(c => [c.name, c])), H = clip(A.knight), D = clip(A.m_bluedemon);
@@ -142,6 +142,7 @@ export class View {
     const chop = ['1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Chop'], heavy = ['2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice'], ref = cloneSkinned(A.knight.scene); let sk; ref.traverse(m => { if (m.isSkinnedMesh) sk ||= m.skeleton; }); sk.pose(); // 骷髏和獸人：身體在 folk.js
     for (const [f, sz] of [['bone', { shield: 1, bow: .98, axe: 1.05, snuff: 1, work: .85 }], ['orc', { shield: 1, bow: .96, axe: 1.12, snuff: 1, work: .82 }]]) { let clips;
       for (const [k, s] of [...Object.entries(sz), ['h' + f, 1.75]]) { const root = folk(A.knight.scene, cloneSkinned, f, k, k === 'work' ? null : gear(k), PAL, m => this.patch(m, true), { s }); clips ||= retune(H, root, ref); this.kinds[k + f] = { root, clips, s, fac: f, hit: k === 'bow' ? ['1H_Ranged_Shoot'] : k === 'snuff' ? ['Spellcast_Shoot'] : k === 'shield' || k === 'work' ? chop : heavy, cast: 'Spellcast_Raise' }; } }
+    for (const f of ['orc', 'bone']) { const root = sculpted(A.knight.scene, cloneSkinned, A['s_axe' + f], f, m => this.patch(m, true), { arm: 1 }); Object.assign(this.kinds['axe' + f], { root, clips: carry(root, cloneSkinned, retune(H, root, ref), ['Idle', 'Running_A', 'Cheer'], V(-.3, 1, -.12), V(1, .3, 0)) }); } // 先換巨斧兵
   }
   bake(A, name, hide, hold, o) { // 身體＋帽子＋武器 → 一個有骨架的網格
     const src = cloneSkinned(A[name].scene); src.updateMatrixWorld(true); let sk = null; const list = [], gone = []; src.traverse(m => { if (m.isMesh) (hide.includes(m.name) ? gone : list).push(m); if (m.isSkinnedMesh) sk ||= m.skeleton; });
