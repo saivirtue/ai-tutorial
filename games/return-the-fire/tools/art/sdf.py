@@ -73,11 +73,12 @@ class Scene:
 
 def hsh(a, b=0): return (np.sin(a*127.1+b*311.7)*43758.5453) % 1
 
+Z = 1.5   # 一個地圖單位畫成幾格。改這個數字就能重算全部的圖
 def render(sc, W, H, ox=None, oy=None, outline=True, ao=True, soft=0):
     """回傳 H×W 的色號圖（0＝透明）。ox、oy：腳底在圖裡的位置。"""
-    ox = W/2 if ox is None else ox; oy = H-3 if oy is None else oy
+    ox = W/2 if ox is None else ox; oy = H-3 if oy is None else oy; W = int(np.ceil(W*Z)); H = int(np.ceil(H*Z))
     n = SS; g = (np.arange(n)+.5)/n
-    X = (np.arange(W)[:, None]+g).ravel()-ox; Y = oy-(np.arange(H)[:, None]+g).ravel()
+    X = (np.arange(W)[:, None]+g).ravel()/Z-ox; Y = oy-(np.arange(H)[:, None]+g).ravel()/Z
     sx, sy = np.meshgrid(X, Y)
     zt = 190.; P = np.stack([sx, (sy-K*zt)/KY, np.full_like(sx, zt)], -1).reshape(-1, 3)
     d = np.array([0, K/KY, -1.]); dl = np.linalg.norm(d); d = d/dl
@@ -138,7 +139,7 @@ def render(sc, W, H, ox=None, oy=None, outline=True, ao=True, soft=0):
                     if 0 <= yy < H and 0 <= xx < W and solid[yy, xx] and dp[y, x]-dp[yy, xx] > 3.2: t2[y, x] = max(0, tone[y, x]-1); break
     out[solid] = (rr*TONES+t2+1)[solid]
     for (p, rn, tn, w, h, vis) in sc.dots:
-        x = int(np.floor(p[0]+ox)); y = int(np.floor(oy-(KY*p[1]+K*p[2])))
+        w = max(1, int(w*Z+.5)); h = max(1, int(h*Z+.5)); x = int(round((p[0]+ox)*Z-.75)); y = int(round((oy-(KY*p[1]+K*p[2]))*Z-.75))
         if vis is True:   # 被擋住就不畫
             z0 = (zt-p[2])*dl
             if not (0 <= y < H and 0 <= x < W) or not solid[y, x] or z0-dp[y, x] > 2.6: continue
