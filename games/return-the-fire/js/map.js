@@ -37,7 +37,7 @@ export const COW = [43 * T, 53.6 * T]; // 睡在往東的路中間
 const fenceCol = (x, y0, y1) => { for (let y = y0; y <= y1; y++) F.push({ x: x * T, y: y * T, l: 0, r: 0, v: +(y > y0) }); };
 fenceRow(13, 39, 38, [[22.6, 25.4]]); fenceRow(13, 35, 18.4, [[22.6, 25.4]]); fenceCol(13.2, 13.9, 17.9); fenceCol(34.8, 4, 17.9); fenceCol(13.2, 4, 9.4);
 for (const [a, b] of [[49, 51], [55, 57]]) fenceCol(COW[0] / T + .4, a, b);
-for (const [x, y] of [[19.6, 42.6], [20.5, 43.1], [28.6, 42.9], [29.5, 42.4]]) put('pump', x, y, 0, 0); put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
+for (const [x, y] of [[19.6, 42.6], [20.5, 43.1], [28.6, 42.9], [29.5, 42.4]]) put('pump', x, y, 0, 0); put('crate', 22.6, 45, 13, 8); put('crate', 21.7, 45.3, 13, 8); put('crate', 25.9, 44.9, 13, 8); put('barrel', 27.2, 41.4, 12, 7); put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
 const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2], FENCES = F;
 export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2];
 export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HAY = [[18, 14.4], [30.4, 14.8], [29, 10.4]].map(([x, y]) => ({ x: x * T, y: y * T })), DOOR = { x: 24 * T, y: 38 * T }, TUB = [3.8 * T, 28 * T, 12.2 * T, 46 * T], HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 56.8 * T, y: 47.3 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };

@@ -4,8 +4,8 @@ from sdf import *
 S = lambda t: np.sin(t*2*np.pi)
 C = lambda t: np.cos(t*2*np.pi)
 
-def hero(face=0, step=None, arm=None, lean=0, bob=0, squash=1, hold=None, roll=0, blink=False, hurt=False):
-    """step 0~1 走路；arm 撥火棒的角度；hold 把燈舉起來"""
+def hero(face=0, step=None, arm=None, lean=0, bob=0, squash=1, hold=None, roll=0, blink=False, hurt=False, keen=0):
+    """keen 刀磨過沒有；step 0~1 走路；arm 刀的角度；hold 把燈舉起來"""
     s = Scene(); w = 0 if step is None else S(step); b = bob + (0 if step is None else abs(S(step))*1.1)
     s.push((0, 0, 0), (0, 0, face))
     if roll: s.push((0, 0, 7), (roll, 0, 0)).push((0, 0, -7))
@@ -27,7 +27,9 @@ def hero(face=0, step=None, arm=None, lean=0, bob=0, squash=1, hold=None, roll=0
     a = (18, -58+sw*5) if arm is None else arm
     s.push((4.3, 0, 8.4), (0, 0, a[0])).push((0, 0, 0), (a[1]+(0 if arm else 90), 0, 0))
     s.add(cap((0, 0, 0), (0, -3.4, 0), 1.5, 1.6), 'cloak', lift=.04); s.add(ball(1.6), 'skin', (0, -4.2, 0))
-    s.add(cap((0, -2, 0), (0, -13.5, 0), .95), 'iron', lift=.15); s.add(cap((0, -13, 0), (2.2, -11.4, 0), .9), 'iron', lift=.15)
+    s.add(cap((0, -2.6, 0), (0, -5.6, 0), 1), 'dwood'); s.add(cap((-1.9, -6, 0), (1.9, -6, 0), .8), 'wood')
+    if keen: s.add(cap((0, -6.6, 0), (0, -16.4, 0), 1.45, .45), 'white', lift=.3); s.add(cap((-.9, -7, .5), (-.5, -14, .5), .5, .3), 'blue', lift=.25)
+    else: s.add(cap((0, -6.6, 0), (.2, -12.2, 0), 1.5, 1.1), 'dirt', lift=-.1); s.add(ball(.9), 'rust', (1, -9.4, .5)); s.add(ball(.8), 'rust', (-.9, -11.4, .5)); s.add(ball(.8), 'soot', (-1.3, -8.4, .3))
     s.pop().pop()
     if not blink and not hurt:
         for sx in (-2.3, 1.4): s.dot((sx, -6.1, hz-.3), 'eye', 0, 1, 2)
