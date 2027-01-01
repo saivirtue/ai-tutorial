@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0b12">
+<meta name="description" content="把火一團一團還回去，讓灰掉的地方重新有顏色。">
+<title>還火</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%230b0b12' d='M0 0h16v16H0z'/><path fill='%23e8622a' d='M7 2h2v2h2v3h1v5h-2v2H6v-2H4V7h1V5h2z'/><path fill='%23ffd36a' d='M7 7h2v2h1v3H6V9h1z'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="遊戲畫面"></canvas>
+<div id="bubs"></div>
+<div id="hud" class="off">
+  <div id="top"><div id="me"><canvas id="hp"></canvas><div id="lv"><b></b><i><u></u></i></div></div><button id="mb" aria-label="選單"><i></i><i></i><i></i></button></div>
+  <div id="goal"></div>
+  <div id="boss"><b></b><i><u></u><s></s></i></div>
+  <div id="hint"></div>
+  <div id="btns"><div id="acts"></div><div id="tools"><button id="bread" aria-label="吃麵包"><span></span><b></b></button><button id="fire" aria-label="用火"><span></span></button></div></div>
+</div>
+<div id="stick"><i></i></div>
+<div id="card"></div>
+<div id="menu" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
