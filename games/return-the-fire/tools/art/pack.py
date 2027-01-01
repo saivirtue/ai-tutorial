@@ -81,13 +81,36 @@ for d, f in (('d', 0), ('r', 90)):
     j(f'peg_{d}_idle0', 'V.peg', 32, 42, 36, f); j(f'peg_{d}_idle1', 'V.peg', 32, 42, 36, f, blink=1)
     for i in range(4): j(f'peg_{d}_walk{i}', 'V.peg', 32, 42, 36, f, i/4); j(f'peg_{d}_act{i}', 'V.peg', 32, 42, 36, f, None, [.2, .6, 1, .6][i])
 j('peg_d_sit', 'V.peg', 32, 42, 36, 0, sit=1, blink=1); j('jam0', 'V.jam', 70, 74, 56, 0); j('jam1', 'V.jam', 70, 74, 56, 1); j('raft', 'V.raft', 104, 96, 56); j('stake0', 'V.stake', 30, 46, 38, 0); j('stake1', 'V.stake', 40, 24, 16, 1)
+# ---------- 郵站 ----------
+import post as Qq
+for g, t in ((1, ''), (0, 'b')):
+    R = lambda n, **k: j(f'moth{t}_{n}', 'Q.moth', 108, 88, 66, glow=g, **k)
+    for i, w in enumerate((.9, .35, -.5, .2)): R(f'fly{i}', wing=w)
+    R('blink', wing=.35, blink=1); R('sit', sit=1, blink=1); R('sit1', sit=1)
+    if g: R('dive', wing=.5, dive=1); R('low', wing=-.5, low=1); R('hurt', wing=-.3, hurt=1, low=.6); R('puff0', wing=1, puff=1); R('puff1', wing=-.4, puff=1)
+for i in range(4): j(f'lant_{i}', 'Q.lant', 32, 40, 34, i/4)
+j('lant_aim', 'Q.lant', 32, 40, 34, .2, 1); j('lant_hurt', 'Q.lant', 32, 40, 34, 0, 0, 1, 1)
+for i in range(4): j(f'stamp_{i}', 'Q.stamp', 36, 44, 36, i/4)
+j('stamp_low', 'Q.stamp', 36, 44, 36, 0, 0, 0, 0, 1); j('stamp_up', 'Q.stamp', 36, 46, 38, 0, 1); j('stamp_stuck', 'Q.stamp', 36, 44, 36, 0, 0, 1); j('stamp_hurt', 'Q.stamp', 36, 44, 36, 0, 0, 0, 1)
+j('crane_flat', 'Q.crane', 24, 16, 11, 0, 1); j('crane_fold', 'Q.crane', 42, 38, 28, 0, 0, 1); j('crane_dive', 'Q.crane', 42, 38, 28, .5, 0, 0, 1); j('crane_rest', 'Q.crane', 42, 38, 28, 0, 0, 0, 0, 1)
+for i, w in enumerate((1, .3, -.6, .1)): j(f'crane_fly{i}', 'Q.crane', 42, 38, 28, w)
+for i in range(3): j(f'wee{i}', 'Q.wee', 30, 26, 20, (1, .2, -.8)[i])
+for k in ('chop', 'song', 'yun'):
+    for d, f in (('d', 0), ('r', 90)):
+        j(f'{k}_{d}_idle0', 'Q.staff', 32, 42, 36, f, k); j(f'{k}_{d}_idle1', 'Q.staff', 32, 42, 36, f, k, blink=1)
+        for i in range(4): j(f'{k}_{d}_walk{i}', 'Q.staff', 32, 42, 36, f, k, i/4); j(f'{k}_{d}_act{i}', 'Q.staff', 32, 42, 36, f, k, None, [.2, .6, 1, .6][i])
+    j(f'{k}_d_sit', 'Q.staff', 32, 42, 36, 0, k, sit=1, blink=1)
+def z3(n, W, H, oy, *a, f=None): j(n, 'Q.'+(f or n), W, H, oy, *a)
+z3('office', 92, 106, 98); z3('office_lit', 92, 106, 98, 1, f='office'); z3('hut', 64, 78, 70); z3('hut_lit', 64, 78, 70, 1, f='hut')
+z3('sig1', 28, 46, 40, 1, f='sig'); z3('sigh', 28, 46, 40, .5, f='sig'); z3('sig0', 28, 46, 40, 0, f='sig')
+z3('mailbox', 18, 26, 20); z3('parcels0', 32, 30, 22, 0, f='parcels'); z3('parcels1', 36, 32, 24, 1, f='parcels'); z3('heap', 40, 24, 16); z3('pine0', 34, 60, 52, 0, f='pine'); z3('pine1', 32, 56, 48, 1, f='pine'); z3('clock', 26, 50, 44); z3('lift', 62, 52, 32); z3('winch', 32, 28, 21)
 KEEP = os.environ.get('PACK_CACHE')   # 算過的圖先留著，只重算改過的
 def one(q):
     import hashlib, pickle
-    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py', 'A': 'herd.py', 'V': 'river.py'}[m]]
+    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py', 'A': 'herd.py', 'V': 'river.py', 'Q': 'post.py'}[m]]
     c = KEEP and os.path.join(KEEP, hashlib.md5((repr((f, a, k, W, H, oy))+''.join(open(os.path.join(here, x)).read() for x in fs)).encode()).hexdigest())
     if c and os.path.exists(c): return n, pickle.load(open(c, 'rb')), W/2*Z, oy*Z
-    r = render(getattr({'C': C, 'P': P, 'Y': Y, 'A': A, 'V': Vv}[m], g)(*a, **k), W, H, oy=oy)
+    r = render(getattr({'C': C, 'P': P, 'Y': Y, 'A': A, 'V': Vv, 'Q': Qq}[m], g)(*a, **k), W, H, oy=oy)
     if c: pickle.dump(r, open(c, 'wb'))
     return n, r, W/2*Z, oy*Z
 I = lambda r, t: RAMP[r]*TONES+t+1
@@ -233,7 +256,7 @@ def leafy(A, name):   # 樹冠：一小撮一小撮的葉子疊上去，亮暗�
     return e
 if __name__ == '__main__':
     with Pool(4) as q: S = q.map(one, J, chunksize=2)
-    S = [(n, leafy(a, n), ax, ay) if n.startswith(('tree', 'poplar', 'bush', 'willow')) else (n, a, ax, ay) for n, a, ax, ay in S]; S += extra(); W = 1536; x = y = h = 0; F = {}; pl = []
+    S = [(n, leafy(a, n), ax, ay) if n.startswith(('tree', 'poplar', 'bush', 'willow', 'pine')) else (n, a, ax, ay) for n, a, ax, ay in S]; S += extra(); W = 1536; x = y = h = 0; F = {}; pl = []
     def trim(n, a, ax, ay):
         if n == 'pal': return a, ax, ay
         ys, xs = np.where(a); y0, y1, x0, x1 = ys.min(), ys.max()+1, xs.min(), xs.max()+1; return a[y0:y1, x0:x1], ax-x0, ay-y0

@@ -1,5 +1,5 @@
 // 第二個地方的地圖：淹水的渡口。位置寫「格」，從渡口自己的左上角算起
-import { T, CELL, GW, GH, FERRY, MW, MH, hash, noise, sdRect, sdSeg } from './mapbase.js';
+import { T, CELL, GW, GH, FERRY, POST, MH, hash, noise, sdRect, sdSeg } from './mapbase.js';
 const O = 70, X = x => (x + O) * T, r4 = a => a.map(([a, b, c, d]) => [X(a), b * T, X(c), d * T]), inR = (x, y, r) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
 export const at = (x, y) => [X(x), y * T];
 // ---------- 地 ----------
@@ -49,15 +49,15 @@ export const FOES2 = [
   ['soot', 34, 18], ['soot', 36, 20], ['frog', 32.6, 15], ['crab', 51, 16], ['jelly', 23.4, 47], ['crab', 21, 48.6], ['frog', 51, 53]].map(([k, x, y, g]) => ({ k, x: X(x), y: y * T, g, z: 2 }));
 // ---------- 擋路的格子：3 是深水，只有變重的時候走得下去 ----------
 let base = null; export function solids2(g, open) {
-  if (!base) { base = new Uint8Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < GW; i++) { const x = i * CELL + 2, y = j * CELL + 2; base[j * GW + i] = x < FERRY + 10 || x > MW - 8 || y < 90 || y > MH - 60 ? 1 : kind(x, y) === 3 ? 3 : 0; } }
-  for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < GW; i++) g[j * GW + i] = base[j * GW + i];
+  if (!base) { base = new Uint8Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < POST / CELL; i++) { const x = i * CELL + 2, y = j * CELL + 2; base[j * GW + i] = x < FERRY + 10 || x > POST - 8 || y < 90 || y > MH - 60 ? 1 : kind(x, y) === 3 ? 3 : 0; } }
+  for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < POST / CELL; i++) g[j * GW + i] = base[j * GW + i];
   const rect = (x0, y0, x1, y1, v) => { for (let j = Math.floor(y0 / CELL); j < Math.ceil(y1 / CELL); j++) for (let i = Math.floor(x0 / CELL); i < Math.ceil(x1 / CELL); i++) g[j * GW + i] = v; };
   if (!open.bridge) rect(X(21.4), 34 * T, X(25), 38 * T, 3); if (!open.pier) rect(X(9), 23 * T, X(13), 24.4 * T, 1); if (!open.jam) rect(JAM.x - 11, JAM.y0 - 8, JAM.x + 11, JAM.y1 + 4, 1); if (!open.road) rect(BOOM.x0, 32.6 * T, BOOM.x1, 35.8 * T, 1);
   for (const p of PROPS2) if (p.w) rect(p.x - p.w / 2, p.y - p.d, p.x + p.w / 2, p.y, 2); for (const f of FIRES2) rect(f.x - 7, f.y - 6, f.x + 7, f.y + 3, 2); return g;
 }
 export function decor2() {
   const D = [], w = (x, y) => land(x, y);
-  for (let y = 100; y < MH - 60; y += 11) for (let x = FERRY + 14; x < MW - 10; x += 13) {
+  for (let y = 100; y < MH - 60; y += 11) for (let x = FERRY + 14; x < POST - 10; x += 13) {
     const a = Math.round(x + hash(x, y + 1) * 11), b = Math.round(y + hash(x + 1, y) * 9), h = hash(x + 5, y + 2), e = w(a, b), k = kind(a, b); if (board(a, b - 6) || board(a, b + 10) || board(a, b)) continue;
     if (k === 3) { if (e < 13 && h < .34) D.push({ n: 'reeds' + (h < .17 ? 0 : 1), x: a, y: b }); else if (e < 46 && h > .9 && !flowAt(a, b + 8)) D.push({ n: 'lily' + (h * 1000 % 3 | 0), x: a, y: b, flat: 1 }); }
     else if (k === 0 && e < -5 && road(a, b) > 3) { if (h < .22) D.push({ n: 'tuft', x: a, y: b }); else if (h < .27) D.push({ n: 'flower' + (h * 1000 % 4 | 0), x: a, y: b, fl: 1 }); else if (h < .3) D.push({ n: 'rock0', x: a, y: b }); }

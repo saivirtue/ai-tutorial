@@ -1,5 +1,5 @@
 // 地面：開場時一格一格畫好，整張地圖只畫一次。大塊的深淺畫底，再放上草叢、石子、麥梗
-import * as M from './map.js'; export { ferryGround } from './ferryground.js'; import * as B from './blades.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
+import * as M from './map.js'; export { ferryGround } from './ferryground.js'; export { postGround } from './postground.js'; import * as B from './blades.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
 const { T, MW, MH } = M, I = (r, t) => RAMP[r] * TONES + t + 1, n = M.noise, h = M.hash;
 export function ground(tall) {
   const W = MW * D, H = MH * D, A = new Uint8Array(W * H), R5 = r => [0, 1, 2, 3, 4].map(t => I(r, t)), g = R5('grass'), d = R5('dirt'), s = R5('stone'), sw = R5('straw'), dk = I('leaf', 0), ink = I('soot', 0), ink2 = I('soot', 1), AR = M.ARENA;
