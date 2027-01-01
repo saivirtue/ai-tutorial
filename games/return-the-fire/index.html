@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0b12">
+<meta name="description" content="把火一團一團還回去，讓灰掉的地方重新有顏色。">
+<title>還火</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><path fill='%230b0b12' d='M0 0h16v16H0z'/><path fill='%23e8622a' d='M7 2h2v2h2v3h1v5h-2v2H6v-2H4V7h1V5h2z'/><path fill='%23ffd36a' d='M7 7h2v2h1v3H6V9h1z'/></svg>">
+<link rel="stylesheet" href="style.css?v=10">
+</head>
+<body>
+<canvas id="c" aria-label="遊戲畫面"></canvas>
+<div id="bubs"></div>
+<div id="hud" class="off">
+  <div id="top"><div id="me"><canvas id="hp"></canvas><div id="lv"><b></b><i><u></u></i></div></div><div id="tr"><button id="mb" aria-label="選單"><i></i><i></i><i></i></button><button id="mp" aria-label="地圖"><span></span><em>地圖</em></button></div></div>
+  <div id="goal"></div>
+  <div id="boss"><b></b><i><u></u><s></s></i></div>
+  <div id="hint"></div>
+  <div id="btns"><div id="acts"></div><div id="tip"></div><div id="tools"><button id="bread" aria-label="吃麵包"><span></span><em>吃麵包</em><b></b></button><button id="fire" aria-label="用火"><span></span><em>用火</em></button></div></div>
+</div>
+<div id="stick"><i></i></div>
+<div id="card"></div>
+<div id="map" hidden><b></b><canvas></canvas><p></p><small>點一下關掉</small></div>
+<div id="menu" hidden></div>
+<!-- 每次更新把 v 加一，手機才不會拿到新舊混在一起的檔案 -->
+<script type="importmap">{"imports": {"./js/audio.js": "./js/audio.js?v=10", "./js/blades.js": "./js/blades.js?v=10", "./js/chart.js": "./js/chart.js?v=10", "./js/draw.js": "./js/draw.js?v=10", "./js/ferry.js": "./js/ferry.js?v=10", "./js/ferry2.js": "./js/ferry2.js?v=10", "./js/river.js": "./js/river.js?v=10", "./js/ferrydraw.js": "./js/ferrydraw.js?v=10", "./js/ferryfoes.js": "./js/ferryfoes.js?v=10", "./js/ferryground.js": "./js/ferryground.js?v=10", "./js/ferrymap.js": "./js/ferrymap.js?v=10", "./js/ground.js": "./js/ground.js?v=10", "./js/input.js": "./js/input.js?v=10", "./js/main.js": "./js/main.js?v=10", "./js/map.js": "./js/map.js?v=10", "./js/mapbase.js": "./js/mapbase.js?v=10", "./js/path.js": "./js/path.js?v=10", "./js/rules.js": "./js/rules.js?v=10", "./js/save.js": "./js/save.js?v=10", "./js/story.js": "./js/story.js?v=10", "./js/ui.js": "./js/ui.js?v=10", "./js/view.js": "./js/view.js?v=10", "./assets/atlas.js": "./assets/atlas.js?v=10"}}</script>
+<script type="module" src="js/main.js?v=10"></script>
+</body>
+</html>
