@@ -3,15 +3,19 @@ import { T, CELL, GW, GH, FERRY, MW, MH, hash, noise, sdRect, sdSeg } from './ma
 const O = 70, X = x => (x + O) * T, r4 = a => a.map(([a, b, c, d]) => [X(a), b * T, X(c), d * T]), inR = (x, y, r) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
 export const at = (x, y) => [X(x), y * T];
 // ---------- 地 ----------
-const LAND = r4([[3, 53, 21, 74], [29, 57, 43, 72], [28, 28, 45, 41.6], [4.6, 29, 17, 43.6], [47, 46, 52.4, 55]]);
+const LAND = r4([[3, 53, 21, 74], [29, 57, 43, 72], [28, 28, 45, 41.6], [4.6, 29, 17, 43.6], [47, 46, 52.4, 55], [29, 9, 39.6, 23.5], [46.8, 9.6, 53.5, 22.8], [19.4, 45.2, 24.6, 50]]);
 export const land = (x, y) => { let m = 1e9; for (const r of LAND) { const k = r[2] - r[0] > 110 ? 62 : 36; m = Math.min(m, sdRect(x, y, [r[0] + k, r[1] + k, r[2] - k, r[3] - k]) - k); } return m + (noise(x / 30, y / 27) - .5) * 24 + 2; };
-const BOARD = r4([[.2, 61.9, 5, 64.3], [19, 61.9, 24, 64.3], [26.6, 61.9, 31, 64.3], [16, 34.8, 30, 37.4], [9.4, 22.6, 12.6, 30.6], [2, 7, 24, 23], [43, 33, 53.6, 35.4], [5.4, 72, 7.8, 78]]);
+const BOARD = r4([[.2, 61.9, 5, 64.3], [19, 61.9, 24, 64.3], [26.6, 61.9, 31, 64.3], [16, 34.8, 30, 37.4], [9.4, 22.6, 12.6, 30.6], [2, 7, 24, 23], [43, 33, 53.6, 35.4], [5.4, 72, 7.8, 78], [35.6, 22.2, 37.8, 29.6]]);
 export const GAP = { up: 0, x0: X(21.2), y0: 34 * T, x1: X(25.2), y1: 39 * T }; // 吊橋那一段：吊起來的時候底下是水
 export const board = (x, y) => { if (GAP.up && x > X(21.4) && x < X(25) && y > 34 * T && y < 39 * T) return false; for (const r of BOARD) if (inR(x, y, r)) return true; return false; };
 export const PIER = { x0: X(3), y0: 8.6 * T, x1: X(23), y1: 22.2 * T }; // 頭目的大平台
 export const ARENA2 = { x0: X(3), y0: 9 * T, x1: X(23), y1: 22.4 * T, cx: X(13), cy: 11.6 * T, gate: [X(11), 23.6 * T] };
 // ---------- 淺水：走得過去，水會推人 ----------
-export const FLOWS = [{ r: r4([[23, 60, 27.6, 66.4]])[0], vx: 0, vy: 34, log: 0 }, { r: r4([[31, 40, 42, 58.4]])[0], vx: -38, vy: 0, log: 2.3 }];
+export const FLOWS = [{ r: r4([[23, 60, 27.6, 66.4]])[0], vx: 0, vy: 34, log: 0 }, { r: r4([[31, 40, 42, 58.4]])[0], vx: -38, vy: 0, log: 2.3 }, { r: r4([[37.6, 12.4, 48, 19.6]])[0], vx: -30, vy: 0, log: 0 }];
+// 水底的急流：只推得動走在水底的人
+export const EDDY = [{ r: r4([[12, 50.9, 30, 53.2]])[0], vx: 44, vy: 0 }, { r: r4([[43.4, 55, 46.8, 72]])[0], vx: 0, vy: -40 }, { r: r4([[25.4, 41, 27.8, 58]])[0], vx: 0, vy: 42 }]; export const eddy = (x, y) => { for (const f of EDDY) if (inR(x, y, f.r)) return f; return null; };
+export const JAM = { x: X(46), cy: 16 * T, y0: 12 * T, y1: 20 * T }, STAKES = [[50.4, 18.4], [22.2, 48], [48.9, 49.6]].map(([x, y]) => ({ x: X(x), y: y * T })), BOOM = { x0: X(46.6), x1: X(50), y: 34.3 * T };
+export const RAFT = { w: 42, h: 27, v: 9.6, path: [[19.9, 42], [27.4, 43.2], [27.8, 50], [27, 54], [23.9, 56.9]].map(([x, y]) => [X(x), y * T]), end: [X(19.5), 58.8 * T] };
 const flowAt = (x, y) => { for (const f of FLOWS) if (inR(x, y, f.r)) return f; return null; };
 export const current = (x, y) => { const f = flowAt(x, y); return f && !board(x, y) && land(x, y) > -2 ? f : null; };
 // 0 陸地 1 木板 2 淺水 3 深水
@@ -32,6 +36,8 @@ put('stump', 7, 40.4, 11, 7); put('barrel', 14.6, 39.6, 12, 7); put('crate', 7.4
 put('willow', 51.2, 50.6, 9, 7); put('crate', 50, 48, 13, 8, { id: 'ticket' }); put('rock1', 48.4, 54, 17, 8);
 for (const [x, y] of [[2.3, 7.2], [13, 7.2], [23.7, 7.2], [2.3, 15], [23.7, 15], [2.3, 22.8], [23.7, 22.8], [8.8, 23], [13.2, 23]]) put('post', x, y, 5, 4);
 for (const [x, y] of [[.4, 62], [.4, 64.4], [19.4, 64.4], [23.9, 62], [26.7, 64.4], [16.4, 37.5], [29.6, 37.5], [5.4, 77.8], [7.8, 77.8], [43.4, 35.5], [53.4, 33.1], [53.4, 35.5]]) put('post', x, y);
+STAKES.forEach((s, i) => PROPS2.push({ n: 'stake0', x: s.x, y: s.y, w: 11, d: 7, z: 2, id: 'stake', i }));
+put('willow', 31.4, 13, 9, 7); put('crate', 33.6, 11.4, 13, 8); put('rock1', 31, 20, 17, 8); put('stump', 36.4, 11.8, 11, 7); put('stump', 33.2, 21.4, 11, 7); put('stilt2', 50.4, 13, 54, 20, { id: 'stilt5' }); put('rack', 51.4, 20.8, 32, 4); put('barrel', 48.6, 20.8, 12, 7); put('sign', 38.2, 28.9, 8, 4, { id: 'sign7' }); put('rock0', 20.6, 46.6, 9, 5);
 put('bridge_up', 24.9, 36.2, 0, 0, { id: 'bridge' });
 export const FIRES2 = [{ id: 'dock', x: X(8), y: 61 * T, n: '渡口的火堆' }, { id: 'isle', x: X(33.6), y: 59.6 * T, n: '柳樹下的火堆' }, { id: 'lock', x: X(32.4), y: 37.4 * T, n: '水門的火堆' }, { id: 'pier', x: X(8), y: 31.8 * T, n: '棧橋邊的火堆' }];
 export const BELLS = [{ x: X(25), y: 54 * T }, { x: X(10), y: 48.4 * T }, { x: X(46), y: 60 * T }]; // 沉在水底的鈴
@@ -39,13 +45,14 @@ export const FOES2 = [
   ['crab', 30.8, 66], ['soot', 31.6, 62], ['soot', 33, 65.6], ['crab', 38, 65], ['frog', 41, 69], ['frog', 41.8, 62.6],
   ['frog', 33.4, 50.4], ['frog', 40, 46],
   ['crab', 33, 34.4], ['frog', 43.4, 40], ['jelly', 37, 35.4, 'lock'], ['jelly', 41.4, 35.2, 'lock'], ['frog', 41.4, 32, 'lock'], ['crab', 37.6, 33.4, 'lock'],
-  ['jelly', 15, 37.6], ['crab', 12.4, 40], ['frog', 6.4, 42], ['crab', 8.4, 36.8], ['frog', 15.8, 34.4]].map(([k, x, y, g]) => ({ k, x: X(x), y: y * T, g, z: 2 }));
+  ['jelly', 15, 37.6], ['crab', 12.4, 40], ['frog', 6.4, 42], ['crab', 8.4, 36.8], ['frog', 15.8, 34.4],
+  ['soot', 34, 18], ['soot', 36, 20], ['frog', 32.6, 15], ['crab', 51, 16], ['jelly', 23.4, 47], ['crab', 21, 48.6], ['frog', 51, 53]].map(([k, x, y, g]) => ({ k, x: X(x), y: y * T, g, z: 2 }));
 // ---------- 擋路的格子：3 是深水，只有變重的時候走得下去 ----------
 let base = null; export function solids2(g, open) {
   if (!base) { base = new Uint8Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < GW; i++) { const x = i * CELL + 2, y = j * CELL + 2; base[j * GW + i] = x < FERRY + 10 || x > MW - 8 || y < 90 || y > MH - 60 ? 1 : kind(x, y) === 3 ? 3 : 0; } }
   for (let j = 0; j < GH; j++) for (let i = FERRY / CELL; i < GW; i++) g[j * GW + i] = base[j * GW + i];
   const rect = (x0, y0, x1, y1, v) => { for (let j = Math.floor(y0 / CELL); j < Math.ceil(y1 / CELL); j++) for (let i = Math.floor(x0 / CELL); i < Math.ceil(x1 / CELL); i++) g[j * GW + i] = v; };
-  if (!open.bridge) rect(X(21.4), 34 * T, X(25), 38 * T, 3); if (!open.pier) rect(X(9), 23 * T, X(13), 24.4 * T, 1);
+  if (!open.bridge) rect(X(21.4), 34 * T, X(25), 38 * T, 3); if (!open.pier) rect(X(9), 23 * T, X(13), 24.4 * T, 1); if (!open.jam) rect(JAM.x - 11, JAM.y0 - 8, JAM.x + 11, JAM.y1 + 4, 1); if (!open.road) rect(BOOM.x0, 32.6 * T, BOOM.x1, 35.8 * T, 1);
   for (const p of PROPS2) if (p.w) rect(p.x - p.w / 2, p.y - p.d, p.x + p.w / 2, p.y, 2); for (const f of FIRES2) rect(f.x - 7, f.y - 6, f.x + 7, f.y + 3, 2); return g;
 }
 export function decor2() {

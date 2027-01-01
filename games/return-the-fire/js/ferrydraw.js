@@ -1,11 +1,12 @@
 // 渡口：水、船、螃蟹、小蛙、水母、大蟾蜍
-import * as M from './map.js'; import * as V from './view.js'; import * as Dr from './draw.js'; import { ARENA2 as A, FLOWS } from './ferrymap.js';
+import * as M from './map.js'; import * as V from './view.js'; import * as Dr from './draw.js'; import { ARENA2 as A, FLOWS, EDDY, JAM, STAKES, BOOM, RAFT } from './ferrymap.js';
 const { spr, put, shadow, cast, light, dot, I, view, seen, ring } = V, sin = Math.sin, K = { pk: I('pink', 2), pk2: I('pink', 3), pkd: I('pink', 1), gold: I('fire', 3), or: I('fire', 2), wht: I('white', 3), foam: I('water', 4), w3: I('water', 3), w2: I('water', 2) }, LOWW = { dy: -40 };
 // 水面：亮線順著水流走，深水只輕輕晃
 export function water(G, lit) {
   const t = view.t, x0 = Math.floor((view.cx - 20) / 26), x1 = Math.ceil((view.cx + view.w + 20) / 26), y0 = Math.floor((view.cy - 10) / 17), y1 = Math.ceil((view.cy + view.h + 10) / 17);
   for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) { const h = M.hash(i, j); if (h > .62) continue; let x = i * 26 + h * 31, y = j * 17 + M.hash(j, i) * 13; if (M.kind(x, y) !== 3) continue; const k = (t * .35 + h * 7) % 1, n = k < .2 ? 0 : k < .45 ? 1 : k < .7 ? 3 : -1; if (n < 0 || M.board(x, y - 9) || M.land(x, y) < 9) continue; put(`wavh${n}`, x + sin(t * .6 + h * 9) * 2, y, LOWW); }
   for (const f of FLOWS) { const [a, b, c, d] = f.r; if (c < view.cx || a > view.cx + view.w || d < view.cy || b > view.cy + view.h) continue; const w = c - a, e = d - b; for (let i = 0; i < w * e / 520; i++) { const h = M.hash(i, 5), q = M.hash(i, 9), x = a + ((h * w + t * f.vx * 1.25) % w + w) % w, y = b + ((q * e + t * f.vy * 1.25) % e + e) % e; if (M.current(x, y) && seen(x, y)) spr((f.vx ? 'wavh' : 'wavv') + (i % 4), x, y, LOWW); } }
+  for (const f of EDDY) { const [a, b, c, d] = f.r; if (c < view.cx || a > view.cx + view.w || d < view.cy || b > view.cy + view.h) continue; const w = c - a, e = d - b; for (let i = 0; i < w * e / 300; i++) { const h = M.hash(i, 15), q = M.hash(i, 19), x = a + ((h * w + t * f.vx) % w + w) % w, y = b + ((q * e + t * f.vy) % e + e) % e; if (M.kind(x, y) === 3 && seen(x, y)) spr((f.vx ? 'wavh' : 'wavv') + (i % 4), x, y, LOWW); } }
   const T = G.tide; if (T) { const on = T.w <= 0, w = A.x1 - A.x0 + 32, e = A.y1 - A.y0, s = Math.sign(T.vx); if (on) for (let i = 0; i < 120; i++) { const x = A.x0 - 16 + ((M.hash(i, 3) * w + t * T.vx * 1.9) % w + w) % w, y = A.y0 - 4 + M.hash(i, 8) * (e + 6); if (seen(x, y)) spr('wavh' + (i % 4), x, y, LOWW); }
     else for (let i = 0; i < 5; i++) { const x = (s > 0 ? A.x0 : A.x1) + s * ((t * 90 + i * 46) % 230), y = A.cy + 70; for (let r = 0; r < 6; r++) { dot(x - s * r * 2, y - r * 2 - 60, K.foam, 2); dot(x - s * r * 2, y + r * 2 - 60, K.foam, 2); } } }
 }
@@ -26,6 +27,17 @@ export function foe(f, o) {
 export function things(G, W) {
   const S = G.S, t = view.t; for (const b of G.bubs) { shadow(b.x, b.y + 4, 9); spr(b.t < .5 ? 'bubs' : 'bub', b.x, b.y, { z: 5 + sin(t * 7 + b.x) * .8, dy: 5, s: b.back ? 125 : 0 }); }
   for (const l of G.logs) { const k = Math.min(1, l.t * 3); if (seen(l.x, l.y)) { shadow(l.x, l.y + 6, 13, 30); spr('log', l.x, l.y + 9, { f: (t * (l.back ? 14 : 5) | 0) % 2, s: l.back ? 125 : k < 1 ? 38 : 0 }); for (let i = 0; i < 2; i++) spr('wavv' + ((t * 9 + i | 0) % 4), l.x - Math.sign(l.vx) * (9 + i * 5), l.y, LOWW); } }
-  M.BELLS.forEach((b, i) => { if (S.bells?.[i] || !seen(b.x, b.y, 30)) return; const q = (t * .8 + i * .3) % 2.4; spr('bell', b.x, b.y, { s: S.hold === 'toad' ? 0 : 38, dy: -30, z: -2 }); light(b.x, b.y - 2, 20 + sin(t * 2 + i) * 4, .75); if (q < 1) for (let k = 0; k < 2; k++) spr('bubs', b.x + k * 5 - 3 + sin(t * 4 + k) * 2, b.y, { z: q * 16 + k * 5, dy: -8 }); }); // 水底有東西在發亮
+  extra(G, W, t); M.BELLS.forEach((b, i) => { if (S.bells?.[i] || !seen(b.x, b.y, 30)) return; const q = (t * .8 + i * .3) % 2.4; spr('bell', b.x, b.y, { s: S.hold === 'toad' ? 0 : 38, dy: -30, z: -2 }); light(b.x, b.y - 2, 20 + sin(t * 2 + i) * 4, .75); if (q < 1) for (let k = 0; k < 2; k++) spr('bubs', b.x + k * 5 - 3 + sin(t * 4 + k) * 2, b.y, { z: q * 16 + k * 5, dy: -8 }); }); // 水底有東西在發亮
   if (W.ferry) { const f = W.ferry; put('ferry', f.x, f.y + sin(t * 1.4) * .8, { dy: -8 }); light(f.x - 31, f.y - 20, 54, .9); }
+}
+
+// 卡住的木頭、筏、拉著木頭的繩子
+const ROPE = I('straw', 3), ROPD = I('dwood', 1); function rope(x0, y0, x1, y1, z0, z1, sag) { const n = Math.hypot(x1 - x0, y1 - y0) / 1.6 | 0; for (let i = 0; i <= n; i++) { const q = i / n, x = x0 + (x1 - x0) * q, y = y0 + (y1 - y0) * q, z = z0 + (z1 - z0) * q - Math.sin(q * 3.14) * sag; if (seen(x, y)) dot(x, y, i % 4 < 2 ? ROPE : ROPD, 2, z); } }
+function extra(G, W, t) {
+  const S = G.S; if (!S.flag.jam && seen(JAM.x, JAM.cy, 90)) { const J = G.jam || { hp: 3, sh: 0 }, w = J.sh > 0 ? sin(t * 60) * 2.2 * J.sh * 3 : 0; for (let i = 0; i < 5; i++) { if (J.hp < 2 && i === 1 || J.hp < 3 && i === 3) continue; const y = JAM.y0 + 12 + i * 27; shadow(JAM.x, y, 48, 20); spr('jam' + (i % 2), JAM.x + w + (i % 2) * 4, y, { f: i > 2 }); } for (let i = 0; i < 16; i++) { const y = JAM.y0 + i * 8.6, q = (t * .9 + i * .37) % 1; if (q < .6) dot(JAM.x - 22 - q * 12, y, K.foam, 2, 0); } }
+  const R = G.raft, wait = S.hold === 'toad' && !S.flag.lit2 && !S.flag.raft, e = RAFT.path[R || wait ? 0 : RAFT.path.length - 1], r = R || (wait || S.flag.raft && !S.flag.lit2 ? { x: e[0], y: e[1] } : null);
+  if (r && seen(r.x, r.y, 70)) { const b = sin(t * 1.7) * .7; spr('raft', r.x, r.y + 5 + b, { dy: -70 }); light(r.x - 34, r.y - 20, 46, .9); if (R) for (let i = 0; i < 12; i++) { const q = (t * .8 + i * .31) % 1, s = i % 2 ? 1 : -1; dot(r.x + s * (RAFT.w + 2 + q * 9), r.y - 22 + (i * 5) % 52, K.foam, 2); } }
+  if (!S.flag.road && !S.flag.end2) { const n = 3 - (S.stakes || []).filter(Boolean).length; for (let i = 0; i < n + (W.boom ? 1 : 0); i++) { const go = W.boom && i === n, k = go ? 1.6 - W.boom.t : 0, x = BOOM.x0 + 10 + i * 17, y = BOOM.y + 4 + k * k * 46; if (!seen(x, y, 40)) continue; for (const o of [-12, 12]) { shadow(x, y + o, 15, 24); spr('log', x + (o > 0 ? 2 : 0), y + o + 6, { f: i % 2 }); } }
+    if (n) STAKES.forEach((s, i) => { if (S.stakes?.[i] || !(W.rope || S.flag.boom)) return; rope(s.x, s.y, BOOM.x0 + 10 + i * 17, BOOM.y, 17, 9, 7); }); }
+  if (S.hold === 'toad' && G.p.sink > 0) for (const s of STAKES) if (!S.stakes?.[STAKES.indexOf(s)] && seen(s.x, s.y)) ring(s.x, s.y, 12 + (t * 20 % 12), 1.5, 120, .6);
 }

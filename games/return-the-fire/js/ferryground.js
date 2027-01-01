@@ -1,8 +1,8 @@
 // 渡口的地面：岸、淺水、深水、木板。岸邊和木板看得到側面，才有高低
-import { T, MW, MH, FERRY, noise as n, hash as h } from './mapbase.js'; import { land, board, road2, current, FLOWS, GAP } from './ferrymap.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
+import { T, MW, MH, FERRY, noise as n, hash as h } from './mapbase.js'; import { land, board, road2, current, FLOWS, GAP } from './ferrymap.js'; import * as Bl from './blades.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
 const I = (r, t) => RAMP[r] * TONES + t + 1;
 export const strips = []; // 吊橋那一小塊的兩種地面：0 吊起來、1 放下來
-export function* ferryGround(A, W, H) {
+export function* ferryGround(A, W, H, tall) {
   const R5 = r => [0, 1, 2, 3, 4].map(t => I(r, t)), g = R5('grass'), d = R5('dirt'), w = R5('water'), wd = R5('wood'), dw = R5('dwood'), st = R5('stone'), ink = I('soot', 0);
   const q = 4, GW = (MW - FERRY) / q + 2 | 0, GH = MH / q + 2 | 0, mk = f => { const a = new Float32Array(GW * GH); for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) a[j * GW + i] = f(FERRY + i * q, j * q); return a; };
   const L = mk(land), R = mk((x, y) => land(x, y) < 20 ? road2(x, y) : 99), V = mk((x, y) => n(x / 30, y / 24) * .62 + n(x / 11 + 40, y / 9) * .38), S = mk((x, y) => { let m = 99; for (const f of FLOWS) { const a = Math.max(f.r[0] - x, x - f.r[2]), b = Math.max(f.r[1] - y, y - f.r[3]); m = Math.min(m, Math.max(a, b)); } return m + (n(x / 17, y / 17) - .5) * 9; });
@@ -20,6 +20,8 @@ export function* ferryGround(A, W, H) {
     A[Y * W + X - o] = c; } };
   const gx = GAP.x0 * D | 0, gy = GAP.y0 * D | 0, gw = (GAP.x1 - GAP.x0) * D | 0, gh = (GAP.y1 - GAP.y0) * D | 0; for (let Y = 0; Y < H; Y++) { if (Y % 40 === 39) yield Y; paint(A, Y, FERRY * D | 0, W, 0); }
   const P = (x, y, rows, m) => rows.forEach((l, j) => { for (let i = 0; i < l.length; i++) { const c = m[l[i]]; if (c) A[((y * D | 0) + j) * W + (x * D | 0) + i] = c; } });
-  for (let y = 90; y < MH - 60; y += 9) for (let x = FERRY + 12; x < MW - 12; x += 10) { const a = x + h(x, y) * 8, b = y + h(y, x) * 7, e = land(a, b), r = h(x + 9, y + 2); if (e > -7 || board(a, b) || board(a + 5, b + 3) || board(a + 5, b - 2)) continue; if (road2(a, b) < -3) { if (r < .2) P(a, b, ['.aa.', 'abba', '.cc.'], { a: d[4], b: d[3], c: d[1] }); else if (r < .5) P(a, b, ['aaa..', '..aaa'], { a: d[1] }); } else if (road2(a, b) > 4) { if (r < .36) P(a, b, ['a...b..', '.a.b..b', '.abb.b.', '..bcbc.'], { a: g[4], b: g[3], c: g[1] }); else if (r < .5) P(a, b, ['.a.', 'a.a', 'c.c'], { a: g[4], c: g[1] }); } }
+  const X0 = FERRY * D | 0, on = (a, x, y) => a[(y / q | 0) * GW + ((x - FERRY) / q | 0)], clear = (x, y) => !board(x, y) && !board(x + 4, y + 2) && !board(x - 4, y) && !board(x, y - 4);
+  Bl.dirt(A, W, X0, W - 10, 0, H, (x, y) => on(L, x, y) < -5 && on(R, x, y) < -2 && clear(x, y)); yield 0;
+  yield* Bl.grass(A, tall, W, X0 + 6, W - 8, 8, H - 4, (x, y) => on(L, x, y) < -5.5 && on(R, x, y) > .6 && clear(x, y) ? 1 : 0);
   for (let u = 0; u < 2; u++) { const a = strips[u] = { a: new Uint8Array(gw * gh), x: gx, y: gy, w: gw, h: gh }; GAP.up = 1 - u; for (let Y = 0; Y < gh; Y++) { const row = []; paint(row, gy + Y, gx, gx + gw, (gy + Y) * W + gx); a.a.set(row, Y * gw); } GAP.up = 0; }
 }
