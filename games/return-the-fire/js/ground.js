@@ -1,7 +1,7 @@
 // 地面：開場時一格一格畫好，整張地圖只畫一次。大塊的深淺畫底，再放上草叢、石子、麥梗
-import * as M from './map.js'; export { ferryGround } from './ferryground.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
+import * as M from './map.js'; export { ferryGround } from './ferryground.js'; import * as B from './blades.js'; import { RAMP, TONES, D } from '../assets/atlas.js';
 const { T, MW, MH } = M, I = (r, t) => RAMP[r] * TONES + t + 1, n = M.noise, h = M.hash;
-export function ground() {
+export function ground(tall) {
   const W = MW * D, H = MH * D, A = new Uint8Array(W * H), R5 = r => [0, 1, 2, 3, 4].map(t => I(r, t)), g = R5('grass'), d = R5('dirt'), s = R5('stone'), sw = R5('straw'), dk = I('leaf', 0), ink = I('soot', 0), ink2 = I('soot', 1), AR = M.ARENA;
   // 慢的先算粗的格子，中間補起來
   const q = 4, GW = MW / q + 2 | 0, GH = MH / q + 2 | 0, E = new Float32Array(GW * GH), R = new Float32Array(GW * GH), V = new Float32Array(GW * GH), F = new Float32Array(GW * GH), O = new Float32Array(GW * GH);
@@ -22,10 +22,10 @@ export function ground() {
     }
     A[Y * W + X] = c;
   } }
-  // 一小叢一小叢的草、石子：每個都完整，不是撒雜點
-  const P = (X, Y, rows, m) => rows.forEach((l, j) => { for (let i = 0; i < l.length; i++) { const c = m[l[i]]; if (c) A[(Y + j) * W + X + i] = c; } });
-  for (let y = 10; y < MH - 10; y += 9) for (let x = 8; x < M.CELLAR - 10; x += 10) { const a = x + h(x, y) * 8, b = y + h(y, x) * 7, k = (b / q | 0) * GW + (a / q | 0), e = E[k], ro = R[k], r = h(x + 9, y + 2), X = a * D | 0, Y = b * D | 0; if (e > -5) continue; const yard = b < AR.y1 + 6 && a > AR.x0 - 16 && a < AR.x1 + 16;
-    if (ro < -3 || yard) { if (r < .2) P(X, Y, ['.aa.', 'abba', '.cc.'], { a: d[4], b: d[3], c: d[1] }); else if (r < .34) P(X, Y, ['ab', 'cc'], { a: s[3], b: s[2], c: d[0] }); else if (r < .5) P(X, Y, ['aaa..', '..aaa'], { a: d[1] }); }
-    else if (ro > 4 && !F[k]) { const t = V[k] > .5 ? 4 : 3; if (r < .34) P(X, Y, ['a...b..', '.a.b..b', '.abb.b.', '..bcbc.'], { a: g[t], b: g[t], c: g[1] }); else if (r < .5) P(X, Y, ['.a.', 'a.a', 'c.c'], { a: g[t], c: g[1] }); else if (r < .56) P(X, Y, ['.ab.', 'abbc', 'cccc'], { a: s[3], b: s[2], c: g[0] }); } }
+  // 泥地、稻草、草：都是一根一根、一顆一顆畫上去的
+  const at = (x, y) => (y / q | 0) * GW + (x / q | 0), C = M.CELLAR * D, yard = (x, y) => Math.min(x - AR.x0 + 8, AR.x1 + 8 - x, y - 4.6 * T, AR.y1 + 6 - y) + O[at(x, y)], road = (x, y) => x < M.CELLAR - 10 && E[at(x, y)] < -3 && (R[at(x, y)] < -3 || yard(x, y) > 4);
+  B.dirt(A, W, 0, C, 0, H, road); B.straw(A, W, 0, C, 0, AR.y1 * D + 60 | 0, (x, y) => { const k = at(x, y); if (E[k] > -3) return 0; const e = yard(x, y); return e < -2 ? 0 : .16 + .62 * Math.max(0, 1 - e / 46) + .55 * Math.max(0, n(x / 26, y / 20 + 70) - .5) * 2; });
+  B.straw(A, W, 0, C, AR.y1 * D | 0, H, (x, y) => R[at(x, y)] < -4 && E[at(x, y)] < -4 ? .05 : 0, .8);
+  for (const _ of B.grass(A, tall, W, 0, C - 10, 4, H - 2, (x, y) => { const k = at(x, y), e = E[k]; if (e > 26 || x > M.CELLAR - 14) return 0; if (e > 1) return 2; if (e > -2) return 1; const ro = R[k]; return F[k] && ro > 3 ? 0 : yard(x, y) > -3 + O[k] * .2 ? 0 : ro < .6 ? 0 : 1; }));
   return A;
 }

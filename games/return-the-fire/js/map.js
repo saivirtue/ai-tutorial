@@ -1,6 +1,6 @@
 // 第一區的地圖：純資料，沒有畫面，規則和背景模擬共用。第二區在 ferrymap.js，接在右邊
 import { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, hash, noise, sdRect, sdSeg, zone } from './mapbase.js'; import * as Y from './ferrymap.js';
-export const FLOWS2 = Y.FLOWS, current = Y.current; export { ALTAR2, EXIT2, IN2, DOCK, ISLE, TICKET, WHEEL, ARENA2, BELLS, board, land, kind } from './ferrymap.js';
+export const FLOWS2 = Y.FLOWS, current = Y.current; export { ALTAR2, EXIT2, IN2, DOCK, ISLE, TICKET, WHEEL, ARENA2, BELLS, JAM, STAKES, BOOM, RAFT, board, land, kind } from './ferrymap.js';
 export { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, hash, noise, zone }; const t = a => a.map(v => v * T);
 
 // ---------- 走得到的地方（其他都是樹林） ----------

@@ -1,5 +1,5 @@
 // 規則：沒有畫面、沒有聲音，瀏覽器和背景模擬共用。每一步固定 1/60 秒。
-import * as M from './map.js'; import * as Y from './ferryfoes.js';
+import * as M from './map.js'; import * as Y from './ferryfoes.js'; import * as Rv from './river.js';
 const { T, CELL, GW } = M, TAU = Math.PI * 2, hypot = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const DT = 1 / 60;
 export const XP = [0, 0, 30, 84, 160, 260, 380, 520, 680, 860, 1060, 1280], maxLv = S => S.flag.boss2 ? 11 : S.flag.boss ? 8 : 5;
@@ -20,7 +20,7 @@ export function make(S) {
   G.p = { x: f.x, y: f.y + 17, vx: 0, vy: 0, fx: 0, fy: 1, hp: hpOf(S.lv) + S.meal, st: 'idle', tm: 0, cd: 0, dcd: 0, inv: 0, heavy: 0, echo: 0, brace: 0, th: 0, rx: 0, ry: 0, cry: 0, sink: 0, deep: false, flash: 0, walk: 0, hit: null, kx: 0, ky: 0 };
   spawn(G); placeChicks(G); return G;
 }
-export const regrid = G => { const f = G.S.flag; const o = G.open = { gate: f.gate, arena: f.arena || f.boss, lane: f.boss, bridge: f.bridge, cow: f.cow, pier: f.bridge || f.boss2 }; if (G.boss && !G.boss.dead) G.boss.k === 'toad' ? o.pier = 0 : o.arena = o.lane = 0; G.grid = M.solids(o); };
+export const regrid = G => { const f = G.S.flag; const o = G.open = { gate: f.gate, arena: f.arena || f.boss, lane: f.boss, bridge: f.bridge, cow: f.cow, pier: f.bridge || f.boss2, jam: f.jam, road: f.road || f.end2 }; if (G.boss && !G.boss.dead) G.boss.k === 'toad' ? o.pier = 0 : o.arena = o.lane = 0; G.grid = M.solids(o); };
 export const maxHp = G => hpOf(G.S.lv) + G.S.meal;
 export const maxBread = S => 1 + (S.flag.pouch ? 1 : 0) + (S.flag.bells3 ? 1 : 0);
 export function spawn(G) {
@@ -31,7 +31,7 @@ function foe(k, x, y, i = -1, g) { const K = KIND[k]; return { k, x, y, hx: x, h
 function placeChicks(G) { G.chicks = M.CHICKS.map((c, i) => ({ i, x: c.x, y: c.y, st: G.S.chicks[i] === 2 ? 'home' : G.S.chicks[i] ? 'follow' : 'sleep', walk: 0, fx: 1 })); for (const c of G.chicks) if (c.st === 'follow') { c.x = G.p.x - 8 - c.i * 5; c.y = G.p.y + 4; } }
 
 // ---------- 碰撞 ----------
-export const wall = (G, x, y, r = 4) => { const a = (x - r) / CELL | 0, b = (x + r) / CELL | 0, c = (y - r * .7) / CELL | 0, d = (y + r * .7) / CELL | 0; const sink = r === 4.1; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const g = G.grid[j * GW + i]; if (g && !(sink && g === 3)) return true; } return false; }; // 4.1：變重的人，深水也走得下去
+export const wall = (G, x, y, r = 4) => { const a = (x - r) / CELL | 0, b = (x + r) / CELL | 0, c = (y - r * .7) / CELL | 0, d = (y + r * .7) / CELL | 0; const sink = r === 4.1; if (G.raft && Math.abs(x - G.raft.x) < M.RAFT.w - r && Math.abs(y - G.raft.y) < M.RAFT.h - r * .7) return false; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const g = G.grid[j * GW + i]; if (g && !(sink && g === 3)) return true; } return false; }; // 4.1：變重的人，深水也走得下去
 function move(G, o, dx, dy, r = o.sink > 0 ? 4.1 : 4) { let hit = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2)); for (let k = 0; k < n; k++) { const a = dx / n, b = dy / n; if (a) { if (!wall(G, o.x + a, o.y, r)) o.x += a; else { hit = true; if (Math.abs(b) < Math.abs(a) * .5 && o === G.p) { if (!wall(G, o.x + a, o.y - 4, r)) o.y -= .6; else if (!wall(G, o.x + a, o.y + 4, r)) o.y += .6; } } } if (b) { if (!wall(G, o.x, o.y + b, r)) o.y += b; else { hit = true; if (Math.abs(a) < Math.abs(b) * .5 && o === G.p) { if (!wall(G, o.x - 4, o.y + b, r)) o.x -= .6; else if (!wall(G, o.x + 4, o.y + b, r)) o.x += .6; } } } } return hit; }
 const near = (G, x, y, r, f) => { for (let j = (y - r) >> 4; j <= (y + r) >> 4; j++) for (let i = (x - r) >> 4; i <= (x + r) >> 4; i++) { const a = G.wi.get(j * 200 + i); if (a) for (const w of a) if (!w.cut && hypot(w.x - x, w.y - y) < r) f(w); } };
 export const inWheat = (G, x, y) => { let n = 0; near(G, x, y, 9, () => n++); return n > 1; };
@@ -101,11 +101,11 @@ export function sink(G) { // 蟾蜍的火：變得很重。水推不動、走得
 }
 export function eat(G) { const p = G.p; if (G.S.bread < 1 || p.hp >= maxHp(G) || p.st === 'down') return false; G.S.bread--; p.hp = Math.min(maxHp(G), p.hp + 5); ev(G, 'eat', { x: p.x, y: p.y }); return true; }
 export function rest(G, id) { const S = G.S; S.fire = id; S.beat = []; S.rests++; S.bread = maxBread(S); G.p.hp = maxHp(G); for (const w of G.wheat) w.cut = 0; spawn(G); ev(G, 'rest', { id }); }
-export function revive(G) { const S = G.S; S.beat = []; if (G.boss && !G.boss.dead && !G.boss.re) S.tired = (S.tired || 0) + 1; S.bread = maxBread(S); S.meal = 0; if (S.home.cock) S.meal = 2; G.boss = null; S.flag.arena = S.flag.pier = 0; for (const w of G.wheat) w.cut = 0; const f = M.FIRES.find(q => q.id === S.fire); Object.assign(G.p, { x: f.x, y: f.y + 17, hp: maxHp(G), st: 'idle', tm: 0, flash: 1, hit: null, kx: 0, ky: 0, fx: 0, fy: 1, cd: 0, dcd: 0, sink: 0, deep: false }); regrid(G); spawn(G); placeChicks(G); }
+export function revive(G) { const S = G.S; S.beat = []; if (G.boss && !G.boss.dead && !G.boss.re) S.tired = (S.tired || 0) + 1; S.bread = maxBread(S); S.meal = 0; if (S.home.cock) S.meal = 2; G.boss = G.raft = null; S.flag.arena = S.flag.pier = 0; for (const w of G.wheat) w.cut = 0; const f = M.FIRES.find(q => q.id === S.fire); Object.assign(G.p, { x: f.x, y: f.y + 17, hp: maxHp(G), st: 'idle', tm: 0, flash: 1, hit: null, kx: 0, ky: 0, fx: 0, fy: 1, cd: 0, dcd: 0, sink: 0, deep: false }); regrid(G); spawn(G); placeChicks(G); }
 
 function player(G, I) {
   const p = G.p, S = G.S; p.cd -= DT; p.dcd -= DT; p.inv -= DT; p.flash -= DT; p.heavy -= DT; p.cry -= DT; p.tm -= DT; p.brace -= DT; p.echo -= DT; p.th -= DT;
-  const c0 = G.grid[(p.y / CELL | 0) * GW + (p.x / CELL | 0)]; p.deep = c0 === 3 && p.sink > 0; if (p.sink > 0) { if (p.deep) p.sink = Math.max(p.sink, .6); else { p.sink -= DT; if (p.sink <= 0) { if (wall(G, p.x, p.y)) p.sink = .1; else { p.sink = 0; p.cry = P.rise; ev(G, 'rise', { x: p.x, y: p.y }); } } } }
+  const c0 = G.grid[(p.y / CELL | 0) * GW + (p.x / CELL | 0)]; p.deep = c0 === 3 && p.sink > 0 && !G.raft; if (p.sink > 0) { if (p.deep) p.sink = Math.max(p.sink, .6); else { p.sink -= DT; if (p.sink <= 0) { if (wall(G, p.x, p.y)) p.sink = .1; else { p.sink = 0; p.cry = P.rise; ev(G, 'rise', { x: p.x, y: p.y }); } } } }
   const cu = p.sink > 0 || p.st === 'dodge' || p.st === 'down' ? null : G.tide && G.tide.w <= 0 ? G.tide : M.current(p.x, p.y); p.wet = !!cu; if (cu) move(G, p, cu.vx * DT, cu.vy * DT);
   if (p.st === 'down') return; let m = hypot(I.mx, I.my), ux = 0, uy = 0; if (m > .12) { ux = I.mx / m; uy = I.my / m; m = Math.min(1, m); } else m = 0;
   if (Math.abs(p.kx) + Math.abs(p.ky) > 4) { move(G, p, p.kx * DT, p.ky * DT); p.kx *= .86; p.ky *= .86; }
@@ -124,7 +124,7 @@ function player(G, I) {
 // 往牠身上滾過去再放開：穿過去，從背後打
 function thrustAt(G) { const p = G.p; let b = null, bd = 64; for (const f of G.foes) { if (f.dead || hidden(f) || f.z > 14 || f.st === 'sit' || f.st === 'sleep') continue; const d = hypot(f.x - p.x, f.y - p.y); if (d - f.r < bd && ((f.x - p.x) * p.rx + (f.y - p.y) * p.ry) / (d || 1) > .45) { b = f; bd = d - f.r; } } return b; }
 // 現在放開會打到誰：最近的那一隻。睡著的要走到身邊才算
-export function target(G) { const p = G.p; let b = null, bd = 1e9; for (const f of G.foes) { if (f.dead || hidden(f) || f.z > 14 || f.st === 'sit') continue; const d = hypot(f.x - p.x, f.y - p.y) - f.r; if (d < P.reach - 2 + (f.st === 'sleep' ? 0 : P.lunge) && d < bd) { b = f; bd = d; } } for (const q of G.bubs) if (!q.back) { const d = hypot(q.x - p.x, q.y - p.y) - q.r; if (d < P.reach - 2 && d < bd) { b = q; bd = d; } } if (G.boss && !G.boss.dead) for (const L of [G.shots, G.logs]) for (const q of L) if (!q.back) { q.r ||= 4; const d = hypot(q.x - p.x, q.y - p.y) - q.r; if (d < P.reach - 1 && d < bd) { b = q; bd = d; } } return b; }
+export function target(G) { const p = G.p; let b = null, bd = 1e9; for (const f of G.foes) { if (f.dead || hidden(f) || f.z > 14 || f.st === 'sit') continue; const d = hypot(f.x - p.x, f.y - p.y) - f.r; if (d < P.reach - 2 + (f.st === 'sleep' ? 0 : P.lunge) && d < bd) { b = f; bd = d; } } for (const q of G.bubs) if (!q.back) { const d = hypot(q.x - p.x, q.y - p.y) - q.r; if (d < P.reach - 2 && d < bd) { b = q; bd = d; } } for (const L of G.boss && !G.boss.dead ? [G.shots, G.logs] : [G.logs]) for (const q of L) if (!q.back) { q.r ||= 4; const d = hypot(q.x - p.x, q.y - p.y) - q.r; if (d < P.reach - 1 && d < bd) { b = q; bd = d; } } return b; }
 // ---------- 敵人 ----------
 const BUSY = new Set(['wind', 'air', 'aim', 'dash', 'dive', 'roll', 'sweep', 'charge']);
 const turn = (G, f) => { if (f.sum) return true; if (G.t < G.nx) return false; for (const q of G.foes) if (q !== f && !q.dead && BUSY.has(q.st) && hypot(q.x - G.p.x, q.y - G.p.y) < 170) return false; G.nx = G.t + .3; return true; }; // 一次只有一隻出手，才看得懂也閃得開
@@ -211,7 +211,7 @@ export function returned(G, b, x, y, k = 1.4, n = 1) { damage(G, b, atkOf(G.S.lv
 export const noIn = () => ({ mx: 0, my: 0, dodge: 0, swing: 0, cry: 0, eat: 0, dx: 0, dy: 0 });
 export function step(G, I) {
   G.t += DT; G.S.time += DT; player(G, I); const p = G.p;
-  for (const f of G.foes) if (!f.dead) f.k === 'cock' ? bossStep(G, f) : f.k === 'toad' ? Y.toad(G, f, H) : foeStep(G, f); if (p.x > M.FERRY) Y.water(G, H);
+  for (const f of G.foes) if (!f.dead) f.k === 'cock' ? bossStep(G, f) : f.k === 'toad' ? Y.toad(G, f, H) : foeStep(G, f); if (p.x > M.FERRY) { Y.water(G, H); Rv.step(G, H); }
   for (let i = 0; i < G.foes.length; i++) { const a = G.foes[i]; if (a.dead || hidden(a) || a.z > 6) continue; const d = hypot(a.x - p.x, a.y - p.y), m = a.r * .7 + 4; if (d < m && d > .01 && p.st !== 'dodge' && a.st !== 'roll' && a.st !== 'dash') move(G, p, (p.x - a.x) / d * .7, (p.y - a.y) / d * .7); for (let j = i + 1; j < G.foes.length; j++) { const b = G.foes[j]; if (b.dead || Math.abs(a.x - b.x) > 20 || Math.abs(a.y - b.y) > 20 || BOSS.has(a.k) || BOSS.has(b.k)) continue; const e = hypot(a.x - b.x, a.y - b.y), w = (a.r + b.r) * .8; if (e < w && e > .01) { const k = (w - e) * .25; move(G, a, (a.x - b.x) / e * k, (a.y - b.y) / e * k); move(G, b, (b.x - a.x) / e * k, (b.y - a.y) / e * k); } } }
   for (const w of G.waves) { w.x += w.vx * DT; w.y += w.vy * DT; w.t -= DT; for (const f of G.foes) if (!f.dead && f.z < 40 && !w.done.includes(f) && hypot(f.x - w.x, f.y - f.z * .6 - w.y) < f.r + 9) { w.done.push(f); damage(G, f, atkOf(G.S.lv) * .5, w.x - w.vx * .1, w.y - w.vy * .1, false, 'echo'); } } G.waves = G.waves.filter(w => w.t > 0);
   for (const s of G.shots) { if (s.back) { const b = G.boss; if (!b || b.dead) { s.dead = 1; continue; } const ty = b.y - b.z - 10, d = hypot(b.x - s.x, ty - s.y) || 1; s.vx = (b.x - s.x) / d * 230; s.vy = (ty - s.y) / d * 230; s.x += s.vx * DT; s.y += s.vy * DT; if (d < 14) { s.dead = 1; returned(G, b, s.x, s.y); } continue; } s.x += s.vx * DT; s.y += s.vy * DT; s.t -= DT; if (s.t < 0) s.dead = 1; if (!s.dead && hypot(s.x - p.x, s.y - p.y) < 8 && hurt(G, 1, s.x - s.vx, s.y - s.vy, 'feather')) s.dead = 1; }

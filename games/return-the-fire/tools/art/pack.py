@@ -74,13 +74,18 @@ y('bridge_up', 44, 50, 36, f='bridge'); y('bench', 34, 34, 25); y('bell', 20, 18
 for i in range(2): j(f'cow_sleep{i}', 'A.cow', 74, 50, 36, None, 1, i)
 j('cow_up', 'A.cow', 74, 60, 50, None, 0, 0, 1); j('cow_idle', 'A.cow', 74, 56, 46); j('cow_blink', 'A.cow', 74, 56, 46, blink=1); j('cow_eat', 'A.cow', 74, 56, 46, eat=1)
 for i in range(4): j(f'cow_walk{i}', 'A.cow', 74, 56, 46, i/4)
+import river as Vv
+for d, f in (('d', 0), ('r', 90)):
+    j(f'peg_{d}_idle0', 'V.peg', 32, 42, 36, f); j(f'peg_{d}_idle1', 'V.peg', 32, 42, 36, f, blink=1)
+    for i in range(4): j(f'peg_{d}_walk{i}', 'V.peg', 32, 42, 36, f, i/4); j(f'peg_{d}_act{i}', 'V.peg', 32, 42, 36, f, None, [.2, .6, 1, .6][i])
+j('peg_d_sit', 'V.peg', 32, 42, 36, 0, sit=1, blink=1); j('jam0', 'V.jam', 70, 74, 56, 0); j('jam1', 'V.jam', 70, 74, 56, 1); j('raft', 'V.raft', 104, 96, 56); j('stake0', 'V.stake', 30, 46, 38, 0); j('stake1', 'V.stake', 40, 24, 16, 1)
 KEEP = os.environ.get('PACK_CACHE')   # 算過的圖先留著，只重算改過的
 def one(q):
     import hashlib, pickle
-    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', 'palette.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py', 'A': 'herd.py'}[m]]
+    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py', 'A': 'herd.py', 'V': 'river.py'}[m]]
     c = KEEP and os.path.join(KEEP, hashlib.md5((repr((f, a, k, W, H, oy))+''.join(open(os.path.join(here, x)).read() for x in fs)).encode()).hexdigest())
     if c and os.path.exists(c): return n, pickle.load(open(c, 'rb')), W/2*Z, oy*Z
-    r = render(getattr({'C': C, 'P': P, 'Y': Y, 'A': A}[m], g)(*a, **k), W, H, oy=oy)
+    r = render(getattr({'C': C, 'P': P, 'Y': Y, 'A': A, 'V': Vv}[m], g)(*a, **k), W, H, oy=oy)
     if c: pickle.dump(r, open(c, 'wb'))
     return n, r, W/2*Z, oy*Z
 I = lambda r, t: RAMP[r]*TONES+t+1
@@ -168,14 +173,65 @@ def extra():
                 d = x+.5-c
                 if r > .8 and abs(d) < r+.5: A[y, x] = I('water', 0) if abs(d) > r-.5 else I('water', 4) if -r*.55 < d < -r*.3 and v > .3 or abs(d) > r-1.7 else I('blue', 3) if (x+y) % 2 else I('water', 3)
         E.append((f'shell{i}', A, 12, 35))
+    for k in range(4):   # 高一點的草叢和花：會擋到腳，風吹會搖
+        for sw in (-1, 0, 1):
+            A = np.zeros((26, 26), np.uint8); rg = np.random.default_rng(40+k); rp = ('grass', 'leaf2', 'leaf', 'grass')[k]
+            for b in range(15):
+                x0 = 13+rg.normal(0, 3.6); h = rg.uniform(9, 18)*(1-abs(x0-13)/16); ln = (x0-13)*.34+rg.uniform(-1, 1)+sw*1.9; top = int(rg.integers(3, 5))
+                for q in range(int(h)):
+                    u = q/h; x = int(x0+ln*u*u*1.5); y = 25-q
+                    if 0 <= x < 26: A[y, x] = I(rp, 0 if u < .2 else 1 if u < .45 else top-1 if u < .8 else top)
+                if k >= 2 and b % 3 == 0:
+                    x = int(x0+ln*1.5); y = 25-int(h); c = ('blue', 'pink')[k-2]
+                    for j in range(6 if k == 2 else 2):
+                        for i in ((0, 1) if k == 3 or j % 2 else (-1, 0, 1)):
+                            if 0 <= x+i < 26 and 0 <= y+j < 26: A[y+j, x+i] = I(c, 3 if i <= 0 else 2) if j else I(c, 4)
+            E.append((f'gr{k}{sw+1}', A, 13, 24))
+    for n, R in (('hole0', 24), ('hole1', 12)):   # 打出來的坑：中間黑，邊上翻起來的土
+        H, w = int(R*1.7)+6, R*2+10; A = np.zeros((H, w), np.uint8); rg = np.random.default_rng(R); ph = rg.uniform(0, 6.3, 4)
+        for y in range(H):
+            for x in range(w):
+                dx, dy = x+.5-w/2, (y+.5-H/2)/.72; an = np.arctan2(dy, dx); d = np.hypot(dx, dy)/(R*(1+.10*np.sin(an*3+ph[0])+.08*np.sin(an*7+ph[1])+.06*np.sin(an*13+ph[2])))
+                if d < .62: A[y, x] = I('soot', 0 if d < .45 or dy < 0 else 1)
+                elif d < .74: A[y, x] = I('dirt', 0)
+                elif d < .9 and rg.random() < .93: A[y, x] = I('dirt', 3 if dy > 0 else 4) if rg.random() < .75 else I('dirt', 2)
+                elif d < 1.12 and rg.random() < .32: A[y, x] = I('dirt', int(rg.integers(1, 4)))
+        E.append((n, A, w/2, H/2))
+    for i, r in enumerate((4, 7, 9, 8, 6)):   # 一團灰塵，從小到大再散掉
+        q = r*2+3; A = np.zeros((q, q), np.uint8); rg = np.random.default_rng(i)
+        for y in range(q):
+            for x in range(q):
+                dx, dy = x+.5-q/2, y+.5-q/2; d = np.hypot(dx, dy)/r+.14*np.sin(np.arctan2(dy, dx)*4+i)
+                if d < 1 and not (i > 2 and (x+y) % 2) and not (i > 3 and (x//2+y//2) % 2): A[y, x] = I('dirt', 4 if dx+dy < -r*.35 else 3 if dx+dy < r*.5 else 2)
+        E.append((f'dust{i}', A, q/2, q/2))
     sh = np.zeros((18, 40), np.uint8)
     for y in range(18):
         for x in range(40): sh[y, x] = 1 if ((x+.5-20)/20)**2+((y+.5-9)/9)**2 < 1 else 0
     E.append(('shadow', sh, 20, 9)); E.append(('pal', np.arange(256, dtype=np.uint8).reshape(1, 256), 0, 0))
     return E
+def leafy(A, name):   # 樹冠：一小撮一小撮的葉子疊上去，亮暗照原本的立體，邊緣也變成葉子的形狀
+    rg = np.random.default_rng(sum(map(ord, name))); G = [RAMP[q] for q in ('leaf', 'leaf2', 'autumn')]; h, w = A.shape; O = A.copy(); r = (A.astype(int)-1)//TONES; t = (A.astype(int)-1) % TONES; can = (A > 0) & np.isin(r, G)
+    for y, x in zip(*np.where(can & (t == 0))): # 平滑的輪廓線先收掉
+        if (y == 0 or y == h-1 or x == 0 or x == w-1 or not A[max(0, y-1):y+2, max(0, x-1):x+2].all()): O[y, x] = r[y, x]*TONES+2
+    L = [['.11.', '1221', '.00.'], ['.1.', '122', '200'], ['11..', '.221', '..00'], ['..11', '122.', '00..'], ['.1.', '121', '0.0']]
+    for y in range(0, h+2, 2):
+        for x0 in range(0, w, 3):
+            x = x0+int(rg.integers(0, 3)); yy = min(h-1, y); xx = min(w-1, x)
+            if not can[yy, xx]: continue
+            b = r[yy, xx]; q = int(np.median(t[max(0, yy-2):yy+3, max(0, xx-2):xx+3][can[max(0, yy-2):yy+3, max(0, xx-2):xx+3]])); q = max(1, q)+(rg.random() < .16)-(rg.random() < .2); S = L[int(rg.integers(0, len(L)))]
+            for j, row in enumerate(S):
+                for i, c in enumerate(row):
+                    Y, X = yy+j-1, xx+i-1
+                    if c == '.' or not (0 <= Y < h and 0 <= X < w) or (A[Y, X] and not can[Y, X] and c == '0'): continue
+                    O[Y, X] = b*TONES+1+int(np.clip(q+(1 if c == '1' else 0 if c == '2' else -1), 0, 4))
+    e = O.copy()
+    for y in range(h):
+        for x in range(w):
+            if O[y, x] == 0 and (y > 0 and O[y-1, x] and (O[y-1, x]-1)//TONES in G): e[y, x] = ((O[y-1, x]-1)//TONES)*TONES+1
+    return e
 if __name__ == '__main__':
     with Pool(4) as q: S = q.map(one, J, chunksize=2)
-    S += extra(); W = 1536; x = y = h = 0; F = {}; pl = []
+    S = [(n, leafy(a, n), ax, ay) if n.startswith(('tree', 'poplar', 'bush', 'willow')) else (n, a, ax, ay) for n, a, ax, ay in S]; S += extra(); W = 1536; x = y = h = 0; F = {}; pl = []
     def trim(n, a, ax, ay):
         if n == 'pal': return a, ax, ay
         ys, xs = np.where(a); y0, y1, x0, x1 = ys.min(), ys.max()+1, xs.min(), xs.max()+1; return a[y0:y1, x0:x1], ax-x0, ay-y0
