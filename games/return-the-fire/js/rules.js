@@ -4,9 +4,9 @@ const { T, CELL, GW } = M, TAU = Math.PI * 2, hypot = Math.hypot, clamp = (v, a,
 export const DT = 1 / 60;
 export const XP = [0, 0, 30, 84, 160, 260, 380, 520, 680, 860], maxLv = S => S.flag.boss ? 8 : 5;
 export const hpOf = l => 10 + Math.round(10 * ((l - 1) / 19) ** .7), atkOf = l => 10 * (1 + (l - 1) * .035); // 血量單位是半顆心。20 級約 2 倍血、1.6 倍攻擊
-export const P = { r: 5, sp: 66, reach: 21, cd: .44, dodge: .3, dsp: 205, dcd: .62, cry: 7 };
+export const P = { r: 5, sp: 76, reach: 21, lunge: 20, cd: .4, dodge: .3, dsp: 205, dcd: .62, cry: 7 };
 export const KIND = {
-  soot: { hp: 24, r: 6, xp: 3, see: 74 }, weasel: { hp: 34, r: 6, xp: 5, see: 40 }, crow: { hp: 22, r: 6, xp: 4, see: 92 }, pump: { hp: 62, r: 8, xp: 7, see: 44 }, scare: { hp: 84, r: 8, xp: 10, see: 40 }, lurk: { hp: 34, r: 6, xp: 6, see: 46 }, cock: { hp: 780, r: 17, xp: 0, see: 999 }
+  soot: { hp: 24, r: 6, xp: 3, see: 74 }, weasel: { hp: 34, r: 6, xp: 5, see: 40 }, crow: { hp: 22, r: 6, xp: 4, see: 92 }, pump: { hp: 62, r: 8, xp: 7, see: 44 }, scare: { hp: 70, r: 8, xp: 10, see: 40 }, lurk: { hp: 34, r: 6, xp: 6, see: 46 }, cock: { hp: 680, r: 17, xp: 0, see: 999 }
 };
 export const fresh = () => ({ v: 1, lv: 1, xp: 0, fire: 'start', bread: 1, flag: {}, hold: null, home: {}, chicks: [0, 0, 0], beat: [], deaths: 0, rests: 0, time: 0, meal: 0 });
 
@@ -41,7 +41,7 @@ const ev = (G, k, o = {}) => G.ev.push({ k, ...o });
 // ---------- 玩家 ----------
 export function hurt(G, n, x, y, why) {
   const p = G.p; if (p.st === 'down' || p.inv > 0 || p.st === 'dodge' || p.flash > 0) { if (p.st === 'dodge' && !p.slip) { p.slip = 1; ev(G, 'slip', { x: p.x, y: p.y }); } return false; }
-  p.hp -= n; p.flash = .9; p.st = 'hurt'; p.tm = .2; const d = hypot(p.x - x, p.y - y) || 1; p.kx = (p.x - x) / d * 150; p.ky = (p.y - y) / d * 150; p.hit = null; ev(G, 'hurt', { n, x: p.x, y: p.y, why });
+  p.hp -= n; p.flash = .9; p.st = 'hurt'; p.tm = .12; const d = hypot(p.x - x, p.y - y) || 1; p.kx = (p.x - x) / d * 150; p.ky = (p.y - y) / d * 150; p.hit = null; ev(G, 'hurt', { n, x: p.x, y: p.y, why });
   if (p.hp <= 0) { p.hp = 0; p.st = 'down'; p.tm = 0; G.S.deaths++; ev(G, 'down', { why }); } return true;
 }
 function strike(G) {
@@ -54,7 +54,7 @@ function strike(G) {
 }
 function damage(G, f, n, x, y, big) {
   let hard = false; if (f.k === 'pump' && f.st !== 'dizzy') { n *= .4; hard = true; } if (f.k === 'pump' && f.st === 'dizzy') n *= 1.4; if (f.k === 'cock' && (f.st === 'stuck' || f.st === 'dizzy')) n *= 1.5;
-  f.hp -= n; f.flash = .1; const d = hypot(f.x - x, f.y - y) || 1, k = f.k === 'cock' ? 0 : f.k === 'scare' ? (big ? 110 : 30) : f.k === 'pump' ? (f.st === 'roll' ? 0 : 50) : big ? 210 : 120; f.kx = (f.x - x) / d * k; f.ky = (f.y - y) / d * k;
+  f.hp -= n; f.flash = .1; f.bar = 3; const d = hypot(f.x - x, f.y - y) || 1, k = f.k === 'cock' ? 0 : f.k === 'scare' ? (big ? 110 : 30) : f.k === 'pump' ? (f.st === 'roll' ? 0 : 50) : big ? 210 : 120; f.kx = (f.x - x) / d * k; f.ky = (f.y - y) / d * k;
   ev(G, hard ? 'clunk' : 'hit', { x: f.x, y: f.y - f.z, big, f: f.k });
   if (f.hp <= 0) return kill(G, f);
   if (f.st === 'sleep') wake(G, f); if (hidden(f)) pop(G, f);
@@ -85,20 +85,20 @@ function player(G, I) {
   if (I.dodge && p.dcd <= 0 && p.st !== 'dodge') { let dx = I.dx || ux, dy = I.dy || uy; const d = hypot(dx, dy); if (d < .1) { dx = p.fx; dy = p.fy; } else { dx /= d; dy /= d; } p.st = 'dodge'; p.tm = P.dodge; p.dcd = P.dcd; p.slip = 0; p.hit = null; p.fx = dx; p.fy = dy; ev(G, 'dodge', { x: p.x, y: p.y }); }
   if (p.st === 'dodge') { move(G, p, p.fx * P.dsp * DT, p.fy * P.dsp * DT); if (p.tm <= 0) { p.st = 'idle'; p.inv = .08; if (p.slip) p.heavy = .9; } return; }
   if (I.cry && S.hold === 'cock' && p.cry <= 0) return cry(G); if (I.eat) eat(G);
-  // 揮：敵人靠近自己會揮，也可以自己點
-  if (p.hit) { p.hit.t += DT; if (p.hit.t > .07 && p.hit.t < .19) { const n = strike(G); if (n && !p.hit.ok) { p.hit.ok = 1; } } if (p.hit.t > .28) p.hit = null; }
-  if (!p.hit && p.cd <= 0) {
-    let b = null, bd = 1e9; for (const f of G.foes) { if (f.dead || hidden(f) || f.st === 'sleep' || f.z > 14) continue; const d = hypot(f.x - p.x, f.y - p.y) - f.r; if (d < P.reach - 1 && d < bd) { b = f; bd = d; } }
-    if (b || I.swing) { if (b) { const d = hypot(b.x - p.x, b.y - p.y) || 1; p.fx = (b.x - p.x) / d; p.fy = (b.y - p.y) / d; } else if (m) { p.fx = ux; p.fy = uy; } const big = p.heavy > 0; p.heavy = 0; p.hit = { t: 0, big, done: [] }; p.cd = P.cd; ev(G, big ? 'swingb' : 'swing', { x: p.x, y: p.y }); }
-  }
-  if (m) { const s = P.sp * m * (p.hit ? .55 : 1); move(G, p, ux * s * DT, uy * s * DT); if (!p.hit) { p.fx = ux; p.fy = uy; } p.walk += s * DT; p.st = 'walk'; } else p.st = 'idle';
+  // 打：走路的時候手完全聽你的；一放開，就打圈住的那一隻。差一點搆不到會自己跨一步
+  const T0 = G.aim = target(G); if (p.hit) { p.hit.t += DT; if (p.hit.go > 0 && !m) { const q = p.hit.to, d = hypot(q.x - p.x, q.y - p.y); if (d > q.r + 11) move(G, p, (q.x - p.x) / d * 250 * DT, (q.y - p.y) / d * 250 * DT); p.hit.go -= DT; } if (p.hit.t > .07 && p.hit.t < .19) strike(G); if (p.hit.t > .28 || (m && p.hit.t > .19)) p.hit = null; }
+  if (!p.hit && p.cd <= 0 && (I.swing || (!m && T0))) {
+    const near1 = T0 && (!m || hypot(T0.x - p.x, T0.y - p.y) - T0.r < P.reach); if (near1) { const d = hypot(T0.x - p.x, T0.y - p.y) || 1; p.fx = (T0.x - p.x) / d; p.fy = (T0.y - p.y) / d; } else if (m) { p.fx = ux; p.fy = uy; } const big = p.heavy > 0 || (near1 && T0.st === 'sleep'); p.heavy = 0; p.hit = { t: 0, big, done: [], to: near1 ? T0 : null, go: near1 ? .09 : 0 }; p.cd = P.cd; ev(G, big ? 'swingb' : 'swing', { x: p.x, y: p.y }); }
+  if (m) { const s = P.sp * m; move(G, p, ux * s * DT, uy * s * DT); if (!p.hit || p.hit.t > .12) { p.fx = ux; p.fy = uy; } p.walk += s * DT; p.st = 'walk'; } else p.st = 'idle';
 }
+// 現在放開會打到誰：最近的那一隻。睡著的要走到身邊才算
+export function target(G) { const p = G.p; let b = null, bd = 1e9; for (const f of G.foes) { if (f.dead || hidden(f) || f.z > 14 || f.st === 'sit') continue; const d = hypot(f.x - p.x, f.y - p.y) - f.r; if (d < P.reach - 2 + (f.st === 'sleep' ? 0 : P.lunge) && d < bd) { b = f; bd = d; } } return b; }
 // ---------- 敵人 ----------
 const BUSY = new Set(['wind', 'air', 'aim', 'dash', 'dive', 'roll', 'sweep']);
 const turn = (G, f) => { if (f.sum) return true; if (G.t < G.nx) return false; for (const q of G.foes) if (q !== f && !q.dead && BUSY.has(q.st) && hypot(q.x - G.p.x, q.y - G.p.y) < 170) return false; G.nx = G.t + .3; return true; }; // 一次只有一隻出手，才看得懂也閃得開
 const aim = (f, p) => { const d = hypot(p.x - f.x, p.y - f.y) || 1; return [(p.x - f.x) / d, (p.y - f.y) / d, d]; };
 function foeStep(G, f) {
-  const p = G.p, K = KIND[f.k]; f.tm -= DT; f.flash -= DT; if (Math.abs(f.kx) + Math.abs(f.ky) > 4) { move(G, f, f.kx * DT, f.ky * DT); f.kx *= .86; f.ky *= .86; }
+  const p = G.p, K = KIND[f.k]; f.tm -= DT; f.flash -= DT; f.bar -= DT; if (Math.abs(f.kx) + Math.abs(f.ky) > 4) { move(G, f, f.kx * DT, f.ky * DT); f.kx *= .86; f.ky *= .86; }
   const [ux, uy, d] = aim(f, p), alive = p.st !== 'down'; if (d > 330 && f.st !== 'roll') return; const go = (s, x = ux, y = uy) => { if (Math.abs(x) > .2) f.fx = Math.sign(x); return move(G, f, x * s * DT, y * s * DT); };
   const home = () => { const h = hypot(f.hx - f.x, f.hy - f.y); if (h > 6) go(34, (f.hx - f.x) / h, (f.hy - f.y) / h); return h; }, far = hypot(f.x - f.hx, f.y - f.hy) > 190;
   if (f.st === 'stun') { if (f.tm <= 0) { f.st = f.k === 'weasel' || f.k === 'lurk' ? 'chase' : f.k === 'crow' ? 'up' : f.k === 'pump' ? 'aim' : 'idle'; f.tm = f.k === 'pump' ? .7 : .2; } return; }
@@ -162,7 +162,7 @@ function bossStep(G, b) {
     case 'gw': face(); if (b.tm <= 0) { set('gust', 1.7); b.sh = 0; ev(G, 'gust', { x: b.x, y: b.y }); } break;
     case 'gust': face(); if (p.st !== 'dodge' && d < 190) move(G, p, ux * 34 * DT, uy * 34 * DT); b.sh -= DT; if (b.sh <= 0) { b.sh = .5; const a = Math.atan2(uy, ux); for (const o of ph === 3 ? [-.5, -.17, .17, .5] : [-.36, 0, .36]) G.shots.push({ x: b.x + b.fx * 10, y: b.y - 6, vx: Math.cos(a + o) * 92, vy: Math.sin(a + o) * 92, t: 3 }); ev(G, 'flap', { x: b.x, y: b.y }); } if (b.tm <= 0) next(); break;
     case 'fw': if (b.tm <= 0) { set('rain', 2.2); b.sh = 0; b.rain = []; } break;
-    case 'rain': b.sh -= DT; if (b.sh <= 0) { b.sh = .38; const on = rnd() < .5; b.rain.push({ x: on ? p.x : rr(A.x0 + 12, A.x1 - 12), y: on ? p.y : rr(A.y0 + 8, A.y1 - 8), tm: 1 }); } if (b.tm <= 0 && !b.rain.length) next(); break;
+    case 'rain': b.sh -= DT; if (b.sh <= 0 && b.tm > 0) { b.sh = .38; const on = rnd() < .5; b.rain.push({ x: on ? p.x : rr(A.x0 + 12, A.x1 - 12), y: on ? p.y : rr(A.y0 + 8, A.y1 - 8), tm: 1 }); } if (b.tm <= 0 && !b.rain.length) next(); break;
   }
   if (b.rain) { for (const r of b.rain) { r.tm -= DT; if (r.tm <= 0) { ev(G, 'land', { x: r.x, y: r.y }); if (hypot(p.x - r.x, p.y - r.y) < 12) hurt(G, 1, r.x, r.y, 'rain'); } } b.rain = b.rain.filter(r => r.tm > 0); }
 }

@@ -70,6 +70,8 @@ export function draw(G, W, dt) {
   // 麥子：風一陣一陣吹過去；人走過去會往兩邊倒
   for (const w of G.wheat) { if (!seen(w.x, w.y, 14)) continue; if (w.cut) { spr('stub', w.x, w.y, { dy: -6 }); continue; } let a = sin(t * 1.5 - w.x * .045 - w.y * .02) + sin(t * .7 + w.y * .05) * .6, n = a > .75 ? 2 : a < -.9 ? 0 : 1; const dx = w.x - p.x, dy = w.y - p.y; if (Math.abs(dx) < 11 && Math.abs(dy) < 9) n = dx < 0 ? 0 : 2; else for (const f of G.foes) if (Math.abs(f.x - w.x) < 11 && Math.abs(f.y - w.y) < 9 && f.z < 8 && !f.dead) { if (f.st === 'hide') { if ((t * 1.1 + f.i * .37) % 1 < .2) n = (t * 14 | 0) % 2 * 2; } else n = w.x < f.x ? 0 : 2; break; } spr(`wheat${w.k}${n}`, w.x, w.y); }
   for (const f of G.foes) { if (f.dead && f.k !== 'cock') continue; if (f.tele) V.tele(f.tele, 0); if (seen(f.x, f.y, 90)) foe(f, G, W); if (f.rain) for (const r of f.rain) { V.tele({ t: 'c', x: r.x, y: r.y, r: 11, a: 1 - r.tm }); spr('feather', r.x, r.y, { z: r.tm * 150, dy: 9 }); flame('fs', r.x, r.y, r.tm * 150 + 2, { dy: 10 }); } }
+  const A = G.aim; if (A && !A.dead && p.st !== 'down' && !W.lock) { const r = A.r + 6 + sin(t * 7) * .8; V.ring(A.x, A.y, r + 2, 2, 125, .7); } // 光圈：放開就打牠
+  for (const f of G.foes) if (f.bar > 0 && !f.dead && f.k !== 'cock') { const w = f.k === 'scare' || f.k === 'pump' ? 20 : 14, x = f.x - w / 2, y = f.y - (f.k === 'scare' ? 36 : 24) - f.z; V.bar(x, y, w, Math.max(0, f.hp / f.max)); }
   for (const s of G.shots) { shadow(s.x, s.y + 4, 6); spr('feather', s.x, s.y, { z: 5, f: s.vx < 0, dy: 4 }); dot(s.x - s.vx * .03, s.y - s.vy * .03, C.or, 1, 6); }
   for (const r of G.rings) { V.ring(r.x, r.y, r.r, r.mine ? 5 : 6, r.mine ? 120 : 200); if (r.mine) V.ring(r.x, r.y, r.r * .7, 2, 120); }
   for (const c of G.chicks) if (seen(c.x, c.y)) chick(c);
