@@ -1,7 +1,7 @@
 // 渡口的敵人和頭目。規則檔把共用的小工具（h）傳進來
 import * as M from './map.js'; import { ARENA2 as A } from './ferrymap.js';
 const hypot = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v, sgn = v => Math.sign(v) || 1;
-export const KIND2 = { crab: { hp: 78, r: 9, xp: 10, see: 78 }, frog: { hp: 40, r: 6, xp: 8, see: 128 }, jelly: { hp: 52, r: 7, xp: 9, see: 96 }, toad: { hp: 1120, r: 19, xp: 0, see: 999 } };
+export const KIND2 = { crab: { hp: 78, r: 9, xp: 10, see: 78 }, frog: { hp: 40, r: 6, xp: 8, see: 128 }, jelly: { hp: 52, r: 7, xp: 9, see: 96 }, toad: { hp: 1040, r: 19, xp: 0, see: 999 } };
 export function bubble(G, h, f, ax, ay, v, o = {}) { G.bubs.push({ x: f.x + ax * (f.r + 4), y: f.y + ay * (f.r + 2), vx: ax * v, vy: ay * v, r: 7, t: o.t || 4.2, own: f, n: 1, back: 0 }); h.ev(G, 'bub', { x: f.x, y: f.y }); }
 // 夾到綁木頭的繩子就會斷
 function snip(G, x, y, ev) { G.jam.rope.forEach((r, i) => { if (!r.cut && hypot(r.x - x, (r.y - y) * 1.1) < 29) { r.cut = 1; (G.S.cuts ||= [0, 0, 0])[i] = 1; G.jam.hp--; G.jam.sh = .6; ev(G, 'snip', { x: r.x, y: r.y, left: G.jam.hp }); } }); }
@@ -31,20 +31,26 @@ export function jelly(G, f, h) {
   else if (f.tm <= 0) { f.st = 'idle'; f.tm = .8; }
 }
 // ---------- 大蟾蜍 ----------
-const PLAN = { 1: ['hop', 'tongue', 'bub', 'hop', 'tongue'], 2: ['tide', 'hop', 'bub', 'inhale', 'tongue', 'hop'], 3: ['belly', 'bub', 'inhale', 'tide', 'hop', 'tongue'] };
+const PLAN = { 1: ['hop', 'tongue', 'bub', 'hop', 'tongue'], 2: ['dive', 'bub', 'hop', 'inhale', 'tide', 'tongue', 'dive', 'hop'], 3: ['dive', 'belly', 'bub', 'inhale', 'dive', 'tide', 'hop', 'tongue'] };
 export function startToad(G, h, re) { const S = G.S, b = h.foe('toad', A.cx, A.cy); if (!S.flag.met2) S.tired = 0; b.hp = b.max * (1 - Math.min(.42, (S.tired || 0) * .07)); b.re = re; b.st = 'intro'; b.tm = G.fast ? 1 : 2.4; b.ph = 1; b.i = 0; b.fx = -1; G.foes.push(b); G.boss = b; S.flag.pier = 0; S.flag.met2 = 1; h.regrid(G); h.ev(G, 'boss'); return b; }
 export function toad(G, b, h) {
   const { DT, hurt, ev } = h, p = G.p, Lu = h.lure(G, b); b.flash -= DT; b.tm -= DT; h.guard(G, b); const [ux, uy, d] = h.aim(b, Lu), ph = b.hp > b.max * .66 ? 1 : b.hp > b.max * .33 ? 2 : 3, q = ph === 3 ? .86 : 1, set = (s, t) => { b.st = s; b.tm = t; b.D = t; }, face = () => { if (Math.abs(ux) > .15) b.fx = Math.sign(ux); };
-  if (ph > b.ph) { b.ph = ph; b.i = 0; b.tele = null; b.z = 0; set('angry', 1.1); ev(G, 'phase2', { ph, x: b.x, y: b.y }); return; }
-  if (p.st === 'down') { b.tele = null; G.tide = null; if (b.st !== 'idle') set('idle', 9); b.z = 0; return; }
+  if (ph > b.ph) { b.ph = ph; b.i = 0; b.tele = null; b.under = b.again = 0; b.x = clamp(b.x, A.x0 + 18, A.x1 - 18); b.z = 0; set('angry', 1.1); ev(G, 'phase2', { ph, x: b.x, y: b.y }); return; }
+  if (p.st === 'down') { b.tele = null; G.tide = null; if (b.st !== 'idle') set('idle', 9); b.under = b.again = 0; b.x = clamp(b.x, A.x0 + 18, A.x1 - 18); b.z = 0; return; }
   const next = () => { b.tele = null; b.c = 0; set('walk', ph === 1 ? 1 : ph === 2 ? .8 : .62); };
   if (G.tide) { const t = G.tide; t.t -= DT; if (t.w > 0) t.w -= DT; else { t.l -= DT; if (t.l <= 0 && t.t > 1) { t.l = 1.25; const y = h.rr(A.y0 + 14, A.y1 - 14); G.logs.push({ x: t.vx > 0 ? A.x0 - 14 : A.x1 + 14, y: h.rnd() < .5 ? clamp(p.y, A.y0 + 10, A.y1 - 10) : y, vx: Math.sign(t.vx) * 84, vy: 0, t: 5.4, r: 8 }); } } if (t.t <= 0) G.tide = null; }
   switch (b.st) {
     case 'intro': case 'angry': case 'idle': if (b.tm <= 0) next(); break;
-    case 'walk': face(); if (b.tm <= 0) { const L = PLAN[ph]; b.i = b.i || 0; const k = L[b.i++ % L.length]; b.c = 0; if (k === 'hop') set('hw', .6 * q); else if (k === 'tongue') set('tw', .8 * q); else if (k === 'bub') set('bw', .75); else if (k === 'tide') set('dw', .9); else if (k === 'inhale') set('iw', .7); else set('gw', 1); } break;
+    case 'walk': face(); if (b.tm <= 0) { const L = PLAN[ph]; b.i = b.i || 0; const k = L[b.i++ % L.length]; b.c = 0; if (k === 'hop') set('hw', .6 * q); else if (k === 'tongue') set('tw', .8 * q); else if (k === 'bub') set('bw', .75); else if (k === 'tide') set('dw', .9); else if (k === 'inhale') set('iw', .7); else if (k === 'dive') set('pw', .6); else set('gw', 1); } break;
     case 'tw': face(); if (b.tm > .3) { b.tx = ux; b.ty = uy; } b.tele = { t: 'l', x: b.x, y: b.y - 4, ux: b.tx, uy: b.ty, len: 158, w: 12, d: b.D, a: 1 - b.tm / b.D }; if (b.tm <= 0) { b.tele = null; b.len = 0; b.got = 0; set('tongue', .2); ev(G, 'tongue', { x: b.x, y: b.y }); } break;
     case 'tongue': { b.len = 158 * (1 - Math.max(0, b.tm) / .2); const k = (p.x - b.x) * b.tx + (p.y - b.y + 4) * b.ty, o = Math.abs((p.x - b.x) * b.ty - (p.y - b.y + 4) * b.tx); if (!b.got && k > 6 && k < b.len + 5 && o < 12 && hurt(G, 2, b.x, b.y, 'tongue')) { b.got = 1; p.kx = -b.tx * 290; p.ky = -b.ty * 290; } if (b.tm <= 0) { b.c++; if (ph === 3 && b.c < 2) set('tw', .5); else set(b.got ? 'tired' : 'stuck', b.got ? .8 : 1.8); } break; }
     case 'stuck': case 'dizzy': case 'tired': if (b.tm <= 0) next(); break;
+    // 翻下水，繞著棧橋游。看冒泡泡的地方：牠會從那裡撲上來，撲完下巴卡在木板上
+    case 'pw': b.fx = b.again ? b.sd : b.x < A.cx ? -1 : 1; if (b.tm <= 0) { b.sx = b.x; b.sy = b.y; b.sd = b.again ? b.sd : b.fx; b.g = 0; b.sk = 0; set('plunge', .5); ev(G, 'bigjump', { x: b.x, y: b.y }); } break;
+    case 'plunge': { const k = 1 - Math.max(0, b.tm) / .5; b.x = b.sx + ((b.sd > 0 ? A.x1 + 24 : A.x0 - 24) - b.sx) * k; b.z = 15 + Math.sin(k * Math.PI) * 40; if (b.tm <= 0) { b.under = 1; b.z = 60; b.c = b.again ? 1 : 0; set('swim', b.again ? .7 : h.rr(1.3, 1.9)); ev(G, 'splash', { x: b.x, y: b.y, big: 1 }); } break; }
+    case 'swim': { const X = b.sd > 0 ? A.x1 + 20 : A.x0 - 20, v = Math.abs(X - b.x) > 30 ? 190 : 76; b.x += clamp(X - b.x, -v * DT, v * DT); b.y += clamp(clamp(Lu.y, A.y0 + 16, A.y1 - 14) - b.y, -78 * DT, 78 * DT); b.bb = (b.bb || 0) - DT; if (b.bb <= 0) { b.bb = .12; ev(G, 'bubbles', { x: b.x, y: b.y, in: Math.abs(X - b.x) > 30 }); } if (b.tm <= 0 && Math.abs(X - b.x) < 3) { b.fx = -b.sd; set('lw', b.c ? .62 : .8); ev(G, 'rumble', { x: b.x, y: b.y }); } break; }
+    case 'lw': b.tele = { t: 'l', x: b.sd > 0 ? A.x1 : A.x0, y: b.y, ux: -b.sd, uy: 0, len: 132, w: 19, d: b.D, a: 1 - b.tm / b.D }; if (b.tm <= 0) { b.tele = null; b.under = 0; b.sx = b.x; b.got = 0; set('leap', .3); ev(G, 'splash', { x: b.x, y: b.y, big: 1 }); ev(G, 'bigjump', { x: b.x, y: b.y }); } break;
+    case 'leap': { const k = 1 - Math.max(0, b.tm) / .3; b.x = b.sx - b.sd * 138 * k; b.z = Math.sin(k * Math.PI) * 16; if (!b.got && Math.abs(p.x - b.x) < 24 && Math.abs(p.y - b.y) < 19) b.got = hurt(G, 3, b.x + b.sd * 20, b.y, 'hop') ? 1 : 0; if (b.tm <= 0) { b.z = 0; ev(G, 'slam', { x: b.x, y: b.y }); b.c++; if (ph === 3 && b.c < 2) { b.sd *= -1; const c = b.c; set('pw', .5); b.c = c; b.again = 1; } else { b.again = 0; set('stuck', 2); } } break; }
     case 'hw': face(); if (b.tm <= 0) { set('air', .74); ev(G, 'bigjump', { x: b.x, y: b.y }); } break;
     case 'air': { const k = 1 - b.tm / .74; if (k < .5) { b.tx = clamp(Lu.x, A.x0 + 18, A.x1 - 18); b.ty = clamp(Lu.y, A.y0 + 12, A.y1 - 8); } const e = Math.min(1, DT / Math.max(.02, b.tm) * 1.2); b.x += (b.tx - b.x) * e; b.y += (b.ty - b.y) * e; b.z = Math.sin(Math.min(1, k) * Math.PI) * 62; b.tele = { t: 'c', x: b.tx, y: b.ty, r: 34, d: .74, a: k }; if (b.tm <= 0) { b.z = 0; b.tele = null; b.x = b.tx; b.y = b.ty; ev(G, 'slam', { x: b.x, y: b.y }); if (hypot(p.x - b.x, (p.y - b.y) * 1.25) < 34) hurt(G, 4, b.x, b.y, 'hop'); else G.rings.push({ x: b.x, y: b.y, r: 16, v: 92, max: ph === 1 ? 74 : 104, dmg: 1, why: 'ripple' }); b.c++; if (ph > 1 && b.c < 2) set('hw', .42); else set('tired', 1); } break; }
     case 'bw': face(); if (b.tm <= 0) { set('bub', ph === 3 ? 2 : 1.5); b.sh = 0; b.back = 0; } break;

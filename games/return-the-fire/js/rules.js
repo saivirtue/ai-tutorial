@@ -96,7 +96,7 @@ export function dawn(G) { const p = G.p; p.cry = P.cry; p.st = 'cry'; p.tm = .22
 export const lure = (G, f) => { const s = G.sun; return s && !f.dead && hypot(s.x - f.x, s.y - f.y) < (BOSS.has(f.k) ? 190 : 120) ? s : G.p; };
 function sunStep(G) { const s = G.sun; if (!s) return; s.t -= DT; if (s.t <= 0) { G.sun = null; ev(G, 'sunset', { x: s.x, y: s.y }); return; } for (const f of G.foes) if (!f.dead && (f.k === 'soot' || f.k === 'lurk') && hypot(f.x - s.x, f.y - s.y) < 46) { f.hp -= 13 * DT; f.bar = 1; if (f.hp <= 0) kill(G, f); } }
 export function sink(G) { // 蟾蜍的火：變得很重。水推不動、走得下深水，但是滾不動
-  const p = G.p; p.sink = P.sink; p.brace = .75; p.st = 'cry'; p.tm = .3; p.hit = null; ev(G, 'sink', { x: p.x, y: p.y }); G.rings.push({ x: p.x, y: p.y, r: 4, v: 200, max: 56, mine: 1 });
+  const p = G.p; p.sink = P.sink; p.brace = .75; p.st = 'cry'; p.tm = .3; p.hit = null; ev(G, 'sink', { x: p.x, y: p.y }); G.rings.push({ x: p.x, y: p.y, r: 4, v: 200, max: 56, mine: 1 }); { const b = G.boss, A2 = M.ARENA2; if (b && b.under && !b.dead) { b.under = b.again = 0; b.x = clamp(b.x, A2.x0 + 20, A2.x1 - 20); ev(G, 'splash', { x: b.x, y: b.y, big: 1 }); breakGuard(G, b, 2.4); } } // 在木板上重重一踩，水底下的牠會被震上來
   for (const f of G.foes) if (!f.dead && !BOSS.has(f.k) && f.z < 10 && !hidden(f) && f.st !== 'sleep' && hypot(f.x - p.x, f.y - p.y) < 54) { f.tele = null; f.st = 'stun'; f.tm = 1.2; f.z = 0; }
 }
 export function eat(G) { const p = G.p; if (G.S.bread < 1 || p.hp >= maxHp(G) || p.st === 'down') return false; G.S.bread--; p.hp = Math.min(maxHp(G), p.hp + 5); ev(G, 'eat', { x: p.x, y: p.y }); return true; }
