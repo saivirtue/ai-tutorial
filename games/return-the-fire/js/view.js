@@ -18,11 +18,11 @@ const FT = HEAD + `in vec2 u; uniform vec4 A,B; uniform vec3 C; out vec4 o; void
 const V2 = `#version 300 es
 in vec2 p; void main(){ gl_Position=vec4(p,0,1); }`;
 // 第二趟：每一格有多亮、有沒有顏色。只算一次，不用每個螢幕點都算
-const FM = HEAD + `uniform vec2 mo,me; uniform vec4 L[24]; uniform int nL; uniform vec3 hue; uniform float time,cell; out vec4 o;
+const FM = HEAD + `uniform vec2 mo,me; uniform vec4 L[24]; uniform int nL; uniform vec3 hue,bub; uniform float time,cell; out vec4 o;
 float h(vec2 p){ p=fract(p*vec2(.1031,.103)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 void main(){ vec2 w=(mo+floor(gl_FragCoord.xy)+.5)/${D.toFixed(1)}; float l=0.; for(int k=0;k<nL;k++){ vec2 d=(w-L[k].xy)*vec2(1,1.25); float q=length(d); if(q<L[k].z*1.1){ float r=L[k].z*(1.+.03*sin(time*7.+float(k)*2.)+.015*sin(time*17.+float(k))); float g=1.-smoothstep(r*.28,r,q); l=1.-(1.-l)*(1.-g*L[k].w); } }
-  float dd=length((w-hue.xy)*vec2(1,1.1))+(n(w/19.)-.5)*34.; float C=hue.z>0.?clamp((hue.z-dd)/26.,0.,1.):0., e=hue.z-dd, rim=hue.z>0.&&e>-7.&&e<2.?1.:0.;
+  float dd=length((w-hue.xy)*vec2(1,1.1))+(n(w/19.)-.5)*34.; float C=hue.z>0.?clamp((hue.z-dd)/26.,0.,1.):0., e=hue.z-dd, rim=hue.z>0.&&e>-7.&&e<2.?1.:0.; if(bub.z>1.){ float q=length((w-bub.xy)*vec2(1,1.15))+(n(w/9.+time*.35)-.5)*13.; C=max(C,clamp((bub.z-q)/15.,0.,1.)); }
   float vig=1.-smoothstep(60.,215.,length((w-me)*vec2(1,.8))); float fog=n(w/vec2(70.,34.)+vec2(time*.06,time*.015))*.6+n(w/vec2(31.,17.)-vec2(time*.05,0))*.4; float cl=n(w/90.+vec2(time*.05,time*.02));
   o=vec4(l,C,C>.5?smoothstep(.35,.62,cl):smoothstep(.45,.8,fog),floor(vig*200.+.5)/255.+(rim>.5?55./255.:0.)); }`;
 // 第三趟：色號配上顏色。灰、火光、彩色三張色票
@@ -104,7 +104,7 @@ export function end(me) {
   if (TE.length) { gl.useProgram(PT); gl.uniform2f(U.t.v, tw / D, VH); for (const t of TE) { const x = t.A[0] - t.R, y = t.A[1] - t.R, w = t.R * 2; gl.uniform4fv(U.t.A, t.A); gl.uniform4fv(U.t.B, t.B); gl.uniform3f(U.t.C, t.C[0], t.C[1], 0); quad(x, y, w, w, x, y, x + w, y + w, 0, 0); flush(at); } gl.useProgram(P1); } gl.colorMask(true, true, true, true);
   for (let b = 0; b < NB; b++) for (let i = HD[b]; i >= 0; i = NX[i]) { const s = POOL[i]; if (on(s.x, s.y, 110)) emit(s); } for (let i = 0; i < NT; i++) if (on(TOP[i].x, TOP[i].y)) emit(TOP[i]); flush(at);
   const ox = cx * D, oy = cy * D, mx = Math.floor(ox + .001), my = Math.floor(oy + .001), k = Math.min(24, LI.length / 4); for (let i = 0; i < k * 4; i++) LA[i] = LI[i];
-  gl.bindVertexArray(qb); gl.bindFramebuffer(gl.FRAMEBUFFER, mb); gl.viewport(0, 0, tw + 1, th + 1); gl.useProgram(PM); const m = U.m; gl.uniform2f(m.mo, mx, my); gl.uniform2f(m.me, me.x, me.y); gl.uniform1i(m.nL, k); gl.uniform4fv(m.L, LA); gl.uniform3f(m.hue, v.hx, v.hy, v.hue); gl.uniform1f(m.time, v.t); if (m.cell) gl.uniform1f(m.cell, c); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(qb); gl.bindFramebuffer(gl.FRAMEBUFFER, mb); gl.viewport(0, 0, tw + 1, th + 1); gl.useProgram(PM); const m = U.m; gl.uniform2f(m.mo, mx, my); gl.uniform2f(m.me, me.x, me.y); gl.uniform1i(m.nL, k); gl.uniform4fv(m.L, LA); gl.uniform3f(m.hue, v.hx, v.hy, v.hue); gl.uniform3f(m.bub, v.bx || 0, v.by || 0, v.br || 0); gl.uniform1f(m.time, v.t); if (m.cell) gl.uniform1f(m.cell, c); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(P2); const z = U.z; [ft, pt, mt].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(z.a, 0); gl.uniform1i(z.pal, 1); gl.uniform1i(z.m, 2); gl.uniform2f(z.cam, ox, oy); gl.uniform2f(z.mo, mx, my); gl.uniform2f(z.bs, tw * v.k, th * v.k); gl.uniform2f(z.ss, cv.width, cv.height); gl.uniform1f(z.fade, v.fade); gl.uniform1f(z.sun, v.sun); gl.uniform1f(z.cell, c); gl.uniform1f(z.scale, v.s); gl.uniform1f(z.sub, v.k); gl.uniform1f(z.flash, v.flash); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 // 把地面縮小畫到一般的畫布上（地圖用）

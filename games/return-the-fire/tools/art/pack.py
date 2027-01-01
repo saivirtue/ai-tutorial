@@ -4,7 +4,7 @@ import json, os, sys, numpy as np
 from multiprocessing import Pool
 from sdf import Z, render, Scene, ball, cap, box, cone, cyl
 from palette import table, RAMP, TONES
-import chars as C, props as P, ferry as Y
+import chars as C, props as P, ferry as Y, herd as A
 J = []   # (名字, 函式, 參數, W, H, oy)
 def j(n, f, W, H, oy, *a, **k): J.append((n, f, a, k, W, H, oy))
 for d, f in (('d', 0), ('r', 90), ('u', 180)):
@@ -71,13 +71,16 @@ y('stilt', 78, 92, 82); y('stilt_lit', 78, 92, 82, 1, f='stilt'); y('stilt2', 78
 y('boat', 48, 30, 20); y('ferry', 92, 52, 26, 1, f='boat'); y('post', 14, 24, 20); y('bellpost', 26, 38, 33, 1, f='post'); y('reeds0', 30, 34, 30, 0, f='reeds'); y('reeds1', 30, 34, 30, 1, f='reeds'); y('willow', 54, 62, 54); y('rack', 44, 28, 22)
 for i in range(3): y(f'sluice{i}', 36, 34, 28, i/2, f='sluice')
 y('bridge_up', 44, 50, 36, f='bridge'); y('bench', 34, 34, 25); y('bell', 20, 18, 13); y('log', 26, 30, 20); y('signal', 40, 34, 28)
+for i in range(2): j(f'cow_sleep{i}', 'A.cow', 74, 50, 36, None, 1, i)
+j('cow_up', 'A.cow', 74, 60, 50, None, 0, 0, 1); j('cow_idle', 'A.cow', 74, 56, 46); j('cow_blink', 'A.cow', 74, 56, 46, blink=1); j('cow_eat', 'A.cow', 74, 56, 46, eat=1)
+for i in range(4): j(f'cow_walk{i}', 'A.cow', 74, 56, 46, i/4)
 KEEP = os.environ.get('PACK_CACHE')   # 算過的圖先留著，只重算改過的
 def one(q):
     import hashlib, pickle
-    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', 'palette.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py'}[m]]
+    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', 'palette.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py', 'A': 'herd.py'}[m]]
     c = KEEP and os.path.join(KEEP, hashlib.md5((repr((f, a, k, W, H, oy))+''.join(open(os.path.join(here, x)).read() for x in fs)).encode()).hexdigest())
     if c and os.path.exists(c): return n, pickle.load(open(c, 'rb')), W/2*Z, oy*Z
-    r = render(getattr({'C': C, 'P': P, 'Y': Y}[m], g)(*a, **k), W, H, oy=oy)
+    r = render(getattr({'C': C, 'P': P, 'Y': Y, 'A': A}[m], g)(*a, **k), W, H, oy=oy)
     if c: pickle.dump(r, open(c, 'wb'))
     return n, r, W/2*Z, oy*Z
 I = lambda r, t: RAMP[r]*TONES+t+1
@@ -150,6 +153,21 @@ def extra():
                 if d < r+.4 and not (-62 < an < -28): A[y, x] = I('leaf', 1 if d > r-1 else 3 if int((an+360)//45) % 2 else 2)
         if fl: A[2:5, 4:8] = I('pink', 3); A[3, 5:7] = I('white', 3)
         E.append((f'lily{i}', A, cx, cy))
+    for i, ln in enumerate((-1, 0, 1)):   # 頭目護住自己的一排大羽毛、一排水殼
+        A = np.zeros((40, 26), np.uint8)
+        for y in range(40):
+            v = 1-(y+.5)/40; c = 13+ln*v*v*7; r = 6.4*np.sin(np.pi*min(1, v*.86+.14))**.6*(1-.25*v)
+            for x in range(26):
+                d = x+.5-c
+                if abs(d) < r+.9: A[y, x] = I('rust', 0) if abs(d) > r-.3 else I('fire', 4) if abs(d) < .8 else I('fire', 3 if d < 0 and (y+int(abs(d))) % 5 else 2 if (y+int(abs(d))) % 5 else 1)
+        E.append((f'plume{i}', A, 13, 39))
+        A = np.zeros((36, 24), np.uint8)
+        for y in range(36):
+            v = 1-(y+.5)/36; c = 12+ln*v*v*5; r = 8.6*np.sqrt(max(0, 1-max(0, (v-.35)/.65)**2))
+            for x in range(24):
+                d = x+.5-c
+                if r > .8 and abs(d) < r+.5: A[y, x] = I('water', 0) if abs(d) > r-.5 else I('water', 4) if -r*.55 < d < -r*.3 and v > .3 or abs(d) > r-1.7 else I('blue', 3) if (x+y) % 2 else I('water', 3)
+        E.append((f'shell{i}', A, 12, 35))
     sh = np.zeros((18, 40), np.uint8)
     for y in range(18):
         for x in range(40): sh[y, x] = 1 if ((x+.5-20)/20)**2+((y+.5-9)/9)**2 < 1 else 0
