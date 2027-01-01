@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0c0a10">
+<title>餘燼帝國・快戰</title>
+<meta name="claude:search" content="餘燼帝國・快戰是一場約五分鐘的 3D 即時策略對決，整張地圖一個畫面看完。玩家帶四隊搶中間三座火台，佔多數就會自動燒對方的大篝火，也可以在山口蓋據點補兵和擋路。對手是電腦，手機直式操作：點頭像，再點目的地。">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--ink:#f6e9d6;--dim:#c0ae9a;--pan:#1f1719f2;--line:#5e463a;--fire:#ff9a45;--gold:#f0c078;--bad:#ff6a4d;--foe:#54e07a}
+html,body{position:fixed;inset:0;overflow:hidden;background:#0c0a10;color:var(--ink);font:15px/1.45 "PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#cv,#ov{position:fixed;inset:0;width:100%;height:100%;display:block}#ov{pointer-events:none}
+button{font:inherit;color:inherit;background:var(--pan);border:1px solid var(--line);border-radius:10px;cursor:pointer;touch-action:none}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.strip{display:flex;align-items:center;gap:9px;width:100%;max-width:560px;margin-inline:auto;font-weight:700;font-size:14px}
+.pips{display:flex;gap:1px}.pips svg{width:20px;height:22px;fill:var(--c);transition:fill .4s,transform .4s}.pips .off{fill:#4a3c3a;transform:scale(.8)}
+.bar{flex:1;min-width:0;height:22px;border-radius:7px;background:#0009;border:1px solid var(--line);position:relative;overflow:hidden}.bar i{position:absolute;inset:0;width:0;background:var(--c);opacity:.55}.bar span{position:relative;display:block;text-align:center;font-size:12.5px;line-height:20px;text-shadow:0 1px 3px #000;white-space:nowrap}.bar.hot{border-color:var(--c)}.bar.hot i{opacity:.85}
+#top{position:fixed;top:0;left:0;right:0;padding:calc(6px + var(--st)) 10px 6px;background:linear-gradient(#0c0a10f0 60%,#0c0a1000);--c:var(--foe)}#clock{font-variant-numeric:tabular-nums;font-size:16px;min-width:38px;text-align:right}#clock.late{color:var(--bad)}#bPause{width:44px;height:44px;margin:-4px 0;display:grid;place-items:center}#bPause svg{width:20px;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+#dock{position:fixed;left:0;right:0;bottom:0;padding:6px 8px calc(8px + var(--sb));background:linear-gradient(#0c0a1000,#0c0a10f0 22%);--c:var(--fire)}
+#heads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;max-width:560px;margin:7px auto 0}
+.head{position:relative;height:104px;padding:0;overflow:hidden;border:2px solid var(--u);border-radius:12px;background:radial-gradient(circle at 50% 34%,color-mix(in srgb,var(--u) 62%,#20181c),#17110f 82%)}
+.head::after{content:'';position:absolute;inset:50% 0 0;background:linear-gradient(#0000,#140d0ce8 62%)}.head :is(b,small,u){z-index:1}.head canvas{position:absolute;left:50%;top:-7px;width:82px;height:82px;transform:translateX(-50%)}.head b,.head small{position:absolute;left:0;right:0;text-align:center;line-height:1.2;text-shadow:0 1px 3px #000,0 0 5px #000}.head b{bottom:24px;font-size:14px}.head small{bottom:9px;font-size:12px;color:#eadcc8;white-space:nowrap}.head u{position:absolute;left:5px;right:5px;bottom:3px;height:5px;border-radius:3px;background:#000b;overflow:hidden}.head u i{display:block;height:100%;background:#86d06c}.head .low{background:var(--bad)}
+.head .ub{position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:7px}.ub path{fill:#fff}
+.head.on{border-color:#fff3cf;box-shadow:0 0 0 2px #f0c078,0 0 18px #f0c07890;transform:translateY(-5px)}.head.hit{animation:hit .5s infinite alternate}@keyframes hit{from{box-shadow:inset 0 0 0 3px #ff4a2c,0 0 4px #ff4a2c}to{box-shadow:inset 0 0 26px #ff4a2c,0 0 20px #ff4a2c}}.head.dead canvas{filter:grayscale(1) brightness(.5)}.head.dead{border-color:#55484a}
+#hint{display:none;max-width:560px;margin:0 auto 7px;background:#f3dcb4;color:#3a2115;border-radius:11px;padding:8px 13px;font-weight:700;text-align:center}#hint.on{display:block}
+#say{position:fixed;left:0;right:0;top:calc(62px + var(--st));display:grid;justify-items:center;pointer-events:none;gap:5px}#say div{padding:6px 15px;border-radius:10px;background:var(--pan);font-weight:700;animation:in .2s;max-width:92vw}#say .good{background:#7c3c12f5}#say .bad{background:#6b2217f5}#say .big{font-size:19px;padding:9px 20px}@keyframes in{from{opacity:0;transform:translateY(-8px)}}
+#slow{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;box-shadow:inset 0 0 90px #f0c07855}#slow.on{opacity:1}
+.full{position:fixed;inset:0;display:none;overflow-y:auto;touch-action:pan-y;padding:calc(20px + var(--st)) 20px calc(20px + var(--sb));z-index:5;background:#0c0a10d0}.full.on{display:flex}.full>div{margin:auto;width:min(390px,100%)}
+#title{background:linear-gradient(#0c0a1000 12%,#0c0a10d8 44%,#0c0a10f8 62%)}#title>div{margin-bottom:0}
+h1{font:900 46px/1.08 "Noto Serif TC","Songti TC","PMingLiU",serif;color:#ffe3b5;text-shadow:0 0 30px #ff6a1cb0,0 2px 0 #7a2e10}h2{font:900 32px/1.2 "Noto Serif TC","Songti TC",serif;color:#ffe3b5;margin-bottom:8px}
+ol{margin:12px 0 16px 1.25em;font-size:16px}ol li{margin-bottom:6px}ol b{color:var(--gold)}.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:10px}.seg button{min-height:46px;font-weight:700}.seg .on{background:#f0c078;color:#2b170b;border-color:#fff0cf}
+.go{width:100%;min-height:54px;font-size:18px;font-weight:800;background:#c4511c;border-color:#ffb070;margin-bottom:8px}.sec{width:100%;min-height:48px;font-weight:600;margin-bottom:8px}.go:disabled{opacity:.6}
+a.sec{display:grid;place-items:center;color:var(--dim);text-decoration:none;margin:0}dl{display:grid;grid-template-columns:1fr auto auto;gap:5px 20px;margin:10px 0 18px;font-variant-numeric:tabular-nums}dt{color:var(--dim)}dd{text-align:right;font-weight:700}#end p{font-size:16px}
+body:not(.play) :is(#top,#dock,#say,#ov){visibility:hidden}[hidden]{display:none!important}
+@media(max-height:620px){.head{height:88px}.head canvas{width:68px;height:68px}}@media(prefers-reduced-motion:reduce){.head.hit{animation:none;box-shadow:inset 0 0 18px #ff4a2c}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas><canvas id="ov"></canvas><div id="slow"></div>
+<div id="top"><div class="strip"><span id="foeN">骷髏</span><span class="pips" id="foeP"></span><div class="bar" id="foeB"><i></i><span></span></div><span id="clock">5:00</span><button id="bPause" aria-label="暫停"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button></div></div>
+<div id="say" aria-live="polite"></div>
+<div id="dock"><div id="hint"></div><div class="strip"><span>我方</span><span class="pips" id="myP"></span><div class="bar" id="myB"><i></i><span></span></div></div><div id="heads"></div></div>
+<div class="full on" id="title"><div><h1>餘燼帝國<br>快戰</h1>
+<ol><li><b>點頭像，再點目的地。</b>到了會自己打。</li><li>中間三座火台，<b>佔到兩座就會自動燒對方</b>。燒滅大篝火就贏。</li><li>派一隊去<b>山口的空地</b>，會自己蓋據點：補兵、擋路，集火也更快。</li><li>快輸的隊伍會自己退回來補兵，補滿再回去。</li></ol>
+<div class="seg" id="lv"></div><button class="go" id="bGo" disabled>載入中</button><a class="sec" id="aBig" href="./" hidden>改玩大地圖版</a></div></div>
+<div class="full" id="menu"><div><h2>暫停</h2><button class="go" id="bBack">繼續</button><button class="sec" id="bSnd">聲音：開</button><button class="sec" id="bQuit">結束這場，回到開頭</button></div></div>
+<div class="full" id="end"><div><h2 id="endT"></h2><p id="endP"></p><dl id="endD"></dl><button class="go" id="bAgain">再來一場</button><button class="sec" id="bHome">換難度</button></div></div>
+<script type="module" src="quick/main.js"></script>
+</body>
+</html>
