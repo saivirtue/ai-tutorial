@@ -17,10 +17,11 @@ export function goal() {
 }
 export function acts(calm) {
   const f = S.flag, L = []; if (W.fireAt && calm && near(W.fireAt.x, W.fireAt.y, 26)) return [{ label: S.hold ? '換成這團火' : '把火抱起來', fn: take }];
-  if (near(M.ALTAR2.x, M.ALTAR2.y, 30)) { if (S.hold === 'toad') return [{ label: '把火還回去', fn: () => f.lit2 ? k.giveBack(false) : light() }]; if (warm() && !S.hold) return [{ label: '借走這團火', fn: () => k.borrow(false, 'toad') }]; if (warm() && S.hold) return [{ label: '換成這團火', fn: () => k.swap('toad') }]; }
+  if (near(M.ALTAR2.x, M.ALTAR2.y, 30)) { if (S.hold === 'toad' && !W.fresh) return [{ label: '把火還回去', fn: () => f.lit2 ? k.giveBack(false) : light() }]; if (warm() && !S.hold) return [{ label: '借走這團火', fn: () => k.borrow(false, 'toad') }]; if (warm() && S.hold) return [{ label: '換成這團火', fn: () => k.swap('toad') }]; }
   if (!calm) return L; if (f.wheel && !f.bridge && near(M.WHEEL.x, M.WHEEL.y + 8, 34)) return [{ label: '一起轉', fn: wheel }];
   if (f.lit2 && warm() && near(M.DOCK.x, M.DOCK.y, 26)) return [{ label: '坐船去小島', fn: () => ride(1) }, { label: '坐船回農場', fn: () => k.travel('farm') }]; if (near(M.ISLE.x, M.ISLE.y, 34) && warm()) L.push({ label: '坐船回去', fn: () => ride(-1) });
   if (near(M.TICKET.x, M.TICKET.y, 24)) return [{ label: '看看箱子', fn: ticket }, ...L]; if (L.length) return L;
+  if (f.lit2 && near(M.ARENA2.gate[0], M.ARENA2.gate[1] + 6, 34)) return [{ label: '找渡伯再比一場', fn: () => k.again('toad') }];
   for (const r of W.res) if (r.z === 2 && !r.gone && !r.boat && near(r.x, r.y, 25) && !U.talking(r) && r.n !== 'toad' && !r.up) return [{ label: '聊聊', fn: () => talk(r) }];
   for (const q of M.PROPS) if (q.z === 2 && (q.n === 'sign' || q.n === 'signal') && near(q.x, q.y + 4, 22)) return [{ label: '看牌子', fn: () => U.say({ x: q.x, y: q.y, h: q.n === 'signal' ? 30 : 18 }, '', { sign4: '過河。看準木頭再走。', sign5: '往斷橋郵站。', sign6: '往農場。', signal: ['末班船：延後。', '末班船：延後。', '末班船：還在等。'] }[q.id], 0) }]; if (near(...P(10.4, 72), 24)) return [{ label: '坐一下', fn: () => k.me(['有人的傘忘在這裡。', '傘是乾的。很久沒下雨了。']) }]; return L;
 }

@@ -33,8 +33,10 @@ for (const [x, y, k] of [[21, 78, 0], [28, 77, 1], [39.2, 55, 1], [45, 51, 0], [
 put('crate', 55, 47.6, 13, 8); put('barrel', 66, 47.5, 12, 7); put('barrel', 65, 47.2, 12, 7); put('sacks', 54.6, 55, 20, 8); put('crate', 65.5, 55.2, 13, 8); put('barrel', 55.4, 33.4, 12, 7); put('table', 60, 33.6, 26, 9, { id: 'wick' }); put('sacks', 64.5, 33.4, 20, 8);
 // 柵欄：一段一段
 const fenceRow = (x0, x1, y, skip = []) => { for (let x = x0; x <= x1; x++) { if (skip.some(([a, b]) => x > a && x < b)) continue; const has = q => q >= x0 && q <= x1 && !skip.some(([a, b]) => q > a && q < b); F.push({ x: x * T, y: y * T, l: +has(x - 1), r: +has(x + 1), v: 0 }); } };
+export const COW = [43 * T, 53.6 * T]; // 睡在往東的路中間
 const fenceCol = (x, y0, y1) => { for (let y = y0; y <= y1; y++) F.push({ x: x * T, y: y * T, l: 0, r: 0, v: +(y > y0) }); };
 fenceRow(13, 39, 38, [[22.6, 25.4]]); fenceRow(13, 35, 18.4, [[22.6, 25.4]]); fenceCol(13.2, 13.9, 17.9); fenceCol(34.8, 4, 17.9); fenceCol(13.2, 4, 9.4);
+for (const [a, b] of [[49, 51], [55, 57]]) fenceCol(COW[0] / T + .4, a, b);
 put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
 const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2], FENCES = F;
 export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2];
@@ -48,6 +50,7 @@ export function solids(open) { // open：已經打開的門
   const rect = (x0, y0, x1, y1) => { for (let j = Math.max(0, Math.floor(y0 / CELL)); j < Math.min(GH, Math.ceil(y1 / CELL)); j++) for (let i = Math.max(0, Math.floor(x0 / CELL)); i < Math.min(GW, Math.ceil(x1 / CELL)); i++) g[j * GW + i] = 2; };
   for (const p of P) if (p.w && !(p.id && open[p.id])) rect(p.x - p.w / 2, p.y - p.d, p.x + p.w / 2, p.y);
   for (const f of F) { rect(f.x - (f.l ? 8 : 3), f.y - 4, f.x + (f.r ? 8 : 3), f.y + 1); if (f.v) rect(f.x - 3, f.y - 16, f.x + 3, f.y); }
+  if (!open.cow) rect(COW[0] - 22, COW[1] - 32, COW[0] + 20, COW[1] + 12);
   for (const f of FIRES) rect(f.x - 7, f.y - 6, f.x + 7, f.y + 3);
   if (!open.lane) rect(12 * T, 9 * T, 13.4 * T, 14 * T); return Y.solids2(g, open);
 }
