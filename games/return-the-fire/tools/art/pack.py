@@ -10,6 +10,7 @@ def j(n, f, W, H, oy, *a, **k): J.append((n, f, a, k, W, H, oy))
 for d, f in (('d', 0), ('r', 90), ('u', 180)):
     j(f'hero_{d}_idle0', 'C.hero', 30, 32, 26, f); j(f'hero_{d}_idle1', 'C.hero', 30, 32, 26, f, bob=-.7); j(f'hero_{d}_blink', 'C.hero', 30, 32, 26, f, blink=True)
     for i in range(6): j(f'hero_{d}_walk{i}', 'C.hero', 30, 32, 26, f, i/6)
+    for i in range(8): j(f'hero_{d}_run{i}', 'C.hero', 34, 34, 27, f, i/8, lean=13, run=1)
     for i, (a, l) in enumerate(((-105, -4), (-50, 4), (20, 9), (85, 5))): j(f'hero_{d}_swing{i}', 'C.hero', 44, 44, 31, f, arm=(a, 4), lean=l)
     for i in range(5): j(f'hero_{d}_roll{i}', 'C.hero', 32, 32, 26, f, roll=-(i+1)*60, squash=.9)
     j(f'hero_{d}_hurt', 'C.hero', 30, 32, 26, f, hurt=True, lean=-16)

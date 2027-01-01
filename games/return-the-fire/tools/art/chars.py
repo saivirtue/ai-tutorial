@@ -4,13 +4,13 @@ from sdf import *
 S = lambda t: np.sin(t*2*np.pi)
 C = lambda t: np.cos(t*2*np.pi)
 
-def hero(face=0, step=None, arm=None, lean=0, bob=0, squash=1, hold=None, roll=0, blink=False, hurt=False, keen=0):
+def hero(face=0, step=None, arm=None, lean=0, bob=0, squash=1, hold=None, roll=0, blink=False, hurt=False, keen=0, run=0):
     """keen 刀磨過沒有；step 0~1 走路；arm 刀的角度；hold 把燈舉起來"""
-    s = Scene(); w = 0 if step is None else S(step); b = bob + (0 if step is None else abs(S(step))*1.1)
+    s = Scene(); w = 0 if step is None else S(step); b = bob + (0 if step is None else abs(S(step))*(2.2 if run else 1.1)); st, up = (5.4, 3.6) if run else (3, 1.8)
     s.push((0, 0, 0), (0, 0, face))
     if roll: s.push((0, 0, 7), (roll, 0, 0)).push((0, 0, -7))
     for sx, f in ((-1, w), (1, -w)):
-        s.add(cap((0, 0, 3.6), (0, -.7, 1.4), 1.6, 1.9), 'boot', (sx*2.2, -f*3, max(0, f)*1.8))
+        s.add(cap((0, 0, 3.6), (0, -.7, 1.4), 1.6, 1.9), 'boot', (sx*2.2, -f*st, (max(0, S(step+(.25 if sx < 0 else .75)))*up if run else max(0, f)*up)))
     s.push((0, 0, b), (lean, 0, 0))
     s.add(cone(5, 2.8, 7*squash, .7), 'cloak', (0, .2, 3.8), lift=-.05)
     s.add(ball((3.7, 3.1, 3)), 'cloak', (0, .2, 9.4*squash), k=2)

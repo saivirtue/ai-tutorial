@@ -30,7 +30,7 @@ function hero(G, W) {
   else if (p.st === 'hurt') k = `hero_${d}_hurt`;
   else if (p.st === 'cry') { k = 'hero_d_hold'; fl = false; lan = 0; }
   else if (p.hit) { const h = p.hit.t; k = `hero_${d}_swing${h < .05 ? 0 : h < .1 ? 1 : h < .17 ? 2 : 3}`; }
-  else if (p.st === 'walk') k = `hero_${d}_walk${(p.walk / 5.2 | 0) % 6}`;
+  else if (p.st === 'walk') k = p.run > .45 && F.hero_d_run0 ? `hero_${d}_run${(p.walk / 3.9 | 0) % 8}` : `hero_${d}_walk${(p.walk / 5.2 | 0) % 6}`; else if (p.gl && F.hero_d_run0) k = `hero_${d}_run1`;
   const keen = G.S.flag.whet; if (keen && F[k.replace('hero_', 'herow_')]) k = k.replace('hero_', 'herow_'); // 刀磨過沒有，樣子、揮出去的光都不一樣
   shadow(p.x, p.y, 15); const blink = p.flash > 0 && p.st !== 'hurt' && p.st !== 'down' && (t * 16 | 0) % 2; if (p.sink > 0) z -= p.deep ? 3 : 0; if (p.deep && (t * 5 | 0) % 2 && Math.random() < .12) parts.push({ x: p.x + Math.random() * 6 - 3, y: p.y, z: 22, vx: 0, vy: 0, vz: 16, g: -8, t: .9, i: C.bl, s: 1, d: 0, sw: 2 }); if (!blink) { const o = { c: .72, f: fl, z, s: p.st === 'hurt' && p.tm > .1 ? 255 : p.deep ? 38 : 0 }; spr(k, p.x, p.y, o); cast(k, p.x, p.y, fl, sunny(p.x, p.y)); if (W.cover) top(k, p.x, p.y, { f: fl, z, s: 38 }); }
   const H = W.empty ? 0 : G.S.hold, L = LAN[d], lx = p.x + (fl ? -L[0] : L[0]), sw = p.st === 'walk' ? sin(p.walk * .6) * 1.1 : 0;

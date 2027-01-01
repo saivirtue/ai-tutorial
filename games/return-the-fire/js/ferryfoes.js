@@ -1,7 +1,7 @@
 // 渡口的敵人和頭目。規則檔把共用的小工具（h）傳進來
 import * as M from './map.js'; import { ARENA2 as A } from './ferrymap.js';
 const hypot = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v, sgn = v => Math.sign(v) || 1;
-export const KIND2 = { crab: { hp: 78, r: 9, xp: 10, see: 78 }, frog: { hp: 40, r: 6, xp: 8, see: 128 }, jelly: { hp: 52, r: 7, xp: 9, see: 96 }, toad: { hp: 900, r: 19, xp: 0, see: 999 } };
+export const KIND2 = { crab: { hp: 78, r: 9, xp: 10, see: 78 }, frog: { hp: 40, r: 6, xp: 8, see: 128 }, jelly: { hp: 52, r: 7, xp: 9, see: 96 }, toad: { hp: 1120, r: 19, xp: 0, see: 999 } };
 export function bubble(G, h, f, ax, ay, v, o = {}) { G.bubs.push({ x: f.x + ax * (f.r + 4), y: f.y + ay * (f.r + 2), vx: ax * v, vy: ay * v, r: 7, t: o.t || 4.2, own: f, n: 1, back: 0 }); h.ev(G, 'bub', { x: f.x, y: f.y }); }
 // 夾到綁木頭的繩子就會斷
 function snip(G, x, y, ev) { G.jam.rope.forEach((r, i) => { if (!r.cut && hypot(r.x - x, (r.y - y) * 1.1) < 29) { r.cut = 1; (G.S.cuts ||= [0, 0, 0])[i] = 1; G.jam.hp--; G.jam.sh = .6; ev(G, 'snip', { x: r.x, y: r.y, left: G.jam.hp }); } }); }

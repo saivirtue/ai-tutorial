@@ -33,7 +33,9 @@ function placeChicks(G) { G.chicks = M.CHICKS.map((c, i) => ({ i, x: c.x, y: c.y
 
 // ---------- 碰撞 ----------
 export const wall = (G, x, y, r = 4) => { const a = (x - r) / CELL | 0, b = (x + r) / CELL | 0, c = (y - r * .7) / CELL | 0, d = (y + r * .7) / CELL | 0; const sink = r === 4.1; if (G.raft && Math.abs(x - G.raft.x) < M.RAFT.w - r && Math.abs(y - G.raft.y) < M.RAFT.h - r * .7) return false; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const g = G.grid[j * GW + i]; if (g && !(sink && g === 3)) return true; } return false; }; // 4.1：變重的人，深水也走得下去
-function move(G, o, dx, dy, r = o.sink > 0 ? 4.1 : 4) { let hit = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2)); for (let k = 0; k < n; k++) { const a = dx / n, b = dy / n; if (a) { if (!wall(G, o.x + a, o.y, r)) o.x += a; else { hit = true; if (Math.abs(b) < Math.abs(a) * .5 && o === G.p) { if (!wall(G, o.x + a, o.y - 4, r)) o.y -= .6; else if (!wall(G, o.x + a, o.y + 4, r)) o.y += .6; } } } if (b) { if (!wall(G, o.x, o.y + b, r)) o.y += b; else { hit = true; if (Math.abs(a) < Math.abs(b) * .5 && o === G.p) { if (!wall(G, o.x - 4, o.y + b, r)) o.x -= .6; else if (!wall(G, o.x + 4, o.y + b, r)) o.x += .6; } } } } return hit; }
+// 撞到樹、火堆這種小東西，會自己貼著邊滑過去，不會整個人卡住
+function slip(G, o, a, b, r) { for (const d of [4, 8, 12, 15]) for (const s of [-1, 1]) { const x = a ? 0 : s * d, y = a ? s * d : 0; if (!wall(G, o.x + a + x, o.y + b + y, r) && !wall(G, o.x + x, o.y + y, r)) { const v = d < 5 ? .6 : 1.1, X = o.x + Math.sign(x) * v, Y = o.y + Math.sign(y) * v; if (!wall(G, X, Y, r)) { o.x = X; o.y = Y; } return; } } }
+function move(G, o, dx, dy, r = o.sink > 0 ? 4.1 : 4) { let hit = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2)); for (let k = 0; k < n; k++) { const a = dx / n, b = dy / n; if (a) { if (!wall(G, o.x + a, o.y, r)) o.x += a; else { hit = true; if (Math.abs(b) < Math.abs(a) * .5 && o === G.p) { slip(G, o, a, 0, r); } } } if (b) { if (!wall(G, o.x, o.y + b, r)) o.y += b; else { hit = true; if (Math.abs(a) < Math.abs(b) * .5 && o === G.p) { slip(G, o, 0, b, r); } } } } return hit; }
 const in2 = (x, y, r) => x * x + y * y * 1.5625 < r * r; // 地上的圈是扁的，打到人的範圍也一樣扁：畫多大就是多大
 const near = (G, x, y, r, f) => { for (let j = (y - r) >> 4; j <= (y + r) >> 4; j++) for (let i = (x - r) >> 4; i <= (x + r) >> 4; i++) { const a = G.wi.get(j * 200 + i); if (a) for (const w of a) if (!w.cut && hypot(w.x - x, w.y - y) < r) f(w); } };
 export const inWheat = (G, x, y) => { let n = 0; near(G, x, y, 9, () => n++); return n > 1; };
@@ -43,7 +45,7 @@ const ev = (G, k, o = {}) => G.ev.push({ k, ...o });
 // ---------- 玩家 ----------
 const BRACE = new Set(['stomp', 'run', 'peck', 'hop', 'tongue', 'crab', 'weasel', 'pump', 'scare', 'swallow', 'tail']); // 撞得上來的，才頂得住
 export function hurt(G, n, x, y, why) {
-  const p = G.p; if (p.deep) return false; if (p.st === 'down' || p.inv > 0 || p.st === 'dodge' || p.flash > 0) { if (p.st === 'dodge' && !p.slip) { p.slip = 1; ev(G, 'slip', { x: p.x, y: p.y }); } return false; }
+  const p = G.p; if (p.deep || G.boss && G.boss.hp <= 0) return false; if (p.st === 'down' || p.inv > 0 || p.st === 'dodge' || p.flash > 0) { if (p.st === 'dodge' && !p.slip) { p.slip = 1; ev(G, 'slip', { x: p.x, y: p.y }); } return false; }
   if (p.sink > 0) { if (p.brace > 0 && BRACE.has(why)) { p.brace = 0; p.inv = .7; p.held = 1; ev(G, 'brace', { x: p.x, y: p.y }); return false; } n = Math.ceil(n / 2); } p.hp -= n; p.flash = .9; p.st = 'hurt'; p.tm = .12; const d = hypot(p.x - x, p.y - y) || 1, kb = p.sink > 0 ? 0 : 150; p.kx = (p.x - x) / d * kb; p.ky = (p.y - y) / d * kb; p.hit = null; ev(G, 'hurt', { n, x: p.x, y: p.y, why });
   if (p.hp <= 0) { p.hp = 0; p.st = 'down'; p.tm = 0; G.S.deaths++; ev(G, 'down', { why }); } return true;
 }
@@ -111,7 +113,7 @@ function player(G, I) {
   if (p.st === 'down') return; let m = hypot(I.mx, I.my), ux = 0, uy = 0; if (m > .12) { ux = I.mx / m; uy = I.my / m; m = Math.min(1, m); } else m = 0;
   if (Math.abs(p.kx) + Math.abs(p.ky) > 4) { move(G, p, p.kx * DT, p.ky * DT); p.kx *= .86; p.ky *= .86; }
   if (p.st === 'hurt' || p.st === 'cry') { if (p.tm > 0) return; p.st = 'idle'; }
-  if (I.dodge && p.sink > 0 && p.dcd <= 0) { p.dcd = .5; ev(G, 'nododge', { x: p.x, y: p.y }); } else if (I.dodge && p.dcd <= 0 && p.st !== 'dodge') { let dx = I.dx || ux, dy = I.dy || uy; const d = hypot(dx, dy); if (d < .1) { dx = p.fx; dy = p.fy; } else { dx /= d; dy /= d; } p.st = 'dodge'; p.run = -.45; p.tm = P.dodge; p.dcd = P.dcd + (!p.calm ? 0 : .12); p.slip = 0; p.hit = null; p.fx = p.rx = dx; p.fy = p.ry = dy; p.tq = thrustAt(G); if (p.tq) { const q = p.tq, e = hypot(q.x - p.x, q.y - p.y) || 1; p.tx = (q.x - p.x) / e; p.ty = (q.y - p.y) / e; } ev(G, 'dodge', { x: p.x, y: p.y }); }
+  if (I.dodge && p.sink > 0 && p.dcd <= 0) { p.dcd = .5; ev(G, 'nododge', { x: p.x, y: p.y }); } else if (I.dodge && p.dcd <= 0 && p.st !== 'dodge') { let dx = I.dx || ux, dy = I.dy || uy; const d = hypot(dx, dy); if (d < .1) { dx = p.fx; dy = p.fy; } else { dx /= d; dy /= d; } p.st = 'dodge'; p.run = -.45; p.gl = 0; p.vx = p.vy = 0; p.tm = P.dodge; p.dcd = P.dcd + (!p.calm ? 0 : .12); p.slip = 0; p.hit = null; p.fx = p.rx = dx; p.fy = p.ry = dy; p.tq = thrustAt(G); if (p.tq) { const q = p.tq, e = hypot(q.x - p.x, q.y - p.y) || 1; p.tx = (q.x - p.x) / e; p.ty = (q.y - p.y) / e; } ev(G, 'dodge', { x: p.x, y: p.y }); }
   if (p.st === 'dodge') { move(G, p, p.fx * P.dsp * DT, p.fy * P.dsp * DT); for (const l of G.logs) if (!l.back && !l.free && Math.abs(l.y - p.y) < 17 && Math.abs(l.x - p.x) < 20 && Math.abs(p.fx) > .35 && p.fx * l.vx < 0) knock(G, l); /* 迎著木頭滾，也會把它撞回去 */ if (p.tm <= 0) { p.st = 'idle'; p.inv = .08; p.th = .45; if (p.slip) p.heavy = .9; } return; }
   if (I.cry && S.hold === 'cock' && p.cry <= 0) return dawn(G); if (I.cry && S.hold === 'toad') { if (p.sink > 0) { if (!p.deep) p.sink = Math.min(p.sink, .01); } else if (p.cry <= 0) return sink(G); } if (I.eat) eat(G);
   // 打：走路的時候手完全聽你的；一放開，就打圈住的那一隻。差一點搆不到會自己跨一步
@@ -120,10 +122,16 @@ function player(G, I) {
   if (!p.hit && p.th > 0 && !m && p.cd <= .2 && !(p.sink > 0)) { const q = p.tq, gx = q ? q.x + p.tx * (q.r + 13) : 0, gy = q ? q.y + p.ty * (q.r + 13) : 0; if (q && !q.dead && !hidden(q) && q.z < 14 && hypot(gx - p.x, gy - p.y) < 86) { const d = hypot(gx - p.x, gy - p.y) || 1; p.th = 0; p.hit = { t: 0, k: 'thrust', big: p.heavy > 0, done: [], to: q, ux: (gx - p.x) / d, uy: (gy - p.y) / d, v: Math.min(430, d / .16) }; p.heavy = 0; p.fx = p.hit.ux; p.fy = p.hit.uy; p.cd = P.cd; ev(G, 'thrust', { x: p.x, y: p.y }); return; } }
   if (!p.hit && p.cd <= 0 && (I.swing || (!m && T0))) {
     const near1 = T0 && (!m || hypot(T0.x - p.x, T0.y - p.y) - T0.r < P.reach); if (near1) { const d = hypot(T0.x - p.x, T0.y - p.y) || 1; p.fx = (T0.x - p.x) / d; p.fy = (T0.y - p.y) / d; } else if (m) { p.fx = ux; p.fy = uy; } const big = p.heavy > 0 || (near1 && T0.st === 'sleep'); p.heavy = 0; p.hit = { t: 0, big, k: p.sink > 0 ? 'slam' : 'cut', done: [], to: near1 ? T0 : null, go: near1 ? .09 : 0 }; p.cd = p.sink > 0 ? .85 : P.cd; ev(G, p.sink > 0 ? 'slamhit' : big ? 'swingb' : 'swing', { x: p.x, y: p.y }); }
-  // 附近沒有醒著的，走一走就會跑起來；一有動靜就收回能精準閃躲的速度。滾完要重新起步，所以一直滾不會比較快
-  p.calm = !G.raft && !(G.boss && !G.boss.dead) && !G.foes.some(f => !f.dead && !QUIET.has(f.st) && hypot(f.x - p.x, f.y - p.y) < 104); const free = p.calm && m > .8 && !(p.sink > 0) && !p.wet && !p.hit && ux * (p.ux ?? ux) + uy * (p.uy ?? uy) > .1; p.ux = ux; p.uy = uy;
-  p.run = m ? free ? Math.min(1, (p.run || 0) + DT / .5) : Math.max(Math.min(p.run || 0, 0), (p.run || 0) - DT / .22) : Math.min(p.run || 0, 0); const rn = Math.max(0, p.run);
-  if (m) { const s = (p.sink > 0 ? p.deep ? 66 : 52 : P.sp + (P.run - P.sp) * rn * rn * (3 - 2 * rn)) * m; move(G, p, ux * s * DT, uy * s * DT); if (!p.hit || p.hit.t > .12) { p.fx = ux; p.fy = uy; } p.walk += s * DT; p.st = 'walk'; } else p.st = 'idle';
+  // 附近沒有醒著的，走一走就會跑起來；有東西靠近或要出手，才收回能精準閃躲的速度。中間留一段緩衝，不會忽快忽慢
+  const wary = r => G.foes.some(f => !f.dead && !QUIET.has(f.st) && hypot(f.x - p.x, f.y - p.y) < (f.tele ? r + 24 : r));
+  p.calm = !G.raft && !(G.boss && !G.boss.dead) && !wary(p.run > .4 ? 66 : 98); const free = p.calm && m > .6 && !(p.sink > 0) && !p.wet && !p.hit;
+  p.run = m ? free ? Math.min(1, (p.run || 0) + DT / .45) : Math.max(Math.min(p.run || 0, 0), (p.run || 0) - DT / .35) : Math.min(p.run || 0, 0); const rn = Math.max(0, p.run), e = rn * rn * (3 - 2 * rn);
+  if (m) {
+    const s = p.sink > 0 ? (p.deep ? 66 : 52) * m : P.sp * m * (1 - e) + P.run * e, tx = ux * s, ty = uy * s, k = rn > .25 && p.gl !== undefined ? 1 - Math.exp(-DT * 20) : 1; // 跑起來以後，轉彎帶一點弧度
+    p.vx += (tx - p.vx) * k; p.vy += (ty - p.vy) * k; const x0 = p.x, y0 = p.y; move(G, p, p.vx * DT, p.vy * DT); if (!p.hit || p.hit.t > .12) { p.fx = ux; p.fy = uy; }
+    const real = hypot(p.x - x0, p.y - y0), went = Math.max(real, s * DT * .3); if (real < s * DT * .25 && p.run > 0) p.run = Math.max(0, p.run - DT * 5); p.walk += went * 31.2 / (35 + 37 * e); p.st = 'walk'; p.gl = rn > .5 ? 1 : 0; // 腳步跟真的走了多遠對上，跑的時候步子比較大
+  } else if (p.gl && !T0 && !p.hit) { const v = hypot(p.vx, p.vy); p.vx *= 1 - DT * 15; p.vy *= 1 - DT * 15; move(G, p, p.vx * DT, p.vy * DT); if (v < 26) p.gl = 0; if (p.gl === 1) { p.gl = 2; ev(G, 'skid', { x: p.x, y: p.y }); } p.st = 'idle'; } // 放手時往前帶一小步再停，不會突然煞死
+  else { p.st = 'idle'; p.gl = 0; p.vx = p.vy = 0; }
 }
 // 撥的方向大致對著牠就算：記住撥的那一刻對準誰，滾完放開就穿到牠背後。差個三、四十度、放得慢一點都沒關係
 function thrustAt(G) { const p = G.p; let b = null, bd = 92; for (const f of G.foes) { if (f.dead || hidden(f) || f.z > 14 || f.st === 'sit' || f.st === 'sleep') continue; const d = hypot(f.x - p.x, f.y - p.y); if (d - f.r < bd && ((f.x - p.x) * p.rx + (f.y - p.y) * p.ry) / (d || 1) > .6) { b = f; bd = d - f.r; } } return b; }
@@ -175,7 +183,8 @@ function foeStep(G, f) {
 }
 // ---------- 巨雞 ----------
 export function startBoss(G, re) { const A = M.ARENA, b = foe('cock', 24 * T, 9.6 * T); b.re = re; b.hp = b.max * (1 - Math.min(.42, (G.S.tired || 0) * .07)); b.st = 'intro'; b.tm = G.fast ? 1 : 2.4; b.ph = 1; b.last = ''; b.fx = -1; G.hay = M.HAY.map(h => ({ ...h })); G.quills = []; G.foes.push(b); G.boss = b; G.S.flag.arena = 0; G.S.flag.met = 1; regrid(G); ev(G, 'boss', { A }); return b; }
-function fell(G, b) { G.quills = []; b.st = 'sit'; b.tm = 0; G.rings = []; G.shots = []; for (const f of G.foes) if (f !== b && f.sum) f.dead = 1; G.bubs = []; G.logs = []; G.tide = null; G.S.tired = 0; if (b.k === 'toad') G.S.flag.boss2 = G.S.flag.pier = 1; else G.S.flag.boss = G.S.flag.arena = 1; regrid(G); G.p.hp = Math.max(G.p.hp, 4); ev(G, 'bossdown', { x: b.x, y: b.y }); }
+// 同一刻一起倒下：算主角贏，留一口氣站著（不然勝利和倒下兩段戲會一起演，當掉）
+function fell(G, b) { const P = G.p; if (P.hp <= 0) { P.hp = 1; P.st = 'idle'; P.tm = 0; G.S.deaths--; G.ev = G.ev.filter(e => e.k !== 'down'); } P.inv = Math.max(P.inv, 2); G.quills = []; b.st = 'sit'; b.tm = 0; G.rings = []; G.shots = []; for (const f of G.foes) if (f !== b && f.sum) f.dead = 1; G.bubs = []; G.logs = []; G.tide = null; G.S.tired = 0; if (b.k === 'toad') G.S.flag.boss2 = G.S.flag.pier = 1; else G.S.flag.boss = G.S.flag.arena = 1; regrid(G); G.p.hp = Math.max(G.p.hp, 4); ev(G, 'bossdown', { x: b.x, y: b.y }); }
 const ROOF = { x: 24 * T, y: 7 * T, z: 42 };
 const PLAN = { 1: ['gust', 'stomp', 'peck', 'run'], 2: ['roost', 'run', 'peck', 'gust', 'stomp', 'crow'], 3: ['gust', 'stomp', 'run', 'rain', 'peck', 'roost', 'crow'] };
 const hayIn = (G, x, y, r) => G.hay.find(h => !h.dead && hypot(h.x - x, h.y - y) < r);
