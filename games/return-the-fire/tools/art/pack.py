@@ -4,7 +4,7 @@ import json, os, sys, numpy as np
 from multiprocessing import Pool
 from sdf import Z, render, Scene, ball, cap, box, cone, cyl
 from palette import table, RAMP, TONES
-import chars as C, props as P
+import chars as C, props as P, ferry as Y
 J = []   # (名字, 函式, 參數, W, H, oy)
 def j(n, f, W, H, oy, *a, **k): J.append((n, f, a, k, W, H, oy))
 for d, f in (('d', 0), ('r', 90), ('u', 180)):
@@ -50,8 +50,36 @@ p('gate', 44, 30, 25); p('gate_open', 44, 30, 25, 1, f='gate'); p('hay', 38, 36,
 p('rock0', 16, 12, 9, 0, f='rock'); p('rock1', 26, 18, 12, 1, f='rock'); p('crate', 20, 22, 16); p('barrel', 20, 22, 17); p('sacks', 28, 24, 18); p('altar', 34, 34, 24); p('camp', 28, 20, 13); p('stove', 32, 34, 26); p('table', 34, 26, 20)
 p('hatch', 30, 24, 14); p('hatch_open', 30, 24, 14, 1, f='hatch'); p('nest', 38, 28, 16); p('stump', 18, 18, 12); p('laundry', 56, 34, 30); p('lamp', 24, 30, 26); p('lamp_lit', 24, 30, 26, 1, f='lamp'); p('radish', 14, 14, 11, 0, f='cloche'); p('carrot', 14, 14, 11, 1, f='cloche')
 
+# ---------- 渡口 ----------
+for g, t in ((1, ''), (0, 'b')):
+    R = lambda n, **k: j(f'toad{t}_{n}', 'Y.toad', 96, 84, 70, glow=g, **k)
+    R('idle0'); R('idle1', crouch=.14); R('blink', blink=1); R('low', crouch=1); R('air', air=1); R('sit', sit=1, blink=1); R('sit1', sit=1, blink=1, crouch=.2); R('puff', puff=.55); R('puff1', puff=1)
+    if g: R('mouth', mouth=1, crouch=.2); R('hurt', hurt=1, mouth=.5); R('big0', puff=1.5, blink=1); R('big1', puff=1.9, blink=1)
+for i in range(4): j(f'crab_walk{i}', 'Y.crab', 42, 32, 25, i/4)
+j('crab_up', 'Y.crab', 42, 38, 31, 0, 1); j('crab_stuck', 'Y.crab', 42, 36, 25, 0, 0, 1); j('crab_hurt', 'Y.crab', 42, 32, 25, 0, 0, 0, 1)
+j('frog_idle0', 'Y.frog', 24, 28, 21); j('frog_idle1', 'Y.frog', 24, 28, 21, .25); j('frog_puff', 'Y.frog', 26, 28, 21, 1); j('frog_spit', 'Y.frog', 24, 28, 21, 0, 0, 1); j('frog_air', 'Y.frog', 26, 30, 21, 0, 1); j('frog_hurt', 'Y.frog', 24, 28, 21, 0, 0, 0, 1)
+for i in range(4): j(f'jelly_{i}', 'Y.jelly', 28, 34, 29, i/4)
+for i in range(2): j(f'jelly_hot{i}', 'Y.jelly', 28, 34, 29, i/2, 1)
+j('jelly_dim', 'Y.jelly', 28, 34, 29, .5, 0, 1)
+for k in ('pole', 'ring', 'gate'):
+    for d, f in (('d', 0), ('r', 90)):
+        j(f'{k}_{d}_idle0', 'Y.folk', 32, 42, 36, f, k); j(f'{k}_{d}_idle1', 'Y.folk', 32, 42, 36, f, k, blink=1)
+        for i in range(4): j(f'{k}_{d}_walk{i}', 'Y.folk', 32, 42, 36, f, k, i/4); j(f'{k}_{d}_act{i}', 'Y.folk', 32, 42, 36, f, k, None, [.2, .6, 1, .6][i])
+    j(f'{k}_d_sit', 'Y.folk', 32, 42, 36, 0, k, sit=1, blink=1)
+def y(n, W, H, oy, *a, f=None): j(n, 'Y.'+(f or n), W, H, oy, *a)
+y('stilt', 78, 92, 82); y('stilt_lit', 78, 92, 82, 1, f='stilt'); y('stilt2', 78, 92, 82, 0, 'roof2', f='stilt'); y('stilt2_lit', 78, 92, 82, 1, 'roof2', f='stilt')
+y('boat', 48, 30, 20); y('ferry', 92, 52, 26, 1, f='boat'); y('post', 14, 24, 20); y('bellpost', 26, 38, 33, 1, f='post'); y('reeds0', 30, 34, 30, 0, f='reeds'); y('reeds1', 30, 34, 30, 1, f='reeds'); y('willow', 54, 62, 54); y('rack', 44, 28, 22)
+for i in range(3): y(f'sluice{i}', 36, 34, 28, i/2, f='sluice')
+y('bridge_up', 44, 50, 36, f='bridge'); y('bench', 34, 34, 25); y('bell', 20, 18, 13); y('log', 26, 30, 20); y('signal', 40, 34, 28)
+KEEP = os.environ.get('PACK_CACHE')   # 算過的圖先留著，只重算改過的
 def one(q):
-    n, f, a, k, W, H, oy = q; m, g = f.split('.'); return n, render(getattr({'C': C, 'P': P}[m], g)(*a, **k), W, H, oy=oy), W/2*Z, oy*Z
+    import hashlib, pickle
+    n, f, a, k, W, H, oy = q; m, g = f.split('.'); here = os.path.dirname(os.path.abspath(__file__)); fs = ['sdf.py', 'palette.py', {'C': 'chars.py', 'P': 'props.py', 'Y': 'ferry.py'}[m]]
+    c = KEEP and os.path.join(KEEP, hashlib.md5((repr((f, a, k, W, H, oy))+''.join(open(os.path.join(here, x)).read() for x in fs)).encode()).hexdigest())
+    if c and os.path.exists(c): return n, pickle.load(open(c, 'rb')), W/2*Z, oy*Z
+    r = render(getattr({'C': C, 'P': P, 'Y': Y}[m], g)(*a, **k), W, H, oy=oy)
+    if c: pickle.dump(r, open(c, 'wb'))
+    return n, r, W/2*Z, oy*Z
 I = lambda r, t: RAMP[r]*TONES+t+1
 def flame(w, h, seed, n=6):   # 火：往上竄的噪聲，切成四階
     out = []
@@ -105,6 +133,23 @@ def extra():
     E.append(('tuft', up(art(['g...g.', '.g.g.g', '.GgGg.'], K)), 4.5, 3)); E.append(('reed', up(art(['.o..', '.o.g', '.og.', 'g.g.', 'g.G.', '.gG.', '.gG.'], K)), 3, 9))
     E.append(('bread', art(['..####..', '.#BBBB#.', '#BbBbBB#', '#bBbBbb#', '#oooooo#', '.######.'], K), 4, 5))
     E.append(('zz', up(art(['WWW..', '..W..', '.W...', 'WWW.W'], K)), 3, 4.5)); E.append(('bang', up(art(['#y#', '#y#', '#y#', '###', '#y#'], K)), 2.25, 6)); E.append(('feather', up(art(['.W.', 'WWb', 'Wb.', 'b..'], K)), 2.25, 3)); E.append(('leafp', up(art(['.g', 'gG'], K)), 1.5, 1.5)); E.append(('egg', up(art(['.##..', '#WW#.', '#WWW#', '#WWW#', '.###.'], K)), 3, 6))
+    for i in range(4):   # 水面的亮線：橫的、直的
+        L = [4, 8, 11, 6][i]; w = np.zeros((2, 12), np.uint8); w[0, 6-L//2:6+(L+1)//2] = I('water', 3); w[1, 7-L//2:5+(L+1)//2] = I('water', 2); E.append((f'wavh{i}', w, 6, 1)); E.append((f'wavv{i}', w.T.copy(), 1, 6))
+    for n, r in (('bub', 7.2), ('bubs', 4)):   # 泡泡
+        q = int(r*2+3); A = np.zeros((q, q), np.uint8); c = q/2
+        for y in range(q):
+            for x in range(q):
+                d = np.hypot(x+.5-c, y+.5-c); hi = np.hypot(x+.5-c+r*.38, y+.5-c+r*.38) < r*.26
+                if d < r+.6: A[y, x] = I('white', 4) if hi else I('blue', 1) if d > r-.5 else I('blue', 4) if d > r-1.8 else I('blue', 3) if (x+y) % 2 == 0 or d > r*.7 else I('water', 3)
+        E.append((n, A, c, c))
+    for i, (r, fl) in enumerate(((7, 0), (5, 1), (4, 0))):   # 荷葉
+        A = np.zeros((int(r*1.5)+2, r*2+2), np.uint8); cy, cx = A.shape[0]/2, r+1
+        for y in range(A.shape[0]):
+            for x in range(A.shape[1]):
+                dx, dy = x+.5-cx, (y+.5-cy)/.68; d = np.hypot(dx, dy); an = np.degrees(np.arctan2(dy, dx))
+                if d < r+.4 and not (-62 < an < -28): A[y, x] = I('leaf', 1 if d > r-1 else 3 if int((an+360)//45) % 2 else 2)
+        if fl: A[2:5, 4:8] = I('pink', 3); A[3, 5:7] = I('white', 3)
+        E.append((f'lily{i}', A, cx, cy))
     sh = np.zeros((18, 40), np.uint8)
     for y in range(18):
         for x in range(40): sh[y, x] = 1 if ((x+.5-20)/20)**2+((y+.5-9)/9)**2 < 1 else 0

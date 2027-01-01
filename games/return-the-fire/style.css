@@ -38,3 +38,4 @@ canvas{image-rendering:pixelated}
 #goal.fight{opacity:0}
 #tip{display:none;position:relative;padding:8px 14px;background:#0b0b12ee;border:2px solid var(--gold);font-size:16px;max-width:78vw}#tip.on{display:block}#tip em{font-style:normal;color:var(--gold);font-weight:600}
 #tip:after{content:"";position:absolute;bottom:-9px;right:var(--to,30px);width:14px;height:8px;background:var(--gold);clip-path:polygon(0 0,100% 0,50% 100%)}.left #tip:after{right:auto;left:var(--to,30px)}
+.bub.pic{padding:6px 9px;line-height:0}
