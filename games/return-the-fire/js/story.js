@@ -13,16 +13,16 @@ const lampsAll = () => { for (const p of M.PROPS) if (p.n === 'lamp') W.lamps.ad
 
 // ---------- 接下來去哪 ----------
 export function goal() {
-  const f = S.flag; if (!f.granny && !f.knock && !f.mill) return ['去農場看看', 21.8 * T, 52.4 * T]; if (f.boss && !S.hold && !warm()) return ['把火抱起來', W.fireAt ? W.fireAt.x : 25.8 * T, (W.fireAt ? W.fireAt.y : 13 * T) + 6]; if (S.hold && !warm() && !f.lit) return ['把火帶回農場的火台', M.ALTAR.x, M.ALTAR.y + 14];
+  const f = S.flag; if (!f.granny && !f.knock && !f.mill) return ['去農場看看', 21.8 * T, 52.4 * T]; if (f.boss && !S.hold && !warm()) return ['把火抱起來', W.fireAt ? W.fireAt.x : 25.8 * T, (W.fireAt ? W.fireAt.y : 13 * T) + 6]; if (S.hold && !warm() && !f.lit) return ['把火還回農場的火台', M.ALTAR.x, M.ALTAR.y + 14];
   if (f.lit) return [S.hold ? '路通了：往東邊的渡口，或把火還回去' : '路通了：往東邊的渡口', M.EXIT.x + 4, M.EXIT.y]; if (f.gate) return ['去雞舍', 24 * T, (f.arena ? 14 : 19.6) * T]; if (f.key) return ['用鑰匙開上麥田的門', 24 * T, 39.3 * T]; if (f.mill) return ['跟阿磨拿鑰匙', 41.4 * T, 36.4 * T]; const z = G.foes.filter(q => q.g === 'mill' && !q.dead).sort((a, b) => hyp(a.x - G.p.x, a.y - G.p.y) - hyp(b.x - G.p.x, b.y - G.p.y))[0]; return [f.knock ? '趕走風車前面的東西' : '去風車找阿磨拿鑰匙', z ? z.x : 41.6 * T, z ? z.y : 38.6 * T];
 }
-let gk = ''; const reGoal = () => { const g = goal(); if (g[0] !== gk) { gk = g[0]; U.goal(g[0], 9); } }; export const resetGoal = () => { gk = ''; };
+let gk = ''; const reGoal = () => { const g = goal(); W.aim = [g[1], g[2] - (S.hold ? 14 : 0), S.hold ? 40 : 30]; if (g[0] !== gk) { gk = g[0]; U.goal(g[0], 0); } }; export const resetGoal = () => { gk = ''; };
 
 // ---------- 可以做的事 ----------
 export function acts() {
   const L = [], f = S.flag, p = G.p; if (W.lock || p.st === 'down' || p.st === 'dodge') return L; const calm = !G.boss || G.boss.dead, hot = G.foes.some(q => !q.dead && !['hide', 'sleep', 'perch', 'idle'].includes(q.st) && hyp(q.x - p.x, q.y - p.y) < 70);
   if (W.fireAt && calm && near(W.fireAt.x, W.fireAt.y, 26)) return [{ label: '把火抱起來', fn: take }];
-  if (near(M.ALTAR.x, M.ALTAR.y, 30)) { if (S.hold) L.push({ label: '把火放上去', fn: () => f.lit ? giveBack(false) : light() }); else if (warm()) L.push({ label: '借走這團火', fn: () => borrow(false) }); }
+  if (near(M.ALTAR.x, M.ALTAR.y, 30)) { if (S.hold) L.push({ label: '把火還回去', fn: () => f.lit ? giveBack(false) : light() }); else if (warm()) L.push({ label: '借走這團火', fn: () => borrow(false) }); }
   if (calm && !hot) for (const c of M.FIRES) if (near(c.x, c.y, 27)) { L.push({ label: '坐下來休息', fn: () => rest(c) }); if (f.lit && !near(M.ALTAR.x, M.ALTAR.y, 30)) L.push(S.hold ? { label: '把火還回去', fn: () => giveBack(true) } : { label: '借走農場的火', fn: () => borrow(true) }); return L; }
   if (L.length || hot) return L;
   if (!f.gate && near(24 * T, 38 * T, 26)) return [f.key ? { label: '打開門', fn: () => { f.gate = 1; R.regrid(G); A.play('gate'); D.puff(24 * T, 38 * T, 14, { w: 40 }); log(S, '開上麥田的門'); keep(); reGoal(); } } : { label: '推推看', fn: () => { A.play('bonk'); me('鎖著。鑰匙在風車那邊。'); } }];
@@ -51,7 +51,9 @@ async function cellar(down) { W.lock = 1; A.play('gate'); await fade(1, .35); if
 async function wick() { S.flag.wick = 1; A.play('take'); log(S, '撿到燈芯'); keep(); W.got = { t: 1.6, k: 'stub' }; await me(['一小截燈芯。', '摸起來還是溫的。']); }
 
 // ---------- 火 ----------
-async function take() { W.lock = 1; const r = res('cock'); S.hold = 'cock'; log(S, '抱起火', Math.round(S.time)); keep(); A.play('take'); W.fireAt = null; W.pose = 'hold'; D.puff(G.p.x, G.p.y, 18, { c: [D.COL.gold, D.COL.or], vz: 70, g: -10, t: 1 }); await me(['好暖。', '牠的叫聲還在裡面。']); A.play('click'); W.pose = ''; W.lock = 0; U.hint(U.touch() ? '按右下角的*火*，大叫一聲' : '按 *J* 用火，大叫一聲', 6); reGoal(); if (r) await U.say(Object.assign(r, { h: 40 }), '巨雞', '咕……', 200); }
+// 抱著火的時候先看一眼要還到哪裡，再回到自己身上
+async function showAltar() { W.lock = 1; S.flag.way = 1; W.guide = []; await wait(.3); reGoal(); W.show = 1; W.cam = { x: M.ALTAR.x, y: M.ALTAR.y - 4, sp: 2.4 }; U.hint('火要還到*農場的火台*', 4.2); await wait(3.6); W.show = 0; W.cam = { x: G.p.x, y: G.p.y, sp: 3.4 }; await wait(1.3); W.cam = null; W.lock = 0; keep(); reGoal(); U.hint('還回去之前，也可以*帶著用*', 4.5); }
+async function take() { W.lock = 1; const r = res('cock'); S.hold = 'cock'; log(S, '抱起火', Math.round(S.time)); keep(); A.play('take'); W.fireAt = null; W.pose = 'hold'; D.puff(G.p.x, G.p.y, 18, { c: [D.COL.gold, D.COL.or], vz: 70, g: -10, t: 1 }); await me(['好暖。', '牠的叫聲還在裡面。']); A.play('click'); W.pose = ''; await showAltar(); if (r) await U.say(Object.assign(r, { h: 40 }), '巨雞', '咕……', 200); }
 const go = async (x, y) => { const p = G.p; p.hit = null; for (let i = 0; i < 70; i++) { const d = hyp(x - p.x, y - p.y); if (d < 2) break; W.push = [(x - p.x) / d, (y - p.y) / d]; await wait(.016); } W.push = null; Object.assign(p, { st: 'idle', fx: 0, fy: 1 }); };
 function clearFoes() { for (const f of G.foes) if (!f.dead && f.g !== 'cellar') { if (V.seen(f.x, f.y)) D.puff(f.x, f.y, 10, { c: [D.COL.gold, D.COL.leaf], vz: 60, g: 20, t: .9 }); f.dead = 1; } G.foes = G.foes.filter(f => !f.dead); G.boss = null; }
 async function light() { // 第一次把火放回去：這款遊戲最重要的一分鐘
@@ -73,7 +75,7 @@ export function update(dt) {
   if (f.arena && !f.boss && !G.boss && p.y < 16.6 * T && p.x > 13 * T && p.x < 35 * T) boss();
   if (p.x > M.EXIT.x - 6 && p.x < M.CELLAR - 60 && p.y > 49 * T && p.y < 56 * T) { if (f.lit) exit(); else if (G.t > bumped) { bumped = G.t + 4; me('前面什麼都看不到。天亮了再走。'); } p.x = M.EXIT.x - 6.5; }
   for (const c of M.FIRES) if (S.fire !== c.id && near(c.x, c.y, 34)) { S.fire = c.id; D.puff(c.x, c.y, 14, { c: [D.COL.gold, D.COL.or], vz: 70, g: -10, t: 1, z: 10 }); A.play('lamp'); if (c.id !== 'start') U.hint('倒下的話，會回到*這堆火*', 3); keep(); }
-  const mv = p.st === 'walk'; still = mv || p.hit ? 0 : still + dt; if (still > 2.4 && !(G.boss && !G.boss.dead) && !U.talking()) { gd -= dt; if (gd <= 0 && W.guide.length < 9) { gd = .28; W.guide.push({ x: p.x, y: p.y - 4, q: Math.random() * 6, t: 2.3, a: Math.random() < .4 }); } } if (W.guide.length) { const g = goal(), fl = flow(G, g[1], g[2]); for (const s of W.guide) { s.t -= dt; const a = along(fl, s.x, s.y, 9); if (a) { const d = hyp(a[0] - s.x, a[1] - s.y) || 1; s.x += (a[0] - s.x) / d * 42 * dt; s.y += (a[1] - s.y) / d * 42 * dt; if (a[2] < 3) s.t -= dt * 3; } } W.guide = W.guide.filter(s => s.t > 0); }
+  const mv = p.st === 'walk'; still = mv || p.hit ? 0 : still + dt; if (S.hold && !f.lit && !f.way && !W.lock && p.st !== 'down') showAltar(); if (!f.empty && !f.boss && near(M.ALTAR.x, M.ALTAR.y, 46) && !U.talking()) { f.empty = 1; me('火台是空的。火本來該在這裡。'); } const way = S.hold && !f.lit || !f.key; if ((way || still > 2.4 && !U.talking()) && !(G.boss && !G.boss.dead)) { gd -= dt; if (gd <= 0 && W.guide.length < 9) { gd = .28; W.guide.push({ x: p.x, y: p.y - 4, q: Math.random() * 6, t: way ? 1.6 : 2.3, v: way ? 125 : 42, a: Math.random() < .4 }); } } if (W.guide.length) { const g = goal(), fl = flow(G, g[1], g[2]); for (const s of W.guide) { s.t -= dt; const a = along(fl, s.x, s.y, 9); if (a) { const d = hyp(a[0] - s.x, a[1] - s.y) || 1; s.x += (a[0] - s.x) / d * s.v * dt; s.y += (a[1] - s.y) / d * s.v * dt; if (a[2] < 3) s.t -= dt * 3; } } W.guide = W.guide.filter(s => s.t > 0); }
   residents(dt);
 }
 async function boss() { const A0 = M.ARENA; log(S, '頭目開始', S.lv + ' 級'); W.tries = (W.tries || 0) + 1; A.hush(false); R.startBoss(G); A.play('gate'); U.bossName('巨雞・咕嚕嚕'); if (W.tries === 1) { W.lock = 1; W.cam = { x: 24 * T, y: 11 * T, sp: 4 }; await wait(1.9); W.cam = null; W.lock = 0; } if (!S.flag.open) { S.flag.open = 1; U.hint('光圈*一閃一閃*的時候，打最痛', 5); } }

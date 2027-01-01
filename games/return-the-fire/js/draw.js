@@ -66,6 +66,7 @@ export function draw(G, W, dt) {
     if (q.w) shadow(q.x + 2, q.y - q.d * .35, q.w * 1.16 + 3, q.d * .8 + 5); put(n, q.x, q.y, o); if (n === 'mill') put(`blades${(W.blade | 0) % 6}`, q.x, q.y, { dy: 2 }); if (q.id === 'stove' && L) light(q.x, q.y - 8, 34, .8); if (q.id === 'wick' && !S.flag.wick) { spr('stub', q.x, q.y, { z: 15, dy: 1 }); light(q.x, q.y - 14, 26 + sin(t * 2) * 3, .7); } }
   for (const f of M.FENCES) if (seen(f.x, f.y)) put(`fence${f.l}${f.r}${f.v}`, f.x, f.y);
   for (const f of M.FIRES) if (seen(f.x, f.y)) { put('camp', f.x, f.y); flame('fm', f.x, f.y, 4); light(f.x, f.y - 4, 62, 1); if (Math.random() < .06) parts.push({ x: f.x, y: f.y, z: 16, vx: 0, vy: 0, vz: 16, g: -6, t: 1.1, i: C.or, s: 1, d: 0, sw: 4 }); }
+  if (W.show) light(M.ALTAR.x, M.ALTAR.y - 6, 62, .7);
   if (S.home.cock || W.altar) { flame('fb', M.ALTAR.x, M.ALTAR.y, 15); light(M.ALTAR.x, M.ALTAR.y - 12, 96, 1); if (Math.random() < .12) parts.push({ x: M.ALTAR.x, y: M.ALTAR.y, z: 34, vx: 0, vy: 0, vz: 20, g: -6, t: 1.4, i: C.gold, s: 1, d: 0, sw: 4 }); }
   // 麥子：風一陣一陣吹過去；人走過去會往兩邊倒
   const x0 = view.cx - 12, x1 = view.cx + view.w + 12, y0 = view.cy - 4, y1 = view.cy + view.h + 22, near = G.foes.filter(f => !f.dead && f.z < 8 && seen(f.x, f.y, 14));
@@ -79,5 +80,6 @@ export function draw(G, W, dt) {
   for (const r of W.res) if (!r.gone && seen(r.x, r.y, 70)) r.n === 'cock' ? cock(r, W) : person(r);
   if (W.fireAt) { flame('fm', W.fireAt.x, W.fireAt.y, W.fireAt.z || 0); light(W.fireAt.x, W.fireAt.y - 4, W.fireAt.r || 74, 1); }
   hero(G, W); for (const q of parts) { if (q.k) top(q.k, q.x, q.y, { z: q.z, c: q.c }); else dot(q.x, q.y, q.i, q.s, q.z, q.c); }
+  if (!W.title && !(G.boss && !G.boss.dead) && (S.hold && !S.flag.lit || !S.flag.key) && W.aim) { const [x, y, z] = W.aim, b = Math.round(Math.abs(sin(t * 3)) * 5); if (seen(x, y)) for (let r = 0; r < 5; r++) for (let i = -r; i <= r; i++) dot(x + i * 1.3, y, r < 4 ? C.gold : C.or, 1.4, z + b + r * 1.3); }
   for (const g of W.guide) dot(g.x, g.y, g.a ? C.wht : C.gold, 1, 8 + sin(t * 4 + g.q) * 2); V.end(p);
 }
