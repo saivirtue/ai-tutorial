@@ -1,0 +1,16 @@
+// 像真人那樣玩（平均約 9 秒一次、只用「送火」這一個動作）對每一級電腦：node glow/hand.mjs [場數] [等級]
+import { newState, step, clone, send, nd, press, bright, hangs, N, C } from './rules.js';
+import { LEVEL, pilot, act } from './ai.js';
+const n = +process.argv[2] || 12, only = process.argv[3], who = process.argv[4], go = (S, a, b, keep = 0) => { const h = Math.floor(S.f[0][a] + .12) - keep; if (h >= 1) send(S, 0, a, b, h, true); };
+const HAND = {
+  一開始全押一路: m => S => { if (S.t < 400) for (const a of [0, 2, 5, 8, 3, 6, 9]) { const t = nd(0, m, 3), on = a > 1 && (a - 2) / 3 === m + 2 / 3; if (a !== t && !on && Math.floor(S.f[0][a]) >= (a > 1 && hangs(S, 0, a).length ? 2 : 1)) return go(S, a, t, a > 1 && hangs(S, 0, a).length ? 1 : 0); } },
+  全押兩路: m => S => { const T = [nd(0, m, 3), nd(0, (m + 1) % 3, 3)]; for (const a of [0, 2, 5, 8, 3, 6, 9]) { const t = S.f[0][T[0]] + S.pk.reduce((x, k) => x + (k.s === 0 && k.dst === T[0] ? k.a : 0), 0) < C.full ? T[0] : T[1]; if (S.f[0][a] >= (a && hangs(S, 0, a).length ? 2 : 1)) return go(S, a, t, a && hangs(S, 0, a).length ? 1 : 0); } },
+  會守會攻: () => { const P = pilot({ K: 9, D: 2, miss: 0, care: 1, sly: .6, wave: 50 }); return S => { P.next = 0; act(S, 0, P, () => S); }; },
+  都不動: () => () => {},
+  亂點: () => S => { const L = []; for (let i = 0; i < N; i++) if (S.f[0][i] >= 1) L.push(i); const a = L[Math.random() * L.length | 0]; if (a !== undefined) send(S, 0, a, 2 + (Math.random() * 9 | 0), 1 + Math.random() * 3 | 0, true); },
+  有在看: m => S => { const foe = i => S.f[1][i] + S.pk.reduce((x, k) => x + (k.s === 1 && k.dst === i ? k.a : 0), 0), mine = i => S.f[0][i] + S.pk.reduce((x, k) => x + (k.s === 0 && k.dst === i ? k.a : 0), 0);
+    let near = 0; for (let l = 0; l < 3; l++) near += foe(nd(0, l, 1)) + .5 * foe(nd(0, l, 2)); if (near > bright(S, 0)) { let b = 0, bf = 1.5; for (let i = 2; i < N; i++) if (S.f[0][i] > bf && !S.f[1][i]) { bf = S.f[0][i]; b = i; } if (b) return go(S, b, 0, hangs(S, 0, b).length ? 1 : 0); return; }
+    for (let i = 1; i <= 2; i++) for (let l = 0; l < 3; l++) { const t = nd(0, l, i); if (mine(t) < 1 && foe(t) < 1 && S.f[0][0] >= 2.5) return send(S, 0, 0, t, 1, true); }
+    let bl = m, bv = 1e9; for (let l = 0; l < 3; l++) { const v = foe(nd(0, l, 2)) + foe(nd(0, l, 3)) - mine(nd(0, l, 3)) * .6; if (v < bv) { bv = v; bl = l; } } const t = nd(0, bl, 3); if (S.f[0][0] > 4 && S.f[0][0] - 2 > foe(t) * 1.1) return go(S, 0, t, 2); for (let i = 2; i < N; i++) if (i !== t && (i - 2) % 3 < 2 && S.f[0][i] >= 2 && !S.f[1][i]) return go(S, i, t, 1); } };
+for (const li of only ? [+only] : [0, 1, 2]) for (const [k, mk] of Object.entries(HAND)) { if (who && !k.includes(who)) continue; let w = 0, d = 0, z = 0; const T = []; for (let g = 0; g < n; g++) { const S = newState(), P = pilot(LEVEL[li]), H = [], h = mk(Math.random() * 3 | 0); let nh = 3;
+  while (!S.over) { H.push(clone(S)); if (H.length > 14) H.shift(); const obs = k => H[Math.max(0, H.length - 1 - k)]; act(S, 1, P, obs); if (S.t >= nh) { nh = S.t + 9 * (.5 + Math.random()); h(S); } step(S); } w += S.win === 0; d += S.win < 0; z += !!S.late; T.push(S.t); } T.sort((a, b) => a - b); console.log(LEVEL[li].n, k.padEnd(8, '　'), `玩家贏 ${w}/${n} 和 ${d} 打滿 ${z} 時間 ${T[0]}～${T[n >> 1]}～${T[n - 1]} 秒`); }
