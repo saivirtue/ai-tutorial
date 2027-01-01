@@ -36,7 +36,7 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,ss.y-gl_FragCoord.y)/scale; ivec2 q=ive
     vec3 g=gr*mix(.66,1.06,vig)*(1.08-gd*.14); g=mix(g,vec3(.30,.33,.41),k.b*(.10+.10*gd)*(1.-cell)); if(cell>.5) g=gr*.15*vig;
     vec3 w=mix(em,gr*vec3(1.35,1.,.72),gd*.42)*(.84+.3*l)*(1.-gd*.26); r=mix(g,w,min(1.,t*1.5)); if(hero) r=mix(r,texelFetch(pal,ivec2(i,2),0).rgb,.55)*(cell>.5?1.:1.06); }
   if(rim>.5&&sun<.99) r=mix(r,vec3(1.,.86,.45),b<.7?.8:.35);
-  if(s>250.) r=vec3(1,.98,.92); else if(s>190.) r=mix(r,vec3(1.,.36,.2),.9); else if(s>150.) r=mix(r,vec3(.95,.25,.16),.38); else if(s>122.) r=mix(r,vec3(1.,.86,.5),.95); else if(s>110.) r=mix(r,vec3(1.,.82,.4),.75); else if(s>60.) r*=.62;
+  if(s>250.) r=vec3(1,.98,.92); else if(s>190.) r=mix(r,vec3(1.,.36,.2),.9); else if(s>150.) r=mix(r,vec3(.95,.25,.16),.38); else if(s>122.) r=mix(r,vec3(1.,.86,.5),.95); else if(s>110.) r=mix(r,vec3(1.,.82,.4),.75); else if(s>60.) r*=1.-(s-60.)*.0127;
   r=mix(r,vec3(1,.93,.75),flash*.55);
   if(fade>0.){ float z=length((fc-ss/scale*.5)/(ss.y/scale)*1.1); if(fade*1.9-z*.9>b*.5) r=vec3(.043,.043,.07); } o=vec4(r,1);
 }`;
@@ -77,6 +77,12 @@ export const spr = (k, x, y, o) => { if (N >= 8990) return; put0(ent(POOL, N), k
 export const put = (k, x, y, o) => { if (N >= 8990) return; put0(ent(POOL, N), k, x, y, o, 1); order(y, o && o.dy || 0); }; // 不會動的
 export const top = (k, x, y, o) => { put0(ent(TOP, NT++), k, x, y, o, 0); };
 export const shadow = (x, y, w = 14, h) => SH.push(x, y, w, h || Math.max(4, w * .45)); export const light = (x, y, r, k = 1) => LI.push(x, y, r, k);
+// 會擋光的東西：火光照過來，影子往另一邊倒；天亮以後全部往同一邊
+const CA = []; let NC = 0; export const cast = (k, x, y, f = 0, sun = 0) => { const e = CA[NC] || (CA[NC] = {}); NC++; e.q = typeof k === 'string' ? F[k] : k; e.x = x; e.y = y; e.f = f; e.sun = sun; };
+function lean(c, ux, uy, k, s) { // 把整張圖的剪影放倒在地上，腳底不動
+  if (n + 36 > data.length) return; const q = c.q, a0 = (c.f ? q[4] - q[2] : -q[4]) / D, a1 = a0 + q[2] / D, b0 = q[5] / D * k, b1 = (q[5] - q[3]) / D * k, x = c.x - cx, y = c.y - cy - 1, px = -uy, py = ux, sg = px < 0 ? -1 : 1, d = data, P = [[a0, b0, 0, 0], [a1, b0, 1, 0], [a0, b1, 0, 1], [a0, b1, 0, 1], [a1, b0, 1, 0], [a1, b1, 1, 1]];
+  for (const [a, b, u, v] of P) { const A = a * sg; d[n] = x + px * A + ux * b; d[n + 1] = VH - (y + (py * A + uy * b) * .8); d[n + 2] = q[0] + (c.f ? 1 - u : u) * q[2]; d[n + 3] = q[1] + v * q[3]; d[n + 4] = s / 255; d[n + 5] = 0; n += 6; } }
+function casts() { for (let i = 0; i < NC; i++) { const c = CA[i]; const h = c.q[3] / D; if (c.sun) { lean(c, .86, .5, h < 34 ? .85 : .55, 86); continue; } if (c.q[2] > 84) continue; for (let j = 0; j < LI.length; j += 4) { const dx = c.x - LI[j], dy = (c.y - LI[j + 1]) * 1.25, r = LI[j + 2], d = Math.hypot(dx, dy); if (d < 9 || d > r) continue; const m = 1 - d / r; lean(c, dx / d, dy / d, Math.min(1.1, .35 + d / 62) * Math.min(1, 42 / h), 66 + Math.min(1, m * 3) * 34); } } }
 const box = (x, y, w, h, i, c) => { const e = ent(TOP, NT++); e.q = null; e.i = i; e.x = x; e.y = y; e.z = 0; e.w = w; e.h = h; e.c = c; e.s = 0; };
 export const dot = (x, y, i, s = 1, z = 0, c = 0) => { const w = (s + 1) / D; box(x - w / 2, y - z - w / 2, w, w, i, c); };
 export const bar = (x, y, w, k) => { const e = 1 / D; box(x - e, y - e, w + 2 * e, 2 + 2 * e, I('ink', 0), 1); box(x, y, w, 2, I('ink', 2), 1); if (k > 0) box(x, y, Math.max(e, w * k), 2, I('fire', 2), 0); };
@@ -85,13 +91,13 @@ const on = (x, y, m = 60) => x > cx - m && x < cx + view.w + m && y > cy - m && 
 export function tele(t) { const a = Math.min(1, t.a || 0), R = (t.t === 'l' ? t.len : t.r) + 3; if (!on(t.x, t.y, R)) return; TE.push({ R, A: [t.x, t.y, t.t === 'l' ? t.len : t.r, a], B: t.t === 'c' ? [0, 0, 0, 0] : t.t === 'l' ? [1, t.ux, t.uy, t.w] : [2, t.ang, 0, t.w], C: [200, 160] }); }
 export const ring = (x, y, r, w, s = 120, sq = .87) => { TE.push({ R: r + 2, A: [x, y, r, w], B: [3, sq, 0, 0], C: [s, s] }); };
 export function begin() {
-  N = NT = 0; LI.length = SH.length = TE.length = 0; HD.fill(-1); const v = view; Q = D * v.k; VH = th / D; const sh = v.shake; cx = v.x - v.w / 2 + (Math.random() - .5) * sh; cy = v.y - v.h * .5 + (Math.random() - .5) * sh;
+  N = NT = NC = 0; LI.length = SH.length = TE.length = 0; HD.fill(-1); const v = view; Q = D * v.k; VH = th / D; const sh = v.shake; cx = v.x - v.w / 2 + (Math.random() - .5) * sh; cy = v.y - v.h * .5 + (Math.random() - .5) * sh;
   const lim = v.x >= M.CELLAR - 60 ? [M.CELLAR, MW] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
 }
 function emit(s) { if (!s.q) { if (s.i) { const x = F.pal[0] + s.i + .5, y = F.pal[1] + .5; quad(sn(s.x), sn(s.y), s.w, s.h, x, y, x, y, s.s / 255, s.c); } return; } const q = s.q, x = (s.r ? st(s.x) : sn(s.x)) - Math.round(s.f ? q[2] - q[4] : q[4]) / D, y = (s.r ? st(s.y - s.z) : sn(s.y - s.z)) - Math.round(q[5]) / D; quad(x, y, q[2] / D, q[3] / D, s.f ? q[0] + q[2] : q[0], q[1], s.f ? q[0] : q[0] + q[2], q[1] + q[3], s.s / 255, s.c); }
 export function end(me) {
   const v = view, c = v.x > M.CELLAR - 60 ? 1 : 0; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, tw * v.k, th * v.k); gl.useProgram(P1); gl.uniform2f(U.a.v, tw / D, VH); gl.uniform1i(U.a.a, 0); gl.bindVertexArray(B); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.clearColor(I('soot', 0) / 255, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); n = 0;
-  quad(0, 0, MW, MH, 0, 0, GWt, GHt, 0, .2); flush(gt); gl.colorMask(false, true, false, false); { const q = F.shadow; for (let i = 0; i < SH.length; i += 4) { const w = SH[i + 2], h = SH[i + 3]; quad(sn(SH[i] - w / 2), sn(SH[i + 1] - h / 2), w, h, q[0], q[1], q[0] + q[2], q[1] + q[3], 90 / 255, 0); } } flush(at);
+  quad(0, 0, MW, MH, 0, 0, GWt, GHt, 0, .2); flush(gt); gl.colorMask(false, true, false, false); { const q = F.shadow; for (let i = 0; i < SH.length; i += 4) { const w = SH[i + 2], h = SH[i + 3]; quad(sn(SH[i] - w / 2), sn(SH[i + 1] - h / 2), w, h, q[0], q[1], q[0] + q[2], q[1] + q[3], 90 / 255, 0); } } casts(); flush(at);
   if (TE.length) { gl.useProgram(PT); gl.uniform2f(U.t.v, tw / D, VH); for (const t of TE) { const x = t.A[0] - t.R, y = t.A[1] - t.R, w = t.R * 2; gl.uniform4fv(U.t.A, t.A); gl.uniform4fv(U.t.B, t.B); gl.uniform3f(U.t.C, t.C[0], t.C[1], 0); quad(x, y, w, w, x, y, x + w, y + w, 0, 0); flush(at); } gl.useProgram(P1); } gl.colorMask(true, true, true, true);
   for (let b = 0; b < NB; b++) for (let i = HD[b]; i >= 0; i = NX[i]) { const s = POOL[i]; if (on(s.x, s.y, 110)) emit(s); } for (let i = 0; i < NT; i++) if (on(TOP[i].x, TOP[i].y)) emit(TOP[i]); flush(at);
   const ox = cx * D, oy = cy * D, mx = Math.floor(ox + .001), my = Math.floor(oy + .001), k = Math.min(24, LI.length / 4); for (let i = 0; i < k * 4; i++) LA[i] = LI[i];
