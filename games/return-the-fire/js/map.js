@@ -60,7 +60,7 @@ export const FOES = [
   ['soot', 23, 70], ['soot', 20, 66.6], ['soot', 25, 63.5], ['soot', 33, 64], ['soot', 31, 61], ['weasel', 16, 63.5], ['weasel', 29, 67.5], ['weasel', 21, 59.6], ['weasel', 35, 60],
   ['soot', 12, 47.4], ['crow', 6, 43], ['crow', 10.4, 37], ['crow', 6, 35], ['soot', 8, 33], ['soot', 10.4, 32],
   ['pump', 37, 43.8], ['soot', 40.4, 43], ['pump', 41, 37.6, 'mill'], ['pump', 44.6, 38.4, 'mill'], ['scare', 43, 36.6, 'mill'],
-  ['weasel', 18, 34], ['scare', 27, 33], ['weasel', 17, 28.6], ['soot', 20, 30], ['soot', 22, 28.4], ['weasel', 31, 29], ['scare', 31, 25], ['pump', 34, 33], ['crow', 19, 26], ['crow', 20, 22.6], ['weasel', 25, 24], ['weasel', 33, 23], ['scare', 17, 24.6],
+  ['weasel', 18, 34], ['weasel', 17, 28.6], ['soot', 20, 30], ['soot', 22, 28.4], ['weasel', 31, 29], ['scare', 31, 25], ['pump', 34, 33], ['crow', 19, 26], ['weasel', 25, 24], ['weasel', 33, 23], ['scare', 17, 24.6],
   ['pump', 5.4, 24], ['soot', 5, 17], ['soot', 6.4, 16],
   ['lurk', 57, 50, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g }));
 export const CHICKS = [{ x: 34.6 * T, y: 66.4 * T }, { x: 6.6 * T, y: 39.4 * T }, { x: 43.8 * T, y: 41.8 * T }];

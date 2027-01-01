@@ -5,7 +5,7 @@ const wait = s => new Promise(r => W.waits.push({ t: s, r })), near = (x, y, r) 
 const warm = () => !!S.home.cock, keep = () => save(S);
 export function start(g, w) {
   G = g; W = w; S = G.S; W.res = []; W.lamps = new Set(); W.guide = []; W.fireAt = null; W.altar = 0; const add = (n, x, y, o) => W.res.push({ n, x: x * T, y: y * T, fx: 0, walk: 0, seed: W.res.length * 1.7, i: 0, w: 0, ...o });
-  add('granny', 12.5, 51.3); add('miller', 41.4, 35.3, { gone: !S.flag.mill }); add('kid', 11, 30.6, { gone: !S.flag.pouch }); if (S.flag.boss) add('cock', 24, 12, { st: 'sit', glow: 0, fx: 1, D: 1, tm: 0 });
+  add('granny', 21.6, 51); add('miller', 41.4, 35.3, { gone: !S.flag.mill }); add('kid', 11, 30.6, { gone: !S.flag.pouch }); if (S.flag.boss) add('cock', 24, 12, { st: 'sit', glow: 0, fx: 1, D: 1, tm: 0 });
   if (S.flag.pouch) Object.assign(res('kid'), { x: 29.7 * T, y: 52.9 * T }); if (S.flag.key || S.flag.gate) Object.assign(res('miller'), { x: 26.4 * T, y: 50.6 * T }); if (S.flag.boss && !S.hold && !S.home.cock) W.fireAt = { x: 25.8 * T, y: 13 * T };
   if (warm()) { V.view.hue = 1300; V.view.sun = 1; lampsAll(); } for (const r of W.res) r.q = null;
 }
@@ -13,7 +13,7 @@ const lampsAll = () => { for (const p of M.PROPS) if (p.n === 'lamp') W.lamps.ad
 
 // ---------- 接下來去哪 ----------
 export function goal() {
-  const f = S.flag; if (!f.granny) return ['去農場看看', 15.4 * T, 52.6 * T]; if (f.boss && !S.hold && !warm()) return ['把火抱起來', W.fireAt ? W.fireAt.x : 25.8 * T, (W.fireAt ? W.fireAt.y : 13 * T) + 6]; if (S.hold && !warm() && !f.lit) return ['把火帶回農場的火台', M.ALTAR.x, M.ALTAR.y + 14];
+  const f = S.flag; if (!f.granny && !f.knock && !f.mill) return ['去農場看看', 21.8 * T, 52.4 * T]; if (f.boss && !S.hold && !warm()) return ['把火抱起來', W.fireAt ? W.fireAt.x : 25.8 * T, (W.fireAt ? W.fireAt.y : 13 * T) + 6]; if (S.hold && !warm() && !f.lit) return ['把火帶回農場的火台', M.ALTAR.x, M.ALTAR.y + 14];
   if (f.lit) return [S.hold ? '路通了：往東邊的渡口，或把火還回去' : '路通了：往東邊的渡口', M.EXIT.x + 4, M.EXIT.y]; if (f.gate) return ['去雞舍', 24 * T, (f.arena ? 14 : 19.6) * T]; if (f.key) return ['用鑰匙開上麥田的門', 24 * T, 39.3 * T]; if (f.mill) return ['跟阿磨拿鑰匙', 41.4 * T, 36.4 * T]; const z = G.foes.filter(q => q.g === 'mill' && !q.dead).sort((a, b) => hyp(a.x - G.p.x, a.y - G.p.y) - hyp(b.x - G.p.x, b.y - G.p.y))[0]; return [f.knock ? '趕走風車前面的東西' : '去風車找阿磨拿鑰匙', z ? z.x : 41.6 * T, z ? z.y : 38.6 * T];
 }
 let gk = ''; const reGoal = () => { const g = goal(); if (g[0] !== gk) { gk = g[0]; U.goal(g[0], 9); } }; export const resetGoal = () => { gk = ''; };
@@ -88,7 +88,7 @@ function residents(dt) {
     if (r.gone) continue; r.mv = 0; r.w -= dt; if (r.n === 'cock') { r.tm = 0; if (!w) { if (r.st !== 'sit' && !W.lock) r.st = 'sit'; continue; } if (W.lock && !r.free) continue; if (r.st === 'sit') r.st = 'idle'; if (r.st === 'cry' && r.w < 2.6) r.st = 'idle'; }
     const by = near(r.x, r.y, r.n === 'cock' ? 30 : 22); r.pa = by ? (r.pa || 0) + dt : 0; if (by && !r.q && (!w || r.pa < 3.5 || U.talking(r)) && !(r.n === 'kid' && w && W.lamps.size < 4)) { r.fx = Math.sign(G.p.x - r.x) * (Math.abs(G.p.x - r.x) > 8 ? 1 : 0) || (r.n === 'cock' ? r.fx : 0); if (r.n === 'cock' && r.st === 'walk') r.st = 'idle'; r.act = r.act === 1 && !w ? 0 : r.act; r.w = Math.max(r.w, .6); continue; }
     if (r.q) { if (walk(r, r.q[0] * T, r.q[1] * T, r.run ? 78 : 42, dt)) { r.q = null; r.run = 0; r.fx = 0; } continue; }
-    if (!w) { r.candle = 0; if (r.n === 'kid' && !r.q && S.flag.lit && hyp(r.x - 29.7 * T, r.y - 52.9 * T) > 12) r.q = [29.7, 52.9]; if (r.n === 'granny' && hyp(r.x - 12.5 * T, r.y - 51.3 * T) > 8) r.q = [12.5, 51.3]; r.sit = r.n === 'kid'; r.act = 0; continue; } r.sit = 0;
+    if (!w) { r.candle = 0; if (r.n === 'kid' && !r.q && S.flag.lit && hyp(r.x - 29.7 * T, r.y - 52.9 * T) > 12) r.q = [29.7, 52.9]; if (r.n === 'granny' && hyp(r.x - 21.6 * T, r.y - 51 * T) > 8) r.q = [21.6, 51]; r.sit = r.n === 'kid'; r.act = 0; continue; } r.sit = 0;
     if (r.n === 'kid') { kidDay(r, dt); continue; } const L = DAY[r.n], g = L[r.i % L.length]; if (r.to) { if (walk(r, g[0] * T, g[1] * T, r.n === 'cock' ? 34 : 38, dt)) { r.to = 0; r.w = g[3]; r.fx = r.n === 'cock' ? r.fx : 0; r.act = g[2] === 1; r.sit = g[2] === 2; if (g[2] === 3) { r.st = 'cry'; r.w = 4; if (V.seen(r.x, r.y, 0)) A.play('bosscry'); } } } else if (r.w <= 0) { r.i++; r.to = 1; r.act = 0; r.sit = 0; if (r.n === 'cock') r.st = 'idle'; } if (r.act && r.n === 'miller' && Math.random() < dt * 2 && V.seen(r.x, r.y, 0)) A.play('hammer'); }
   const c = res('cock'); if (c) { c.trail ||= []; const l = c.trail[0]; if (!l || hyp(l[0] - c.x, l[1] - c.y) > 3) { c.trail.unshift([c.x, c.y]); c.trail.length = Math.min(c.trail.length, 40); } for (const k of G.chicks) if (k.st === 'home') { const q = c.trail[Math.min(c.trail.length - 1, 9 + k.i * 5)] || [c.x - 24 - k.i * 9, c.y + 6], a = q[0] + (q === l ? 20 : 0), d = hyp(a - k.x, q[1] - k.y); if (d > 7) { const s = Math.min(70, 30 + d) * dt; k.x += (a - k.x) / d * s; k.y += (q[1] - k.y) / d * s; k.walk += s; k.fx = Math.sign(a - k.x) || 1; } } }
 }
