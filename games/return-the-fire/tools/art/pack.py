@@ -2,7 +2,7 @@
 # 用法：python3 pack.py          （約一分鐘，四核）
 import json, os, sys, numpy as np
 from multiprocessing import Pool
-from sdf import render, Scene, ball, cap, box, cone, cyl
+from sdf import Z, render, Scene, ball, cap, box, cone, cyl
 from palette import table, RAMP, TONES
 import chars as C, props as P
 J = []   # (名字, 函式, 參數, W, H, oy)
@@ -51,7 +51,7 @@ p('rock0', 16, 12, 9, 0, f='rock'); p('rock1', 26, 18, 12, 1, f='rock'); p('crat
 p('hatch', 30, 24, 14); p('hatch_open', 30, 24, 14, 1, f='hatch'); p('nest', 38, 28, 16); p('stump', 18, 18, 12); p('laundry', 56, 34, 30); p('lamp', 24, 30, 26); p('lamp_lit', 24, 30, 26, 1, f='lamp'); p('radish', 14, 14, 11, 0, f='cloche'); p('carrot', 14, 14, 11, 1, f='cloche')
 
 def one(q):
-    n, f, a, k, W, H, oy = q; m, g = f.split('.'); return n, render(getattr({'C': C, 'P': P}[m], g)(*a, **k), W, H, oy=oy), W/2, oy
+    n, f, a, k, W, H, oy = q; m, g = f.split('.'); return n, render(getattr({'C': C, 'P': P}[m], g)(*a, **k), W, H, oy=oy), W/2*Z, oy*Z
 I = lambda r, t: RAMP[r]*TONES+t+1
 def flame(w, h, seed, n=6):   # 火：往上竄的噪聲，切成四階
     out = []
@@ -66,10 +66,10 @@ def flame(w, h, seed, n=6):   # 火：往上竄的噪聲，切成四階
         out.append(A)
     return out
 def arc(ang, k):   # 揮過去的弧線
-    A = np.zeros((52, 52), np.uint8); c = 26
-    for y in range(52):
-        for x in range(52):
-            dx, dy = x+.5-c, (y+.5-c)/.82; r = np.hypot(dx, dy); q = (np.degrees(np.arctan2(dy, dx))-ang+180) % 360-180
+    A = np.zeros((78, 78), np.uint8); c = 39
+    for y in range(78):
+        for x in range(78):
+            dx, dy = (x+.5-c)/Z, (y+.5-c)/.82/Z; r = np.hypot(dx, dy); q = (np.degrees(np.arctan2(dy, dx))-ang+180) % 360-180
             a0, a1 = [(-70, 20), (-40, 65), (15, 80)][k]
             if a0 < q < a1: u = (q-a0)/(a1-a0); th = [5.5, 6.5, 3][k]*u**.7; 
             else: continue
@@ -77,38 +77,42 @@ def arc(ang, k):   # 揮過去的弧線
     return A
 def art(rows, key): 
     return np.array([[0 if c == '.' else I(*key[c]) for c in r] for r in rows], np.uint8)
+def up(a): i = (np.arange(int(a.shape[0]*Z+.5))/Z).astype(int); j = (np.arange(int(a.shape[1]*Z+.5))/Z).astype(int); return a[np.ix_(i, j)]
 def extra():
     E = []
-    for n, w, h, s in (('fs', 7, 10, .3), ('fm', 12, 17, 1.1), ('fb', 20, 29, 2.2)):
+    for n, w, h, s in (('fs', 10, 15, .3), ('fm', 18, 26, 1.1), ('fb', 30, 44, 2.2)):
         for i, a in enumerate(flame(w, h, s)): E.append((f'{n}{i}', a, w/2, h-1))
     for d, a in (('r', 0), ('d', 90), ('u', -90)):
-        for k in range(3): E.append((f'arc_{d}{k}', arc(a, k), 26, 26))
+        for k in range(3): E.append((f'arc_{d}{k}', arc(a, k), 39, 39))
     K = {'#': ('ink', 0), 'r': ('comb', 2), 'R': ('comb', 3), 'w': ('comb', 4), 'd': ('ink', 1), 'e': ('ink', 2), 'b': ('wheat', 2), 'B': ('wheat', 3), 'o': ('dirt', 2), 'i': ('iron', 2), 'I': ('iron', 3), 'l': ('iron', 4), 'g': ('leaf', 3), 'G': ('leaf', 2), 'y': ('beak', 3), 'p': ('pink', 3), 'P': ('pink', 2), 'u': ('blue', 3), 'W': ('white', 3)}
-    L = ['..ii..', '.i..i.', '.####.', 'i....i', 'i....i', 'i....i', 'i....i', '.####.']; E.append(('lantern', art(L, K), 3, 7))
-    for i, (v, m, t) in enumerate((('wheat', 2, 3), ('wheat', 3, 4), ('wheat', 1, 2))):   # 麥子，三種、三格搖擺
+    L = ['..ii..', '.i..i.', '.####.', 'i....i', 'i....i', 'i....i', 'i....i', '.####.']; L = ['..iiii..', '.i....i.', '.######.', 'illllllI', 'il....iI', 'il....iI', 'il....iI', 'iiiiiiiI', '.######.']; E.append(('lantern', art(L, K), 4, 8))
+    for i, (lo, hi) in enumerate(((2, 3), (3, 4), (1, 2))):   # 麥子：平常、風吹亮、暗處；每種三格搖擺
         for s in (-1, 0, 1):
-            A = np.zeros((20, 12), np.uint8); rg = np.random.default_rng(i+5)
+            A = np.zeros((28, 20), np.uint8); rg = np.random.default_rng(7)
             for b in range(5):
-                x0 = 1.5+b*2.2+rg.uniform(-.4, .4); hh = int(rg.integers(13, 18))
+                x0 = 2.6+b*3.5+rg.uniform(-.7, .7); hh = int(rg.integers(20, 27)); lean = rg.uniform(-.6, .6)
                 for q in range(hh):
-                    x = int(round(x0+s*(q/hh)**2*1.9)); y = 19-q
-                    if not 0 <= x < 12: continue
-                    ear = q > hh-7; A[y, x] = I('wheat', (t if (q+b) % 2 else m) if ear else (1 if q < 4 else 2 if b % 2 else 1))
-                    if ear and q < hh-1 and x+1 < 12 and (q+b) % 2: A[y, x+1] = I('wheat', m)
-            E.append((f'wheat{i}{s+1}', A, 6, 18))
-    E.append(('stub', art(['.b...b..', '.o.b.o.b', '.o.o.o.o'], K), 4, 2))
-    for i, c in enumerate('puyW'): E.append((f'flower{i}', art([f'.{c}.', f'{c}y{c}' if c != 'y' else 'yWy', f'.{c}.', '.G.', 'gG.'], K), 1.5, 4))
-    E.append(('tuft', art(['g...g.', '.g.g.g', '.GgGg.'], K), 3, 2)); E.append(('reed', art(['.o..', '.o.g', '.og.', 'g.g.', 'g.G.', '.gG.', '.gG.'], K), 2, 6))
+                    x = int(round(x0+(s*2.9+lean)*(q/hh)**2)); y = 27-q
+                    if not 0 <= x < 20: continue
+                    ear = q > hh-9
+                    if not ear: A[y, x] = I('wheat', 0 if q < 6 else 1); continue
+                    for dx in ((0, 1) if 0 < hh-q < 9 and hh-q != 1 else (0,)):
+                        if x+dx < 20: A[y, x+dx] = I('wheat', hi if dx == 0 and (q+b) % 3 else lo)
+                    if x+2 < 20 and not A[y, x+2]: A[y, x+2] = I('wheat', 0)
+            E.append((f'wheat{i}{s+1}', A, 10, 26))
+    E.append(('stub', up(art(['.b...b..', '.o.b.o.b', '.o.o.o.o'], K)), 6, 3))
+    for i, c in enumerate('puyW'): E.append((f'flower{i}', up(art([f'.{c}.', f'{c}y{c}' if c != 'y' else 'yWy', f'.{c}.', '.G.', 'gG.'], K)), 2.2, 6))
+    E.append(('tuft', up(art(['g...g.', '.g.g.g', '.GgGg.'], K)), 4.5, 3)); E.append(('reed', up(art(['.o..', '.o.g', '.og.', 'g.g.', 'g.G.', '.gG.', '.gG.'], K)), 3, 9))
     E.append(('bread', art(['..####..', '.#BBBB#.', '#BbBbBB#', '#bBbBbb#', '#oooooo#', '.######.'], K), 4, 5))
-    E.append(('zz', art(['WWW..', '..W..', '.W...', 'WWW.W'], K), 2, 3)); E.append(('bang', art(['#y#', '#y#', '#y#', '###', '#y#'], K), 1.5, 4)); E.append(('feather', art(['.W.', 'WWb', 'Wb.', 'b..'], K), 1.5, 2)); E.append(('leafp', art(['.g', 'gG'], K), 1, 1)); E.append(('egg', art(['.##..', '#WW#.', '#WWW#', '#WWW#', '.###.'], K), 2, 4))
-    sh = np.zeros((9, 20), np.uint8)
-    for y in range(9):
-        for x in range(20): sh[y, x] = 1 if ((x+.5-10)/10)**2+((y+.5-4.5)/4.5)**2 < 1 else 0
-    E.append(('shadow', sh, 10, 4.5)); E.append(('pal', np.arange(256, dtype=np.uint8).reshape(1, 256), 0, 0))
+    E.append(('zz', up(art(['WWW..', '..W..', '.W...', 'WWW.W'], K)), 3, 4.5)); E.append(('bang', up(art(['#y#', '#y#', '#y#', '###', '#y#'], K)), 2.25, 6)); E.append(('feather', up(art(['.W.', 'WWb', 'Wb.', 'b..'], K)), 2.25, 3)); E.append(('leafp', up(art(['.g', 'gG'], K)), 1.5, 1.5)); E.append(('egg', up(art(['.##..', '#WW#.', '#WWW#', '#WWW#', '.###.'], K)), 3, 6))
+    sh = np.zeros((18, 40), np.uint8)
+    for y in range(18):
+        for x in range(40): sh[y, x] = 1 if ((x+.5-20)/20)**2+((y+.5-9)/9)**2 < 1 else 0
+    E.append(('shadow', sh, 20, 9)); E.append(('pal', np.arange(256, dtype=np.uint8).reshape(1, 256), 0, 0))
     return E
 if __name__ == '__main__':
     with Pool(4) as q: S = q.map(one, J, chunksize=2)
-    S += extra(); W = 1024; x = y = h = 0; F = {}; pl = []
+    S += extra(); W = 1536; x = y = h = 0; F = {}; pl = []
     def trim(n, a, ax, ay):
         if n == 'pal': return a, ax, ay
         ys, xs = np.where(a); y0, y1, x0, x1 = ys.min(), ys.max()+1, xs.min(), xs.max()+1; return a[y0:y1, x0:x1], ax-x0, ay-y0
@@ -124,6 +128,6 @@ if __name__ == '__main__':
         while n > 0: k = min(n, 255); o += bytes((k, v)); n -= k
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/'); open(d+'atlas.bin', 'wb').write(o)
     T = table(); pal = [''.join('%02x%02x%02x' % tuple(c) for c in T[r]) for r in range(3)]
-    open(d+'atlas.js', 'w').write('// tools/art/pack.py 產生的，不要手改\nexport const W = %d, H = %d, TONES = %d;\nexport const RAMP = %s;\nexport const PAL = %s;\nexport const F = {\n%s\n};\n' % (W, Ht, TONES, json.dumps(RAMP), json.dumps(pal), ',\n'.join(f'  {json.dumps(n)}: {json.dumps(F[n])}' for n in sorted(F))))
+    open(d+'atlas.js', 'w').write('// tools/art/pack.py 產生的，不要手改\nexport const W = %d, H = %d, TONES = %d, D = %g;\nexport const RAMP = %s;\nexport const PAL = %s;\nexport const F = {\n%s\n};\n' % (W, Ht, TONES, Z, json.dumps(RAMP), json.dumps(pal), ',\n'.join(f'  {json.dumps(n)}: {json.dumps(F[n])}' for n in sorted(F))))
     print(len(F), '張', W, Ht, len(o)//1024, 'KB')
     from PIL import Image; Image.fromarray(T[2][A]).resize((W*1, Ht*1), 0).save('/tmp/art/atlas.png')

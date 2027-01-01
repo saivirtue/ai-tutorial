@@ -28,7 +28,7 @@ R = {
  'comb':   '#55101f #a11f2c #de3a38 #fb6b56 #ffb090',
  'beak':   '#5e3112 #b06a18 #eda32b #ffd057 #fff2a6',
  'pump':   '#50200f #97431a #de7426 #fb9f3d #ffd07a',
- 'soot':   '#0f0e17 #1b1a28 #2c2b3d #464559 #6c6b7e',
+ 'soot':   '#0f0e17 #1b1a28 #37364a #5a5971 #8d8ca3',
  'bone':   '#3e3a48 #7c7782 #b8b3b3 #e6e0d6 #ffffff',
  'blue':   '#1b2a55 #2e4f92 #4a80c8 #7fb4e6 #c4e4fa',
  'pink':   '#5a2344 #9c3f68 #d96a8b #f79db0 #ffd3d6',
@@ -49,6 +49,6 @@ def table():
     T = np.zeros((3, 256, 3), np.uint8)
     for n, row in R.items():
         for t, h in enumerate(row.split()):
-            c = hx(h); v = lum(c); i = RAMP[n]*TONES+t+1; g = v**.92*.86
+            c = hx(h); v = lum(c); i = RAMP[n]*TONES+t+1; g = v**.86*.93+(.05 if n == 'dirt' and t else 0)   # 路比草地亮一點，才看得出往哪走
             T[0, i] = c if n in LIT else pick(GRAY, g); T[1, i] = c if n in LIT else pick(EMB, min(1, v**.85*1.02)); T[2, i] = c
     return T
