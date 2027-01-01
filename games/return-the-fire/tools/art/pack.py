@@ -14,6 +14,7 @@ for d, f in (('d', 0), ('r', 90), ('u', 180)):
     for i in range(5): j(f'hero_{d}_roll{i}', 'C.hero', 32, 32, 26, f, roll=-(i+1)*60, squash=.9)
     j(f'hero_{d}_hurt', 'C.hero', 30, 32, 26, f, hurt=True, lean=-16)
 j('hero_d_hold', 'C.hero', 30, 36, 30, 0, hold=1); j('hero_d_sit', 'C.hero', 30, 32, 26, 0, bob=-3.4, squash=.9, blink=True); j('hero_d_down', 'C.hero', 36, 32, 20, 0, roll=78, hurt=True)
+J += [(n.replace('hero_', 'herow_'), f, q, {**k, 'keen': 1}, W, H, oy) for n, f, q, k, W, H, oy in J]   # 刀磨過以後
 for k in ('granny', 'miller', 'kid'):
     for d, f in (('d', 0), ('r', 90)):
         j(f'{k}_{d}_idle0', 'C.person', 30, 38, 33, f, k); j(f'{k}_{d}_idle1', 'C.person', 30, 38, 33, f, k, blink=1)
