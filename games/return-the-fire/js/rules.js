@@ -52,8 +52,9 @@ function strike(G) {
   for (const s of G.shots) if (!s.dead && inArc(s.x, s.y, 4)) { s.dead = 1; ev(G, 'chaff', { x: s.x, y: s.y }); }
   return n;
 }
+export const OPEN = new Set(['stuck', 'dizzy']); // 露出空檔：這時候打特別痛
 function damage(G, f, n, x, y, big) {
-  let hard = false; if (f.k === 'pump' && f.st !== 'dizzy') { n *= .4; hard = true; } if (f.k === 'pump' && f.st === 'dizzy') n *= 1.4; if (f.k === 'cock' && (f.st === 'stuck' || f.st === 'dizzy')) n *= 1.5;
+  let hard = false; if (f.k === 'pump' && f.st !== 'dizzy') { n *= .4; hard = true; } if (f.k === 'pump' && f.st === 'dizzy') n *= 1.4; if (f.k === 'cock' && OPEN.has(f.st)) n *= 1.5;
   f.hp -= n; f.flash = .1; f.bar = 3; const d = hypot(f.x - x, f.y - y) || 1, k = f.k === 'cock' ? 0 : f.k === 'scare' ? (big ? 110 : 30) : f.k === 'pump' ? (f.st === 'roll' ? 0 : 50) : big ? 210 : 120; f.kx = (f.x - x) / d * k; f.ky = (f.y - y) / d * k;
   ev(G, hard ? 'clunk' : 'hit', { x: f.x, y: f.y - f.z, big, f: f.k });
   if (f.hp <= 0) return kill(G, f);
