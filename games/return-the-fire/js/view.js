@@ -46,7 +46,7 @@ function prog(a, b, N) { const p = gl.createProgram(); for (const [k, s] of [[gl
 const tex = (w, h, f, d, ch = gl.RED) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, f, w, h, 0, ch, gl.UNSIGNED_BYTE, d); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
 export let atlas = null, floor = null; const rgb = [0, 1, 2].map(r => Uint8Array.from({ length: 1024 }, (_, i) => i % 4 === 3 ? 255 : parseInt(PAL[r].substr((i >> 2) * 6 + (i % 4) * 2, 2), 16)));
 export async function init(canvas) {
-  cv = canvas; const b = new Uint8Array(await (await fetch(new URL('../assets/atlas.bin', import.meta.url))).arrayBuffer()); atlas = new Uint8Array(AW * AH); let o = 0; for (let i = 0; i < b.length; i += 2) { atlas.fill(b[i + 1], o, o + b[i]); o += b[i]; }
+  cv = canvas; const b = new Uint8Array(await (await fetch(new URL('../assets/atlas.bin' + new URL(import.meta.url).search, import.meta.url))).arrayBuffer()); atlas = new Uint8Array(AW * AH); let o = 0; for (let i = 0; i < b.length; i += 2) { atlas.fill(b[i + 1], o, o + b[i]); o += b[i]; }
   floor = ground(); setup(); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { fb = ft = mt = mb = null; setup(); size(); });
 }
 const GWt = MW * D, GHt = MH * D;
