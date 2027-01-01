@@ -10,10 +10,13 @@ export function launch(G) { const [x, y] = on(0); G.raft = { d: 0, x, y, i: 0 };
 export function step(G, h) {
   const { DT, ev } = h, p = G.p, S = G.S;
   if (p.deep) { const e = eddy(p.x, p.y); if (e) h.move(G, p, e.vx * DT, e.vy * DT); }
-  // 上游：木頭一根一根漂下來。打回去，就撞在卡住的那一堆上
-  if (!S.flag.jam) { const J = G.jam ||= { hp: 3, n: 1, sh: 0 }; J.sh -= DT; const see = Math.abs(p.y - JAM.cy) < 130 && p.x > JAM.x - 190 && p.x < JAM.x; if (see && p.st !== 'down') { J.n -= DT; if (J.n <= 0) { J.n = 2.1; J.sh = .25; G.logs.push({ x: JAM.x - 16, y: clamp(p.y + h.rr(-14, 14), JAM.y0 + 14, JAM.y1 - 10), vx: -66, vy: 0, t: 2.5, r: 8 }); ev(G, 'logoff', { x: JAM.x - 14, y: p.y }); } }
+  // 上游：木頭堆被三條繩子綁著。打回去的木頭只會彈開，刀也割不斷；螃蟹夾得斷
+  if (!S.flag.jam) { const J = G.jam ||= { hp: 3, n: 1, c: 1, sh: 0, rope: [-46, 0, 46].map(d => ({ x: JAM.x - 40, y: JAM.cy + d, r: 4, cut: 0, sh: 0 })) }; J.sh -= DT; for (const r of J.rope) r.sh -= DT; const see = Math.abs(p.y - JAM.cy) < 130 && p.x > JAM.x - 190 && p.x < JAM.x; if (see && p.st !== 'down') { J.n -= DT; if (J.n <= 0) { J.n = 4.6; J.sh = .25; G.logs.push({ x: JAM.x - 16, y: clamp(p.y + h.rr(-14, 14), JAM.y0 + 14, JAM.y1 - 10), vx: -58, vy: 0, t: 2.9, r: 8 }); ev(G, 'logoff', { x: JAM.x - 14, y: p.y }); }
+      if (!G.foes.some(f => f.g === 'jam' && !f.dead)) { J.c -= DT; if (J.c <= 0) { J.c = 4; const r = J.rope.filter(r => !r.cut).sort((a, b) => Math.abs(b.y - p.y) - Math.abs(a.y - p.y))[0] || J.rope[0], f = h.foe('crab', r.x - 15, r.y + 5, -1, 'jam'); f.sum = 1; f.st = 'stun'; f.tm = .6; G.foes.push(f); ev(G, 'splash', { x: f.x, y: f.y }); } } }
+    for (const r of J.rope) if (!r.cut && p.hit && !p.hit.rope && p.hit.t > .05 && hypot(p.x + p.fx * 12 - r.x, p.y + p.fy * 12 - r.y) < 16) { p.hit.rope = 1; r.sh = .5; r.n = (r.n || 0) + 1; ev(G, 'twang', { x: r.x, y: r.y }); }
     if (p.hit && !p.hit.jam && p.x > JAM.x - 40 && p.x < JAM.x && p.y > JAM.y0 && p.y < JAM.y1 + 6 && p.fx > .3) { p.hit.jam = 1; J.sh = .2; ev(G, 'clunk', { x: p.x + 14, y: p.y }); }
-    for (const l of G.logs) if (l.back && l.x > JAM.x - 18 && l.x < JAM.x + 12 && l.y > JAM.y0 - 8 && l.y < JAM.y1 + 8) { l.t = 0; J.hp--; J.sh = .5; J.n = Math.max(J.n, 1.2); ev(G, 'bonk', { x: l.x, y: l.y, big: 1 }); if (J.hp <= 0) { S.flag.jam = 1; h.regrid(G); ev(G, 'jam', { x: JAM.x, y: JAM.cy }); break; } } }
+    for (const l of G.logs) if (l.back && l.x > JAM.x - 18 && l.x < JAM.x + 12 && l.y > JAM.y0 - 8 && l.y < JAM.y1 + 8) { l.t = 0; J.sh = .6; for (const r of J.rope) if (!r.cut) r.sh = .6; ev(G, 'bonk', { x: l.x, y: l.y, big: 1 }); ev(G, 'twang', { x: JAM.x - 30, y: l.y }); }
+    if (J.hp <= 0 && !J.done) { J.done = .7; } if (J.done > 0 && (J.done -= DT) <= 0) { S.flag.jam = 1; h.regrid(G); for (const f of G.foes) if (f.g === 'jam') f.sum = 0; ev(G, 'jam', { x: JAM.x, y: JAM.cy }); } }
   // 樁：夠重的人踩上去才會下去
   if (S.hold === 'toad' && S.flag.lit2) STAKES.forEach((s, i) => { if (!S.stakes?.[i] && p.sink > 0 && !p.deep && hypot(p.x - s.x, p.y - s.y) < 30) { (S.stakes ||= [0, 0, 0])[i] = 1; if (S.stakes.every(Boolean)) S.flag.road = 1; h.regrid(G); ev(G, 'stake', { i, x: s.x, y: s.y }); } });
   for (const s of STAKES) if (p.hit && !p.hit.stake && p.hit.k !== 'slam' && hypot(p.x + p.fx * 12 - s.x, p.y + p.fy * 12 - s.y + 3) < 15) { p.hit.stake = 1; s.sh = .3; ev(G, 'clunk', { x: s.x, y: s.y }); }
