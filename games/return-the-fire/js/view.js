@@ -4,11 +4,11 @@ const { T, MW, MH } = M; export const I = (r, t) => RAMP[r] * TONES + t + 1;
 const V1 = `#version 300 es
 in vec2 p; in vec2 t; in vec2 s; uniform vec2 v; out vec2 u; flat out vec2 f; void main(){ u=t; f=s; gl_Position=vec4(p/v*2.-1.,0,1); }`;
 const F1 = `#version 300 es
-precision highp float; uniform sampler2D a; in vec2 u; flat in vec2 f; out vec4 o; void main(){ float i=texelFetch(a,ivec2(floor(u)),0).r; if(i<.001) discard; o=vec4(i,f.x,f.y,1); }`;
+precision highp float; precision highp sampler2D; uniform sampler2D a; in vec2 u; flat in vec2 f; out vec4 o; void main(){ float i=texelFetch(a,ivec2(floor(u)),0).r; if(i<.001||(f.x>.1&&f.x<.2&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.)<.5)) discard; o=vec4(i,f.x,f.y,1); }`;
 const V2 = `#version 300 es
 in vec2 p; out vec2 u; void main(){ u=p*.5+.5; gl_Position=vec4(p,0,1); }`;
 const F2 = `#version 300 es
-precision highp float; uniform sampler2D a,pal; uniform vec2 v,cam,off; uniform vec4 L[24]; uniform int nL; uniform vec3 hue; uniform float time,fade,sun,cell,scale,flash; uniform vec2 me; in vec2 u; out vec4 o;
+precision highp float; precision highp sampler2D; uniform sampler2D a,pal; uniform vec2 v,cam,off; uniform vec4 L[24]; uniform int nL; uniform vec3 hue; uniform float time,fade,sun,cell,scale,flash; uniform vec2 me; in vec2 u; out vec4 o;
 float h(vec2 p){ p=fract(p*vec2(.1031,.103)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }
 float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 float bay(ivec2 q){ int x=q.x&3,y=q.y&3; int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5); return (float(m[y*4+x])+.5)/16.; }
@@ -16,12 +16,12 @@ void main(){
   ivec2 q=ivec2(floor(gl_FragCoord.x/scale-off.x), floor(v.y-gl_FragCoord.y/scale+off.y)); q=clamp(q,ivec2(0),ivec2(v)-1);
   vec4 c=texelFetch(a,ivec2(q.x,int(v.y)-1-q.y),0); int i=int(c.r*255.+.5); float s=c.g*255.,ov=c.b; vec2 w=vec2(q)+cam; float b=bay(ivec2(w));
   float l=0.; for(int k=0;k<nL;k++){ vec2 d=(w-L[k].xy)*vec2(1,1.25); float r=L[k].z*(1.+.035*sin(time*7.+float(k)*2.)+.02*sin(time*17.+float(k))); l=max(l,L[k].w*(1.-smoothstep(r*.55,r,length(d)))); }
-  float dd=length((w-hue.xy)*vec2(1,1.1))+(n(w/19.)-.5)*34.; float C=hue.z>0.?clamp((hue.z-dd)/22.,0.,1.):0.; if(ov>.9) C=1.; else if(ov>.4) C=0.;
+  float dd=length((w-hue.xy)*vec2(1,1.1))+(n(w/19.)-.5)*34.; float C=hue.z>0.?clamp((hue.z-dd)/22.,0.,1.):0.; if(ov>.9) C=1.; else if(ov>.4&&ov<.6) C=0.; bool hero=ov>.65&&ov<.8;
   vec3 gr=texelFetch(pal,ivec2(i,0),0).rgb, em=texelFetch(pal,ivec2(i,1),0).rgb, co=texelFetch(pal,ivec2(i,2),0).rgb, r;
   float vig=1.-smoothstep(70.,230.,length((w-me)*vec2(1,.8)));
   if(C>b) { float cl=n(w/90.+vec2(time*.05,time*.02)); r=co*mix(1.,mix(.9,1.07,smoothstep(.35,.62,cl)),step(ov,.9)); r*=mix(vec3(1),vec3(1.05,1.,.93),sun); }
-  else { r=l>b*.9?em*(.82+.3*l):gr*(cell>.5?.0:mix(.74,1.04,vig)); if(cell>.5&&l<=b*.9) r=gr*.16*vig; if(cell>.5) r*=min(1.,.35+l); }
-  float e=hue.z-dd; if(hue.z>0.&&e>-7.&&e<2.&&sun<.99) r=mix(r,vec3(1.,.86,.45),b<.7?.85:.3);
+  else { float gd=step(.1,ov)*step(ov,.3); r=l>b*.9?mix(em,gr*vec3(1.25,.95,.7),gd*.35)*(.88+.26*l)*(1.-gd*.32):gr*(1.1-gd*.18)*(cell>.5?.0:mix(.74,1.04,vig)); if(cell>.5&&l<=b*.9) r=gr*.16*vig; if(cell>.5) r*=min(1.,.35+l); }
+  if(hero&&C<=b) r=mix(em,co,.6)*(cell>.5?.95:1.06); float e=hue.z-dd; if(hue.z>0.&&e>-7.&&e<2.&&sun<.99) r=mix(r,vec3(1.,.86,.45),b<.7?.85:.3);
   if(s>250.) r=vec3(1,.98,.92); else if(s>190.) r=mix(r,vec3(1.,.36,.2),.86); else if(s>150.) r=mix(r,vec3(.95,.25,.16),b<.5?.5:.3); else if(s>110.) r=mix(r,vec3(1.,.82,.4),.8); else if(s>60.) r*=.66;
   if(flash>b) r=mix(r,vec3(1,.93,.75),.8);
   if(fade>0.){ float z=length((vec2(q)-v*.5)/v.y*1.1); if(fade*1.9-z*.9>b*.5) r=vec3(.043,.043,.07); } o=vec4(r,1);
@@ -64,20 +64,21 @@ export function tele(t, hot = 0) {
   else { const ins = t.t === 'l' ? (x, y) => { const k = x * t.ux + y * t.uy, s = Math.abs(x * t.uy - y * t.ux); return k > 4 && k < t.len && s < t.w ? (k > t.len - 1.6 || s > t.w - 1.6 ? 2 : k < t.len * a ? 1 : 0) : 0; } : (x, y) => { const d = Math.hypot(x, y * 1.2); if (d > t.r || d < 5) return 0; let q = Math.abs(Math.atan2(y, x) - t.ang) % 6.2832; if (q > Math.PI) q = 6.2832 - q; return q > t.w ? 0 : d > t.r - 1.6 || (t.w - q) * d < 1.5 ? 2 : d < t.r * a ? 1 : 0; };
     const R = t.t === 'l' ? t.len + 4 : t.r + 1, X0 = Math.max(Math.floor(t.x - R), cx), X1 = Math.min(Math.ceil(t.x + R), cx + view.w), Y0 = Math.max(Math.floor(t.y - R), cy), Y1 = Math.min(Math.ceil(t.y + R), cy + view.h); for (let y = Y0; y < Y1; y++) { let s = 0, x0 = 0; for (let x = X0; x <= X1; x++) { const k = x === X1 ? 0 : ins(x - t.x, y - t.y); if (k !== s) { if (s) span(x0, x, y, s === 2 ? E : K); s = k; x0 = x; } } } }
 }
-export function begin(G) {
+export function ring(x, y, r, w, s = 120, sq = .87) { const H = r * sq; for (let j = -Math.ceil(H); j <= H; j++) { const q = 1 - (j / H) ** 2; if (q <= 0) continue; const o = r * Math.sqrt(q), ri = Math.max(1, r - w), q2 = 1 - (j / (ri * sq)) ** 2, n = q2 > 0 ? ri * Math.sqrt(q2) : 0, yy = Math.round(y) + j; span(x - o, x - n, yy, s); span(x + n, x + o, yy, s); } }
+export function begin() {
   L = []; SH = []; TE = []; LI = []; TOP = []; const v = view; cx = Math.round(v.x - v.w / 2 + (Math.random() - .5) * v.shake); cy = Math.round(v.y - v.h * .5 + (Math.random() - .5) * v.shake);
   const lim = v.x >= M.CELLAR - 60 ? [M.CELLAR, MW] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); cy = Math.max(0, Math.min(MH - v.h, cy)); v.cx = cx; v.cy = cy;
 }
 export const seen = on;
 export function end(me) {
   const v = view; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, v.w, v.h); gl.useProgram(P1); gl.uniform2f(U.v1, v.w, v.h); gl.uniform1i(U.a1, 0); gl.bindVertexArray(B); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.clearColor(I('soot', 0) / 255, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); n = 0;
-  quad(0, 0, MW, MH, 0, 0, MW, MH, 0, 0); flush(gt); const pal = F.pal, one = pal[0] + I('ink', 0) + .5, oy = pal[1] + .5;
+  quad(0, 0, MW, MH, 0, 0, MW, MH, 0, .2); flush(gt); const pal = F.pal, one = pal[0] + I('ink', 0) + .5, oy = pal[1] + .5;
   gl.colorMask(false, true, false, false); { const q = F.shadow; for (let i = 0; i < SH.length; i += 3) { const w = SH[i + 2], h = Math.max(4, Math.round(w * .45)); quad(Math.round(SH[i] - w / 2), Math.round(SH[i + 1] - h / 2), w, h, q[0], q[1], q[0] + q[2], q[1] + q[3], 90 / 255, 0); } } for (let i = 0; i < TE.length; i += 4) quad(TE[i], TE[i + 1], TE[i + 2], 1, one, oy, one, oy, TE[i + 3] / 255, 0); flush(at); gl.colorMask(true, true, true, true);
   L.sort((a, b) => (a.y + (a.dy || 0)) - (b.y + (b.dy || 0)));
   const put = s => { if (s.i) { const x = pal[0] + s.i + .5; quad(Math.round(s.x), Math.round(s.y - (s.z || 0)), s.w, s.w, x, oy, x, oy, 0, s.c || 0); return; } const q = F[s.k]; if (!q) return; const x = Math.round(s.x) - Math.round(s.f ? q[2] - q[4] : q[4]), y = Math.round(s.y - (s.z || 0)) - Math.round(q[5]), c = s.cut || 0, hh = q[3] - c; quad(x, y, q[2], hh, s.f ? q[0] + q[2] : q[0], q[1], s.f ? q[0] : q[0] + q[2], q[1] + hh, (s.s || 0) / 255, s.c || 0); };
   for (const s of L) if (on(s.x, s.y, 110)) put(s); for (const s of TOP) if (on(s.x, s.y)) put(s); flush(at);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(P2); gl.bindVertexArray(qb); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ft); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pt); gl.uniform1i(U.a, 0); gl.uniform1i(U.pal, 1);
-  gl.uniform2f(U.v, v.w, v.h); gl.uniform2f(U.cam, cx, cy); gl.uniform2f(U.off, 0, 0); const k = Math.min(24, LI.length / 4); gl.uniform1i(U.nL, k); const la = new Float32Array(96); la.set(LI.slice(0, k * 4)); gl.uniform4fv(U.L, la); gl.uniform3f(U.hue, M.ALTAR.x, M.ALTAR.y, v.hue); gl.uniform1f(U.time, v.t); gl.uniform1f(U.fade, v.fade); gl.uniform1f(U.sun, v.sun); gl.uniform1f(U.cell, v.x > M.CELLAR - 60 ? 1 : 0); gl.uniform1f(U.scale, v.s); gl.uniform1f(U.flash, v.flash); gl.uniform2f(U.me, me.x, me.y); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.uniform2f(U.v, v.w, v.h); gl.uniform2f(U.cam, cx, cy); gl.uniform2f(U.off, 0, cv.height / v.s - v.h); const k = Math.min(24, LI.length / 4); gl.uniform1i(U.nL, k); const la = new Float32Array(96); la.set(LI.slice(0, k * 4)); gl.uniform4fv(U.L, la); gl.uniform3f(U.hue, M.ALTAR.x, M.ALTAR.y, v.hue); gl.uniform1f(U.time, v.t); gl.uniform1f(U.fade, v.fade); gl.uniform1f(U.sun, v.sun); gl.uniform1f(U.cell, v.x > M.CELLAR - 60 ? 1 : 0); gl.uniform1f(U.scale, v.s); gl.uniform1f(U.flash, v.flash); gl.uniform2f(U.me, me.x, me.y); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 // 介面用的小圖：把圖集裡的一張畫成一般的畫布
 export function icon(k, z = 3, row = 2) { const q = F[k], c = document.createElement('canvas'); c.width = q[2]; c.height = q[3]; const g = c.getContext('2d'), d = g.createImageData(q[2], q[3]); for (let y = 0; y < q[3]; y++) for (let x = 0; x < q[2]; x++) { const i = atlas[(q[1] + y) * AW + q[0] + x], o = (y * q[2] + x) * 4; if (i) { d.data.set(rgb[row].subarray(i * 4, i * 4 + 3), o); d.data[o + 3] = 255; } } g.putImageData(d, 0, 0); c.style.width = q[2] * z + 'px'; c.style.height = q[3] * z + 'px'; return c; }

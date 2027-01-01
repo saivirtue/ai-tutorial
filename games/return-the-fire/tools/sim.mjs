@@ -1,6 +1,6 @@
 // 背景模擬：不同的人打第一區。node sim.mjs [場數]
 import * as R from '../js/rules.js'; import * as M from '../js/map.js';
-const N = +process.argv[2] || 40, h = Math.hypot;
+const AV = globalThis.process?.argv || [], N = +AV[2] || 40, h = Math.hypot;
 // 反應慢幾格、會不會看預警、會不會在空檔靠近
 export const BOT = {
   stand: { n: '站著不動' }, mash: { n: '亂按', mash: 1 }, slow: { n: '新手', see: .5, lag: 22, rush: 1 }, calm: { n: '一般人', see: .78, lag: 15, rush: .6, bread: 1 }, good: { n: '老手', see: .95, lag: 9, rush: .3, bread: 1 }
@@ -16,8 +16,8 @@ export function bot(b) { const st = { q: 0, act: null, cool: 0 }; return G => {
 export function fight(b, setup, lv, sec = 240) { const S = R.fresh(); S.lv = lv; S.flag.gate = 1; const G = R.make(S); R.setSeed(Math.random() * 1e9); setup(G); const f = bot(b), hp0 = G.p.hp; let t = 0; while (t < sec && G.p.hp > 0 && G.foes.some(q => !q.dead)) { R.step(G, f(G)); G.ev.length = 0; t += R.DT; } return { win: G.p.hp > 0 && !G.foes.some(q => !q.dead), t, hp: G.p.hp / hp0, left: G.boss ? Math.max(0, G.boss.hp / G.boss.max) : 0 }; }
 const only = (k, n) => G => { const at = { soot: [24, 76], weasel: [16, 63], crow: [24, 76], pump: [24, 76], scare: [24, 76], lurk: [60, 50] }[k]; G.foes = G.foes.filter(f => f.k === k).slice(0, n); G.foes.forEach((f, i) => { f.x = f.hx = at[0] * 16 + i * 22; f.y = f.hy = at[1] * 16; }); G.p.x = at[0] * 16 - 10; G.p.y = at[1] * 16 + 46; };
 const boss = G => { G.foes = []; G.p.x = 384; G.p.y = 250; R.startBoss(G); };
-if (import.meta.url.endsWith((process.argv[1]||'x').split('/').pop())) {
+if (import.meta.url.endsWith((AV[1]||'x').split('/').pop())) {
   const row = (n, f, lv) => { console.log(n.padEnd(10), 'Lv' + lv, Object.values(BOT).map(b => { const A = Array.from({ length: N }, () => fight(b, f, lv)), w = A.filter(a => a.win); return `${b.n} ${Math.round(w.length / N * 100)}%` + (w.length ? ` ${(w.reduce((s, a) => s + a.t, 0) / w.length).toFixed(0)}秒 剩${Math.round(w.reduce((s, a) => s + a.hp, 0) / w.length * 100)}%` : ` 剩血${Math.round(A.reduce((s, a) => s + a.left, 0) / N * 100)}%`); }).join('｜')); };
-  if (process.argv[3] !== 'boss') for (const [k, n] of [['soot', 1], ['soot', 3], ['weasel', 2], ['crow', 2], ['pump', 2], ['scare', 1]]) row(k + '×' + n, only(k, n), 1);
+  if (AV[3] !== 'boss') for (const [k, n] of [['soot', 1], ['soot', 3], ['weasel', 2], ['crow', 2], ['pump', 2], ['scare', 1]]) row(k + '×' + n, only(k, n), 1);
   for (const l of [1, 2, 3, 4]) row('巨雞', boss, l);
 }

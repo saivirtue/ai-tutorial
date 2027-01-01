@@ -13,7 +13,7 @@ export function ground() {
     } else if (e > 2) c = e > 30 ? ink2 : r < .2 ? dk2 : dk;
     else if (e > -3) c = dk2;
     else {
-      const ro = R[k], yard = x > AR.x0 - 8 && x < AR.x1 + 8 && y > 4 * T && y < AR.y1 + 6;
+      const ro = R[k], wb = (n(x / 13, y / 13) - .5) * 16, yard = x > AR.x0 - 8 + wb && x < AR.x1 + 8 + wb && y > 4.6 * T + wb && y < AR.y1 + 6;
       if (ro < 0 || yard) { const z = v + (r - .5) * .1; c = z < .36 ? d[1] : z > .66 ? d[3] : d[2]; if (r < .012) c = s[2]; else if (r < .03) c = d[0]; if (ro > -2 && !yard) c = d[0]; if (yard) { if (r > .965) c = st[1 + (r > .985)]; if (n(x / 15, y / 12 + 70) > .72 && r < .55) c = st[0]; } }
       else if (F[k]) { c = (y + (n(x / 20, y / 20) * 3 | 0)) % 8 < 3 ? d[0] : d[1]; if (r < .1) c = d[2]; }
       else { const z = v + (r - .5) * .16; c = z < .34 ? g[0] : z > .62 ? g[2] : g[1]; if (ro < 2.5) c = g[0]; if (r > .992) c = g[3]; }

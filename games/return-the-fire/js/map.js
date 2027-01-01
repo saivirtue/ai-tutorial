@@ -6,7 +6,7 @@ export const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h =
 export const noise = (x, y) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, s = q => q * q * (3 - 2 * q), m = (p, q, r) => p + (q - p) * r; return m(m(hash(a, b), hash(a + 1, b), s(u)), m(hash(a, b + 1), hash(a + 1, b + 1), s(u)), s(v)); };
 
 // ---------- 走得到的地方（其他都是樹林） ----------
-const OPEN = [[18, 71, 30, 82.5], [8, 56, 40, 72], [10, 42, 40, 57], [38, 50, 47.6, 55], [40, 29, 46, 47], [33, 39, 46, 47], [3, 27, 13, 49], [15, 19, 37, 42], [13, 3, 35, 19.5], [3, 9, 8, 30], [3, 9, 15, 13.5]].map(t);
+const OPEN = [[18, 67, 30, 82.5], [8, 54, 40, 72], [10, 42, 40, 60], [36, 50, 47.6, 55], [40, 29, 46, 47], [33, 39, 46, 47], [3, 27, 13, 49], [15, 19, 37, 46], [13, 3, 35, 21.5], [3, 9, 8, 30], [3, 9, 15, 13.5]].map(t);
 const ROOM = [[54, 32, 66, 40], [58, 40, 62, 46], [53, 46, 67, 56]].map(t);
 const sdRect = (x, y, [a, b, c, d]) => { const dx = Math.max(a - x, x - c), dy = Math.max(b - y, y - d); return Math.max(dx, dy) > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) : Math.max(dx, dy); };
 export const edge = (x, y) => { let m = 1e9; if (x >= CELLAR) { for (const r of ROOM) m = Math.min(m, sdRect(x, y, r)); return m; } for (const r of OPEN) m = Math.min(m, sdRect(x, y, r)); return m + (noise(x / 23, y / 23) - .5) * 15 + 2; };
@@ -63,7 +63,7 @@ export const FOES = [
   ['weasel', 18, 34], ['scare', 27, 33], ['weasel', 17, 28.6], ['soot', 20, 30], ['soot', 22, 28.4], ['weasel', 31, 29], ['scare', 31, 25], ['pump', 34, 33], ['crow', 19, 26], ['crow', 20, 22.6], ['weasel', 25, 24], ['weasel', 33, 23], ['scare', 17, 24.6],
   ['pump', 5.4, 24], ['soot', 5, 17], ['soot', 6.4, 16],
   ['lurk', 57, 50, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g }));
-export const CHICKS = [{ x: 34.6 * T, y: 66.4 * T }, { x: 4.4 * T, y: 39 * T }, { x: 42 * T, y: 31 * T }];
+export const CHICKS = [{ x: 34.6 * T, y: 66.4 * T }, { x: 6.6 * T, y: 39.4 * T }, { x: 43.8 * T, y: 41.8 * T }];
 // 裝飾用的樹、草、花（沒有碰撞，或在樹林裡）
 export function decor() {
   const D = [];

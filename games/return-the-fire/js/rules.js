@@ -2,11 +2,11 @@
 import * as M from './map.js';
 const { T, CELL, GW } = M, TAU = Math.PI * 2, hypot = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export const DT = 1 / 60;
-export const XP = [0, 0, 26, 62, 108, 200, 310, 440], maxLv = S => S.flag.boss ? 7 : 4;
+export const XP = [0, 0, 30, 84, 160, 260, 380, 520, 680, 860], maxLv = S => S.flag.boss ? 8 : 5;
 export const hpOf = l => 10 + Math.round(10 * ((l - 1) / 19) ** .7), atkOf = l => 10 * (1 + (l - 1) * .035); // 血量單位是半顆心。20 級約 2 倍血、1.6 倍攻擊
 export const P = { r: 5, sp: 66, reach: 21, cd: .44, dodge: .3, dsp: 205, dcd: .62, cry: 7 };
 export const KIND = {
-  soot: { hp: 24, r: 6, xp: 3, see: 74 }, weasel: { hp: 34, r: 6, xp: 5, see: 40 }, crow: { hp: 22, r: 6, xp: 4, see: 92 }, pump: { hp: 62, r: 8, xp: 7, see: 44 }, scare: { hp: 112, r: 8, xp: 10, see: 40 }, lurk: { hp: 34, r: 6, xp: 6, see: 46 }, cock: { hp: 660, r: 17, xp: 0, see: 999 }
+  soot: { hp: 24, r: 6, xp: 3, see: 74 }, weasel: { hp: 34, r: 6, xp: 5, see: 40 }, crow: { hp: 22, r: 6, xp: 4, see: 92 }, pump: { hp: 62, r: 8, xp: 7, see: 44 }, scare: { hp: 84, r: 8, xp: 10, see: 40 }, lurk: { hp: 34, r: 6, xp: 6, see: 46 }, cock: { hp: 780, r: 17, xp: 0, see: 999 }
 };
 export const fresh = () => ({ v: 1, lv: 1, xp: 0, fire: 'start', bread: 1, flag: {}, hold: null, home: {}, chicks: [0, 0, 0], beat: [], deaths: 0, rests: 0, time: 0, meal: 0 });
 
@@ -14,7 +14,7 @@ let seed = 1; export const setSeed = s => { seed = s >>> 0 || 1; };
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, rr = (a, b) => a + rnd() * (b - a);
 
 export function make(S) {
-  const G = { S, t: 0, ev: [], foes: [], shots: [], rings: [], drops: [], boss: null, wheat: M.wheat(), grid: null, cut: 0, still: 0, p: null, chicks: [] };
+  const G = { S, t: 0, nx: 0, ev: [], foes: [], shots: [], rings: [], drops: [], boss: null, wheat: M.wheat(), grid: null, cut: 0, still: 0, p: null, chicks: [] };
   G.wi = new Map(); G.wheat.forEach(w => { const k = (w.y >> 4) * 100 + (w.x >> 4); if (!G.wi.has(k)) G.wi.set(k, []); G.wi.get(k).push(w); });
   regrid(G); const f = M.FIRES.find(q => q.id === S.fire) || M.FIRES[0];
   G.p = { x: f.x, y: f.y + 17, vx: 0, vy: 0, fx: 0, fy: 1, hp: hpOf(S.lv) + S.meal, st: 'idle', tm: 0, cd: 0, dcd: 0, inv: 0, heavy: 0, cry: 0, flash: 0, walk: 0, hit: null, kx: 0, ky: 0 };
@@ -23,16 +23,16 @@ export function make(S) {
 export const regrid = G => { const f = G.S.flag; G.grid = M.solids({ gate: f.gate, arena: f.arena || f.boss, lane: f.boss }); G.open = { gate: f.gate, arena: f.arena || f.boss, lane: f.boss }; if (G.boss && !G.boss.dead) { const g = M.solids({ gate: 1 }); G.grid = g; G.open.arena = 0; } };
 export const maxHp = G => hpOf(G.S.lv) + G.S.meal;
 export const maxBread = S => S.flag.pouch ? 2 : 1;
-function spawn(G) {
+export function spawn(G) {
   const S = G.S; G.foes = []; G.shots = []; G.rings = []; G.drops = [];
-  M.FOES.forEach((f, i) => { if (S.beat.includes(i)) return; if (f.g === 'mill' && S.flag.mill) return; G.foes.push(foe(f.k, f.x, f.y, i, f.g)); });
+  M.FOES.forEach((f, i) => { if (S.beat.includes(i)) return; if (f.g === 'mill' && S.flag.mill) return; if (S.home.cock && f.g !== 'cellar') return; G.foes.push(foe(f.k, f.x, f.y, i, f.g)); });
 }
 function foe(k, x, y, i = -1, g) { const K = KIND[k]; return { k, x, y, hx: x, hy: y, i, g, hp: K.hp, max: K.hp, r: K.r, st: k === 'crow' ? 'perch' : k === 'weasel' || k === 'lurk' ? 'hide' : k === 'pump' || k === 'scare' ? 'sleep' : 'idle', tm: rr(0, 1), fx: rnd() < .5 ? 1 : -1, fy: 0, z: 0, kx: 0, ky: 0, flash: 0, tele: null, n: 0, tx: 0, ty: 0, vx: 0, vy: 0, seen: 0 }; }
 function placeChicks(G) { G.chicks = M.CHICKS.map((c, i) => ({ i, x: c.x, y: c.y, st: G.S.chicks[i] === 2 ? 'home' : G.S.chicks[i] ? 'follow' : 'sleep', walk: 0, fx: 1 })); for (const c of G.chicks) if (c.st === 'follow') { c.x = G.p.x - 8 - c.i * 5; c.y = G.p.y + 4; } }
 
 // ---------- 碰撞 ----------
 export const wall = (G, x, y, r = 4) => { const a = (x - r) / CELL | 0, b = (x + r) / CELL | 0, c = (y - r * .7) / CELL | 0, d = (y + r * .7) / CELL | 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) if (G.grid[j * GW + i]) return true; return false; };
-function move(G, o, dx, dy, r = 4) { let hit = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2)); for (let k = 0; k < n; k++) { const a = dx / n, b = dy / n; if (a) { if (!wall(G, o.x + a, o.y, r)) o.x += a; else { hit = true; if (!b && o === G.p) { if (!wall(G, o.x + a, o.y - 4, r)) o.y -= .6; else if (!wall(G, o.x + a, o.y + 4, r)) o.y += .6; } } } if (b) { if (!wall(G, o.x, o.y + b, r)) o.y += b; else { hit = true; if (!a && o === G.p) { if (!wall(G, o.x - 4, o.y + b, r)) o.x -= .6; else if (!wall(G, o.x + 4, o.y + b, r)) o.x += .6; } } } } return hit; }
+function move(G, o, dx, dy, r = 4) { let hit = false; const n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 2)); for (let k = 0; k < n; k++) { const a = dx / n, b = dy / n; if (a) { if (!wall(G, o.x + a, o.y, r)) o.x += a; else { hit = true; if (Math.abs(b) < Math.abs(a) * .5 && o === G.p) { if (!wall(G, o.x + a, o.y - 4, r)) o.y -= .6; else if (!wall(G, o.x + a, o.y + 4, r)) o.y += .6; } } } if (b) { if (!wall(G, o.x, o.y + b, r)) o.y += b; else { hit = true; if (Math.abs(a) < Math.abs(b) * .5 && o === G.p) { if (!wall(G, o.x - 4, o.y + b, r)) o.x -= .6; else if (!wall(G, o.x + 4, o.y + b, r)) o.x += .6; } } } } return hit; }
 const near = (G, x, y, r, f) => { for (let j = (y - r) >> 4; j <= (y + r) >> 4; j++) for (let i = (x - r) >> 4; i <= (x + r) >> 4; i++) { const a = G.wi.get(j * 100 + i); if (a) for (const w of a) if (!w.cut && hypot(w.x - x, w.y - y) < r) f(w); } };
 export const inWheat = (G, x, y) => { let n = 0; near(G, x, y, 9, () => n++); return n > 1; };
 const hidden = f => f.st === 'hide';
@@ -75,7 +75,7 @@ export function cry(G) { // 雞鳴：躲著的現形、頓一下；睡著的也�
 }
 export function eat(G) { const p = G.p; if (G.S.bread < 1 || p.hp >= maxHp(G) || p.st === 'down') return false; G.S.bread--; p.hp = Math.min(maxHp(G), p.hp + 5); ev(G, 'eat', { x: p.x, y: p.y }); return true; }
 export function rest(G, id) { const S = G.S; S.fire = id; S.beat = []; S.rests++; S.bread = maxBread(S); G.p.hp = maxHp(G); for (const w of G.wheat) w.cut = 0; spawn(G); ev(G, 'rest', { id }); }
-export function revive(G) { const S = G.S; S.beat = []; S.bread = maxBread(S); S.meal = 0; if (S.home.cock) S.meal = 2; G.boss = null; S.flag.arena = 0; for (const w of G.wheat) w.cut = 0; const f = M.FIRES.find(q => q.id === S.fire); Object.assign(G.p, { x: f.x, y: f.y + 17, hp: maxHp(G), st: 'idle', tm: 0, flash: 1, hit: null, kx: 0, ky: 0, fx: 0, fy: 1, cd: 0, dcd: 0 }); regrid(G); spawn(G); placeChicks(G); }
+export function revive(G) { const S = G.S; S.beat = []; if (G.boss && !G.boss.dead) S.tired = (S.tired || 0) + 1; S.bread = maxBread(S); S.meal = 0; if (S.home.cock) S.meal = 2; G.boss = null; S.flag.arena = 0; for (const w of G.wheat) w.cut = 0; const f = M.FIRES.find(q => q.id === S.fire); Object.assign(G.p, { x: f.x, y: f.y + 17, hp: maxHp(G), st: 'idle', tm: 0, flash: 1, hit: null, kx: 0, ky: 0, fx: 0, fy: 1, cd: 0, dcd: 0 }); regrid(G); spawn(G); placeChicks(G); }
 
 function player(G, I) {
   const p = G.p, S = G.S; p.cd -= DT; p.dcd -= DT; p.inv -= DT; p.flash -= DT; p.heavy -= DT; p.cry -= DT; p.tm -= DT;
@@ -94,6 +94,8 @@ function player(G, I) {
   if (m) { const s = P.sp * m * (p.hit ? .55 : 1); move(G, p, ux * s * DT, uy * s * DT); if (!p.hit) { p.fx = ux; p.fy = uy; } p.walk += s * DT; p.st = 'walk'; } else p.st = 'idle';
 }
 // ---------- 敵人 ----------
+const BUSY = new Set(['wind', 'air', 'aim', 'dash', 'dive', 'roll', 'sweep']);
+const turn = (G, f) => { if (f.sum) return true; if (G.t < G.nx) return false; for (const q of G.foes) if (q !== f && !q.dead && BUSY.has(q.st) && hypot(q.x - G.p.x, q.y - G.p.y) < 170) return false; G.nx = G.t + .3; return true; }; // 一次只有一隻出手，才看得懂也閃得開
 const aim = (f, p) => { const d = hypot(p.x - f.x, p.y - f.y) || 1; return [(p.x - f.x) / d, (p.y - f.y) / d, d]; };
 function foeStep(G, f) {
   const p = G.p, K = KIND[f.k]; f.tm -= DT; f.flash -= DT; if (Math.abs(f.kx) + Math.abs(f.ky) > 4) { move(G, f, f.kx * DT, f.ky * DT); f.kx *= .86; f.ky *= .86; }
@@ -102,40 +104,40 @@ function foeStep(G, f) {
   if (f.st === 'stun') { if (f.tm <= 0) { f.st = f.k === 'weasel' || f.k === 'lurk' ? 'chase' : f.k === 'crow' ? 'up' : f.k === 'pump' ? 'aim' : 'idle'; f.tm = f.k === 'pump' ? .7 : .2; } return; }
   if (f.k === 'soot') {
     if (f.st === 'idle') { if (alive && d < K.see && !far) { f.st = 'hop'; f.tm = .2; } else { f.n = 0; home(); } }
-    else if (f.st === 'hop') { if (d > K.see * 1.7 || far || !alive) { f.st = 'idle'; return; } const q = f.tm % .46; if (q > .18) go(52); if (f.tm <= 0) { if (d < 46) { f.st = 'wind'; f.tm = .55; } else f.tm = .46; } }
+    else if (f.st === 'hop') { if (d > K.see * 1.7 || far || !alive) { f.st = 'idle'; return; } const q = f.tm % .46; if (q > .18) go(52); if (f.tm <= 0) { if (d < 46 && turn(G, f)) { f.st = 'wind'; f.tm = .55; } else f.tm = .46; } }
     else if (f.st === 'wind') { f.fx = Math.sign(ux) || 1; if (f.tm <= .25 && !f.tele) { const q = Math.min(d, 52); f.tx = f.x + ux * q; f.ty = f.y + uy * q; f.tele = { t: 'c', x: f.tx, y: f.ty, r: 12, d: .62, a: 0 }; } if (f.tm <= 0) { f.st = 'air'; f.tm = .38; f.sx = f.x; f.sy = f.y; ev(G, 'jump', { x: f.x, y: f.y }); } }
-    else if (f.st === 'air') { const k = 1 - f.tm / .38, x = f.sx + (f.tx - f.sx) * k, y = f.sy + (f.ty - f.sy) * k; f.z = Math.sin(Math.min(1, k) * Math.PI) * 20; if (!wall(G, x, y, 3)) { f.x = x; f.y = y; } if (f.tm <= 0) { f.z = 0; f.tele = null; f.st = 'rest'; f.tm = .85; ev(G, 'land', { x: f.x, y: f.y }); if (hypot(p.x - f.x, p.y - f.y) < 15) hurt(G, 2, f.x, f.y, f.k); } }
+    else if (f.st === 'air') { const k = 1 - f.tm / .38, x = f.sx + (f.tx - f.sx) * k, y = f.sy + (f.ty - f.sy) * k; f.z = Math.sin(Math.min(1, k) * Math.PI) * 20; if (!wall(G, x, y, 3)) { f.x = x; f.y = y; } if (f.tm <= 0) { f.z = 0; f.tele = null; f.st = 'rest'; f.tm = .85; ev(G, 'land', { x: f.x, y: f.y }); if (hypot(p.x - f.x, p.y - f.y) < 15) hurt(G, 1, f.x, f.y, f.k); } }
     else if (f.tm <= 0) { f.st = 'idle'; }
   } else if (f.k === 'weasel' || f.k === 'lurk') {
     const sp = f.k === 'lurk' ? 190 : 215;
-    if (f.st === 'hide') { if (f.k === 'weasel' && !inWheat(G, f.x, f.y)) { f.seen = 1; f.st = 'chase'; f.tm = .5; return; } if (alive && d < K.see) { f.st = 'aim'; f.tm = .5; ev(G, 'rustle', { x: f.x, y: f.y }); } }
+    if (f.st === 'hide') { if (f.k === 'weasel' && !inWheat(G, f.x, f.y)) { f.seen = 1; f.st = 'chase'; f.tm = .5; return; } if (alive && d < K.see && turn(G, f)) { f.st = 'aim'; f.tm = .5; ev(G, 'rustle', { x: f.x, y: f.y }); } }
     else if (f.st === 'aim') { if (f.tm > .24) { f.tx = ux; f.ty = uy; f.fx = Math.sign(ux) || 1; } f.tele = { t: 'l', x: f.x, y: f.y, ux: f.tx, uy: f.ty, len: 72, w: 7, d: .5, a: 1 - f.tm / .5 }; if (f.tm <= 0) { f.st = 'dash'; f.tm = .33; f.tele = null; f.done = 0; f.seen = 1; ev(G, 'dash', { x: f.x, y: f.y }); } }
     else if (f.st === 'dash') { const h = move(G, f, f.tx * sp * DT, f.ty * sp * DT); if (!f.done && hypot(p.x - f.x, p.y - f.y) < 11) f.done = hurt(G, 2, f.x - f.tx * 9, f.y - f.ty * 9, f.k) ? 1 : 0; if (f.tm <= 0 || h) { f.st = 'rest'; f.tm = .8; } }
     else if (f.st === 'rest') { if (f.tm <= 0) { f.st = 'flee'; f.tm = 1.3; } }
     else if (f.st === 'flee') { const a = hypot(f.hx - f.x, f.hy - f.y); if (a > 8) go(84, (f.hx - f.x) / a, (f.hy - f.y) / a); if (a <= 8 || f.tm <= 0) { if (f.k === 'lurk' || inWheat(G, f.x, f.y)) { f.st = 'hide'; f.seen = 0; f.tm = .8; f.hx = f.x; f.hy = f.y; } else { f.st = 'chase'; f.tm = .6; } } }
-    else if (f.st === 'chase') { if (d > 130) { f.st = 'flee'; f.tm = 2; } else if (d > 52) go(62); else if (d < 30) go(50, -ux, -uy); if (f.tm <= 0 && d < 66 && alive) { f.st = 'aim'; f.tm = .5; } }
+    else if (f.st === 'chase') { if (d > 130) { f.st = 'flee'; f.tm = 2; } else if (d > 52) go(62); else if (d < 30) go(50, -ux, -uy); if (f.tm <= 0 && d < 66 && alive && turn(G, f)) { f.st = 'aim'; f.tm = .5; } }
   } else if (f.k === 'crow') {
     if (f.st === 'perch') { f.z = 0; if (alive && d < K.see) { f.st = 'up'; f.tm = .5; ev(G, 'caw', { x: f.x, y: f.y }); } }
-    else if (f.st === 'up') { f.z += (34 - f.z) * .12; const a = Math.atan2(f.y - p.y, f.x - p.x) + .9 * f.fx * DT * 1.4, R = 64; const x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R * .8; f.x += clamp(x - f.x, -1.5, 1.5); f.y += clamp(y - f.y, -1.5, 1.5); if (d > 210 || !alive) { f.st = 'perch'; f.x = f.hx; f.y = f.hy; f.z = 0; } if (f.tm <= 0) { f.st = 'aim'; f.tm = .62; } }
+    else if (f.st === 'up') { f.z += (34 - f.z) * .12; const a = Math.atan2(f.y - p.y, f.x - p.x) + .9 * f.fx * DT * 1.4, R = 64; const x = p.x + Math.cos(a) * R, y = p.y + Math.sin(a) * R * .8; f.x += clamp(x - f.x, -1.5, 1.5); f.y += clamp(y - f.y, -1.5, 1.5); if (d > 210 || !alive) { f.st = 'perch'; f.x = f.hx; f.y = f.hy; f.z = 0; } if (f.tm <= 0 && turn(G, f)) { f.st = 'aim'; f.tm = .62; } }
     else if (f.st === 'aim') { if (f.tm > .22) { f.tx = ux; f.ty = uy; f.len = Math.min(135, d + 46); } f.fx = Math.sign(f.tx) || 1; f.tele = { t: 'l', x: f.x, y: f.y, ux: f.tx, uy: f.ty, len: f.len, w: 7, d: .62, a: 1 - f.tm / .62 }; if (f.tm <= 0) { f.st = 'dive'; f.tele = null; f.done = 0; f.go = 0; ev(G, 'dash', { x: f.x, y: f.y }); } }
-    else if (f.st === 'dive') { const s = 235 * DT; f.go += s; f.x += f.tx * s; f.y += f.ty * s; f.z = 34 * Math.max(0, 1 - f.go / (f.len - 46 + 1)); if (!f.done && f.z < 16 && hypot(p.x - f.x, p.y - f.y) < 11) f.done = hurt(G, 2, f.x - f.tx * 9, f.y - f.ty * 9, f.k) ? 1 : 0; if (f.go >= f.len) { f.st = 'rest'; f.tm = 1.15; f.z = 0; if (wall(G, f.x, f.y, 3)) { f.x = f.hx; f.y = f.hy; } } }
+    else if (f.st === 'dive') { const s = 235 * DT; f.go += s; f.x += f.tx * s; f.y += f.ty * s; f.z = 34 * Math.max(0, 1 - f.go / (f.len - 46 + 1)); if (!f.done && f.z < 16 && hypot(p.x - f.x, p.y - f.y) < 11) f.done = hurt(G, 1, f.x - f.tx * 9, f.y - f.ty * 9, f.k) ? 1 : 0; if (f.go >= f.len) { f.st = 'rest'; f.tm = 1.15; f.z = 0; if (wall(G, f.x, f.y, 3)) { f.x = f.hx; f.y = f.hy; } } }
     else if (f.tm <= 0) { f.st = 'up'; f.tm = rr(.7, 1.3); ev(G, 'flap', { x: f.x, y: f.y }); }
   } else if (f.k === 'pump') {
     if (f.st === 'sleep') { if (alive && d < K.see) wake(G, f); }
     else if (f.st === 'aim') { if (f.tm > .2) { f.tx = ux; f.ty = uy; } f.fx = Math.sign(f.tx) || 1; f.tele = { t: 'l', x: f.x, y: f.y, ux: f.tx, uy: f.ty, len: 150, w: 10, d: .7, a: 1 - f.tm / .7 }; if (f.tm <= 0) { f.st = 'roll'; f.tm = .95; f.tele = null; f.done = 0; f.n = 0; ev(G, 'roll', { x: f.x, y: f.y }); } }
-    else if (f.st === 'roll') { f.n += DT * 1.9; const h = move(G, f, f.tx * 162 * DT, f.ty * 162 * DT, 6); near(G, f.x, f.y, 9, w => { w.cut = 1; }); if (!f.done && hypot(p.x - f.x, p.y - f.y) < 14) f.done = hurt(G, 3, f.x - f.tx * 9, f.y - f.ty * 9, f.k) ? 1 : 0; if (f.tm <= 0 || h) { f.st = 'dizzy'; f.tm = h ? 1.9 : 1.35; ev(G, h ? 'bonk' : 'stop', { x: f.x, y: f.y }); } }
-    else if (f.tm <= 0) { if (d < 170 && alive) { f.st = 'aim'; f.tm = .7; } else if (home() < 8) f.st = 'sleep'; }
+    else if (f.st === 'roll') { f.n += DT * 1.9; const h = move(G, f, f.tx * 162 * DT, f.ty * 162 * DT, 6); near(G, f.x, f.y, 9, w => { w.cut = 1; }); if (!f.done && hypot(p.x - f.x, p.y - f.y) < 14) f.done = hurt(G, 2, f.x - f.tx * 9, f.y - f.ty * 9, f.k) ? 1 : 0; if (f.tm <= 0 || h) { f.st = 'dizzy'; f.tm = h ? 1.9 : 1.35; ev(G, h ? 'bonk' : 'stop', { x: f.x, y: f.y }); } }
+    else if (f.tm <= 0) { if (d < 170 && alive) { if (turn(G, f)) { f.st = 'aim'; f.tm = .7; } } else if (home() < 8) f.st = 'sleep'; }
   } else if (f.k === 'scare') {
     if (f.st === 'sleep') { if (alive && d < K.see) wake(G, f); }
     else if (f.st === 'rouse') { if (f.tm <= 0) f.st = 'walk'; }
-    else if (f.st === 'idle' || f.st === 'walk') { f.st = 'walk'; if (d > 190 || far || !alive) { if (home() < 8) f.st = 'sleep'; return; } f.n += DT; if (f.n % .5 > .2) go(40); if (d < 36 && f.tm <= 0) { f.st = 'wind'; f.tm = .78; f.c = 0; f.ang = Math.atan2(uy, ux); } }
-    else if (f.st === 'wind') { const D = f.c ? .5 : .78; if (f.tm > .2) f.ang = Math.atan2(uy, ux); f.fx = Math.cos(f.ang) < 0 ? -1 : 1; f.tele = { t: 'a', x: f.x, y: f.y, r: 42, ang: f.ang, w: 1.25, d: D, a: 1 - f.tm / D }; if (f.tm <= 0) { f.st = 'sweep'; f.tm = .26; f.tele = null; ev(G, 'sweep', { x: f.x, y: f.y }); let q = Math.abs(Math.atan2(uy, ux) - f.ang) % TAU; if (q > Math.PI) q = TAU - q; if (d < 46 && (q < 1.4 || d < 13)) hurt(G, 3, f.x, f.y, f.k); } }
+    else if (f.st === 'idle' || f.st === 'walk') { f.st = 'walk'; if (d > 190 || far || !alive) { if (home() < 8) f.st = 'sleep'; return; } f.n += DT; if (f.n % .5 > .2) go(40); if (d < 36 && f.tm <= 0 && turn(G, f)) { f.st = 'wind'; f.tm = .78; f.c = 0; f.ang = Math.atan2(uy, ux); } }
+    else if (f.st === 'wind') { const D = f.c ? .5 : .78; if (f.tm > .2) f.ang = Math.atan2(uy, ux); f.fx = Math.cos(f.ang) < 0 ? -1 : 1; f.tele = { t: 'a', x: f.x, y: f.y, r: 42, ang: f.ang, w: 1.25, d: D, a: 1 - f.tm / D }; if (f.tm <= 0) { f.st = 'sweep'; f.tm = .26; f.tele = null; ev(G, 'sweep', { x: f.x, y: f.y }); let q = Math.abs(Math.atan2(uy, ux) - f.ang) % TAU; if (q > Math.PI) q = TAU - q; if (d < 46 && (q < 1.4 || d < 13)) hurt(G, 2, f.x, f.y, f.k); } }
     else if (f.st === 'sweep') { if (f.tm <= 0) { if (!f.c && d < 60) { f.c = 1; f.st = 'wind'; f.tm = .5; } else { f.st = 'rest'; f.tm = 1.05; } } }
     else if (f.tm <= 0) { f.st = 'walk'; f.tm = .25; }
   }
 }
 // ---------- 巨雞 ----------
-export function startBoss(G) { const A = M.ARENA, b = foe('cock', 24 * T, 9.6 * T); b.st = 'intro'; b.tm = 2.4; b.ph = 1; b.last = ''; b.fx = -1; G.foes.push(b); G.boss = b; G.S.flag.arena = 0; G.S.flag.met = 1; regrid(G); ev(G, 'boss', { A }); return b; }
+export function startBoss(G) { const A = M.ARENA, b = foe('cock', 24 * T, 9.6 * T); b.hp = b.max * (1 - Math.min(.42, (G.S.tired || 0) * .07)); b.st = 'intro'; b.tm = 2.4; b.ph = 1; b.last = ''; b.fx = -1; G.foes.push(b); G.boss = b; G.S.flag.arena = 0; G.S.flag.met = 1; regrid(G); ev(G, 'boss', { A }); return b; }
 function fell(G, b) { b.st = 'sit'; b.tm = 0; G.rings = []; G.shots = []; for (const f of G.foes) if (f !== b && f.sum) f.dead = 1; G.S.flag.boss = 1; G.S.flag.arena = 1; regrid(G); G.p.hp = Math.max(G.p.hp, 4); ev(G, 'bossdown', { x: b.x, y: b.y }); }
 const PLAN = { 1: ['peck', 'stomp', 'peck', 'run'], 2: ['crow', 'peck', 'stomp', 'gust', 'run', 'stomp'], 3: ['rain', 'peck', 'crow', 'stomp', 'run', 'gust'] };
 function bossStep(G, b) {
