@@ -1,5 +1,5 @@
 // 畫面：先把「第幾號色」畫到小張的圖，最後一步才決定每一格是灰色、火光色還是彩色
-import * as M from './map.js'; import { W as AW, H as AH, F, PAL, RAMP, TONES, D } from '../assets/atlas.js'; import { ground } from './ground.js';
+import * as M from './map.js'; import { W as AW, H as AH, F, PAL, RAMP, TONES, D } from '../assets/atlas.js'; import { ground, ferryGround } from './ground.js'; import { strips } from './ferryground.js';
 const { T, MW, MH } = M; export const I = (r, t) => RAMP[r] * TONES + t + 1;
 // 第一趟：把圖貼進「色號」畫布。位置可以停在半格上，捲動才不會一跳一跳
 const V1 = `#version 300 es
@@ -41,15 +41,18 @@ void main(){ vec2 fc=vec2(gl_FragCoord.x,ss.y-gl_FragCoord.y)/scale; ivec2 q=ive
   if(fade>0.){ float z=length((fc-ss/scale*.5)/(ss.y/scale)*1.1); if(fade*1.9-z*.9>b*.5) r=vec3(.043,.043,.07); } o=vec4(r,1);
 }`;
 let gl, P1, PT, PM, P2, B, buf, fb, ft, mb, mt, at, gt, pt, n = 0, data = new Float32Array(60000 * 6), cv, qb; const U = {}; export { D };
-export const view = { w: 200, h: 300, s: 3, k: 2, x: 384, y: 1200, shake: 0, fade: 1, flash: 0, t: 0, hue: 0, sun: 0, fixed: null };
+export const view = { w: 200, h: 300, s: 3, k: 2, x: 384, y: 1200, shake: 0, fade: 1, flash: 0, t: 0, hue: 0, hx: M.ALTAR.x, hy: M.ALTAR.y, sun: 0, fixed: null };
 function prog(a, b, N) { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, a], [gl.FRAGMENT_SHADER, b]]) { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(x)); gl.attachShader(p, x); } gl.bindAttribLocation(p, 0, 'p'); gl.bindAttribLocation(p, 1, 't'); gl.bindAttribLocation(p, 2, 's'); gl.linkProgram(p); U[N] = {}; const c = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < c; i++) { const u = gl.getActiveUniform(p, i).name; U[N][u.replace('[0]', '')] = gl.getUniformLocation(p, u); } return p; }
 const tex = (w, h, f, d, ch = gl.RED) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, f, w, h, 0, ch, gl.UNSIGNED_BYTE, d); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
 export let atlas = null, floor = null; const rgb = [0, 1, 2].map(r => Uint8Array.from({ length: 1024 }, (_, i) => i % 4 === 3 ? 255 : parseInt(PAL[r].substr((i >> 2) * 6 + (i % 4) * 2, 2), 16)));
 export async function init(canvas) {
   cv = canvas; const b = new Uint8Array(await (await fetch(new URL('../assets/atlas.bin' + new URL(import.meta.url).search, import.meta.url))).arrayBuffer()); atlas = new Uint8Array(AW * AH); let o = 0; for (let i = 0; i < b.length; i += 2) { atlas.fill(b[i + 1], o, o + b[i]); o += b[i]; }
-  floor = ground(); setup(); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { fb = ft = mt = mb = null; setup(); size(); });
+  floor = ground(); setup(); more = ferryGround(floor, GWt, GHt); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { fb = ft = mt = mb = null; setup(); size(); });
 }
-const GWt = MW * D, GHt = MH * D;
+const GWt = MW * D, GHt = MH * D; let more = null;
+// 渡口的地面比較慢，玩家還在農場的時候分小段先畫好；已經在渡口就一次畫完
+export function floorMore(all) { if (!more) return; const t = performance.now(); let d; do d = more.next(); while (!d.done && (all || performance.now() - t < 5)); if (!d.done) return; more = null; const x = M.FERRY * D | 0, w = GWt - x; gl.bindTexture(gl.TEXTURE_2D, gt); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, GWt); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, 0, w, GHt, gl.RED, gl.UNSIGNED_BYTE, floor); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); dn = -1; }
+let dn = -1; export function bridge(down) { const s = strips[+!!down]; if (more || !s || dn === +!!down) return; dn = +!!down; gl.bindTexture(gl.TEXTURE_2D, gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, s.w, s.h, gl.RED, gl.UNSIGNED_BYTE, s.a); }
 function setup() {
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl2');
   P1 = prog(V1, F1, 'a'); PT = prog(V1, FT, 't'); PM = prog(V2, FM, 'm'); P2 = prog(V2, F2, 'z');
@@ -92,16 +95,16 @@ export function tele(t) { const a = Math.min(1, t.a || 0), R = (t.t === 'l' ? t.
 export const ring = (x, y, r, w, s = 120, sq = .87) => { TE.push({ R: r + 2, A: [x, y, r, w], B: [3, sq, 0, 0], C: [s, s] }); };
 export function begin() {
   N = NT = NC = 0; LI.length = SH.length = TE.length = 0; HD.fill(-1); const v = view; Q = D * v.k; VH = th / D; const sh = v.shake; cx = v.x - v.w / 2 + (Math.random() - .5) * sh; cy = v.y - v.h * .5 + (Math.random() - .5) * sh;
-  const lim = v.x >= M.CELLAR - 60 ? [M.CELLAR, MW] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
+  const lim = M.zone(v.x) === 2 ? [M.FERRY + 8, MW - 6] : M.zone(v.x) ? [M.CELLAR, M.FERRY - 16] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
 }
 function emit(s) { if (!s.q) { if (s.i) { const x = F.pal[0] + s.i + .5, y = F.pal[1] + .5; quad(sn(s.x), sn(s.y), s.w, s.h, x, y, x, y, s.s / 255, s.c); } return; } const q = s.q, x = (s.r ? st(s.x) : sn(s.x)) - Math.round(s.f ? q[2] - q[4] : q[4]) / D, y = (s.r ? st(s.y - s.z) : sn(s.y - s.z)) - Math.round(q[5]) / D; quad(x, y, q[2] / D, q[3] / D, s.f ? q[0] + q[2] : q[0], q[1], s.f ? q[0] : q[0] + q[2], q[1] + q[3], s.s / 255, s.c); }
 export function end(me) {
-  const v = view, c = v.x > M.CELLAR - 60 ? 1 : 0; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, tw * v.k, th * v.k); gl.useProgram(P1); gl.uniform2f(U.a.v, tw / D, VH); gl.uniform1i(U.a.a, 0); gl.bindVertexArray(B); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.clearColor(I('soot', 0) / 255, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); n = 0;
+  const v = view, c = M.zone(v.x) === 1 ? 1 : 0; gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, tw * v.k, th * v.k); gl.useProgram(P1); gl.uniform2f(U.a.v, tw / D, VH); gl.uniform1i(U.a.a, 0); gl.bindVertexArray(B); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.clearColor(I('soot', 0) / 255, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); n = 0;
   quad(0, 0, MW, MH, 0, 0, GWt, GHt, 0, .2); flush(gt); gl.colorMask(false, true, false, false); { const q = F.shadow; for (let i = 0; i < SH.length; i += 4) { const w = SH[i + 2], h = SH[i + 3]; quad(sn(SH[i] - w / 2), sn(SH[i + 1] - h / 2), w, h, q[0], q[1], q[0] + q[2], q[1] + q[3], 90 / 255, 0); } } casts(); flush(at);
   if (TE.length) { gl.useProgram(PT); gl.uniform2f(U.t.v, tw / D, VH); for (const t of TE) { const x = t.A[0] - t.R, y = t.A[1] - t.R, w = t.R * 2; gl.uniform4fv(U.t.A, t.A); gl.uniform4fv(U.t.B, t.B); gl.uniform3f(U.t.C, t.C[0], t.C[1], 0); quad(x, y, w, w, x, y, x + w, y + w, 0, 0); flush(at); } gl.useProgram(P1); } gl.colorMask(true, true, true, true);
   for (let b = 0; b < NB; b++) for (let i = HD[b]; i >= 0; i = NX[i]) { const s = POOL[i]; if (on(s.x, s.y, 110)) emit(s); } for (let i = 0; i < NT; i++) if (on(TOP[i].x, TOP[i].y)) emit(TOP[i]); flush(at);
   const ox = cx * D, oy = cy * D, mx = Math.floor(ox + .001), my = Math.floor(oy + .001), k = Math.min(24, LI.length / 4); for (let i = 0; i < k * 4; i++) LA[i] = LI[i];
-  gl.bindVertexArray(qb); gl.bindFramebuffer(gl.FRAMEBUFFER, mb); gl.viewport(0, 0, tw + 1, th + 1); gl.useProgram(PM); const m = U.m; gl.uniform2f(m.mo, mx, my); gl.uniform2f(m.me, me.x, me.y); gl.uniform1i(m.nL, k); gl.uniform4fv(m.L, LA); gl.uniform3f(m.hue, M.ALTAR.x, M.ALTAR.y, v.hue); gl.uniform1f(m.time, v.t); if (m.cell) gl.uniform1f(m.cell, c); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(qb); gl.bindFramebuffer(gl.FRAMEBUFFER, mb); gl.viewport(0, 0, tw + 1, th + 1); gl.useProgram(PM); const m = U.m; gl.uniform2f(m.mo, mx, my); gl.uniform2f(m.me, me.x, me.y); gl.uniform1i(m.nL, k); gl.uniform4fv(m.L, LA); gl.uniform3f(m.hue, v.hx, v.hy, v.hue); gl.uniform1f(m.time, v.t); if (m.cell) gl.uniform1f(m.cell, c); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(P2); const z = U.z; [ft, pt, mt].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(z.a, 0); gl.uniform1i(z.pal, 1); gl.uniform1i(z.m, 2); gl.uniform2f(z.cam, ox, oy); gl.uniform2f(z.mo, mx, my); gl.uniform2f(z.bs, tw * v.k, th * v.k); gl.uniform2f(z.ss, cv.width, cv.height); gl.uniform1f(z.fade, v.fade); gl.uniform1f(z.sun, v.sun); gl.uniform1f(z.cell, c); gl.uniform1f(z.scale, v.s); gl.uniform1f(z.sub, v.k); gl.uniform1f(z.flash, v.flash); gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 // 介面用的小圖：把圖集裡的一張畫成一般的畫布

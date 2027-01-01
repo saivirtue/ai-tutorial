@@ -1,0 +1,62 @@
+// 渡口的敵人和頭目。規則檔把共用的小工具（h）傳進來
+import * as M from './map.js'; import { ARENA2 as A } from './ferrymap.js';
+const hypot = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v, sgn = v => Math.sign(v) || 1;
+export const KIND2 = { crab: { hp: 78, r: 9, xp: 10, see: 78 }, frog: { hp: 40, r: 6, xp: 8, see: 128 }, jelly: { hp: 52, r: 7, xp: 9, see: 96 }, toad: { hp: 900, r: 19, xp: 0, see: 999 } };
+export function bubble(G, h, f, ax, ay, v, o = {}) { G.bubs.push({ x: f.x + ax * (f.r + 4), y: f.y + ay * (f.r + 2), vx: ax * v, vy: ay * v, r: 7, t: o.t || 4.2, own: f, n: 1, back: 0 }); h.ev(G, 'bub', { x: f.x, y: f.y }); }
+// 螃蟹：硬殼打不太痛，繞著你走。夾下來以後鉗子會卡住，那時候才軟
+export function crab(G, f, h) {
+  const { DT, turn, hurt, move, ev } = h, p = G.p, [ux, uy, d] = h.aim(f, p), ok = p.st !== 'down' && !p.deep, far = hypot(f.x - f.hx, f.y - f.hy) > 150, go = (x, y, s) => { f.walk = (f.walk || 0) + DT; return move(G, f, x * s * DT, y * s * DT, 6); };
+  if (f.st === 'idle') { const a = hypot(f.hx - f.x, f.hy - f.y); if (a > 8) go((f.hx - f.x) / a, (f.hy - f.y) / a, 38); if (ok && d < 78 && !far) { f.st = 'side'; f.tm = .8; f.c = h.rnd() < .5 ? 1 : -1; } }
+  else if (f.st === 'side') { if (!ok || d > 150 || far) { f.st = 'idle'; return; } const k = d > 44 ? .9 : d < 30 ? -.7 : 0; if (go(-uy * f.c + ux * k, ux * f.c + uy * k, 46)) f.c *= -1; if (f.tm <= 0 && d < 62 && turn(G, f)) { f.st = 'wind'; f.tm = .66; } }
+  else if (f.st === 'wind') { if (f.tm > .26) { const q = Math.min(d, 46); f.tx = f.x + ux * q; f.ty = f.y + uy * q; } f.tele = { t: 'c', x: f.tx, y: f.ty, r: 15, d: .66, a: 1 - f.tm / .66 }; if (f.tm <= 0) { f.tele = null; const e = hypot(f.tx - f.x, f.ty - f.y); if (e > 16) move(G, f, (f.tx - f.x) * (1 - 16 / e), (f.ty - f.y) * (1 - 16 / e), 6); ev(G, 'peck', { x: f.tx, y: f.ty }); if (hypot(p.x - f.tx, p.y - f.ty) < 17) hurt(G, 2, f.x, f.y, 'crab'); f.st = 'stuck'; f.tm = 1.7; } }
+  else if (f.tm <= 0) { f.st = 'side'; f.tm = 1.1; f.c *= -1; }
+}
+// 小蛙：鼓起來就要吐泡泡。泡泡打得回去
+export function frog(G, f, h) {
+  const { DT, turn, ev } = h, p = G.p, [ux, uy, d] = h.aim(f, p), ok = p.st !== 'down' && !p.deep;
+  if (f.st === 'idle') { f.fx = sgn(ux); if (ok && d < 36 && f.tm <= 0) { let b = null, v = -1; for (let i = 0; i < 8; i++) { const a = i * .785, x = f.x + Math.cos(a) * 46, y = f.y + Math.sin(a) * 40, e = hypot(x - p.x, y - p.y) - hypot(x - f.hx, y - f.hy) * .5; if (!h.wall(G, x, y, 5) && !M.current(x, y) && e > v) { v = e; b = [x, y]; } } if (b) { f.st = 'air'; f.tm = .42; f.sx = f.x; f.sy = f.y; [f.tx, f.ty] = b; ev(G, 'jump', { x: f.x, y: f.y }); return; } } if (ok && d < 128 && f.tm <= 0 && turn(G, f)) { f.st = 'aim'; f.tm = .75; } }
+  else if (f.st === 'aim') { f.fx = sgn(ux); if (f.tm > .2) { f.ax = ux; f.ay = uy; } f.tele = { t: 'l', x: f.x, y: f.y, ux: f.ax, uy: f.ay, len: 54, w: 6, d: .75, a: 1 - f.tm / .75 }; if (f.tm <= 0) { f.tele = null; bubble(G, h, f, f.ax, f.ay, 66); f.st = 'rest'; f.tm = .4; } }
+  else if (f.st === 'air') { const k = 1 - f.tm / .42; f.x = f.sx + (f.tx - f.sx) * k; f.y = f.sy + (f.ty - f.sy) * k; f.z = Math.sin(Math.min(1, k) * 3.14) * 16; if (f.tm <= 0) { f.z = 0; f.x = f.tx; f.y = f.ty; f.st = 'idle'; f.tm = 1.3; ev(G, 'land', { x: f.x, y: f.y }); } }
+  else if (f.tm <= 0) { f.st = 'idle'; f.tm = h.rr(1.1, 1.7); }
+}
+// 燈水母：慢慢飄過來，亮起來就電一圈。電完會暗一下
+export function jelly(G, f, h) {
+  const { DT, turn, hurt, ev } = h, p = G.p, [ux, uy, d] = h.aim(f, p), ok = p.st !== 'down' && !p.deep, s = f.st; if (s === 'idle') { f.n += DT; const a = hypot(f.hx - f.x, f.hy - f.y), on = ok && d < 110 && a < 150; const x = on ? ux : a > 6 ? (f.hx - f.x) / a : 0, y = on ? uy : a > 6 ? (f.hy - f.y) / a : 0; if (d > 15) { f.x += x * 24 * DT; f.y += y * 24 * DT; } if (on && d < 46 && f.tm <= 0 && turn(G, f)) { f.st = 'charge'; f.tm = .85; } }
+  else if (s === 'charge') { f.tele = { t: 'c', x: f.x, y: f.y, r: 32, d: .85, a: 1 - f.tm / .85 }; if (f.tm <= 0) { f.tele = null; ev(G, 'zap', { x: f.x, y: f.y }); if (d < 34) hurt(G, 2, f.x, f.y, 'jelly'); f.st = 'rest'; f.tm = 1.5; } }
+  else if (f.tm <= 0) { f.st = 'idle'; f.tm = .8; }
+}
+// ---------- 大蟾蜍 ----------
+const PLAN = { 1: ['hop', 'tongue', 'bub', 'hop', 'tongue'], 2: ['tide', 'tongue', 'hop', 'bub', 'tongue', 'hop'], 3: ['belly', 'bub', 'tide', 'hop', 'tongue'] };
+export function startToad(G, h) { const S = G.S, b = h.foe('toad', A.cx, A.cy); if (!S.flag.met2) S.tired = 0; b.hp = b.max * (1 - Math.min(.42, (S.tired || 0) * .07)); b.st = 'intro'; b.tm = 2.4; b.ph = 1; b.i = 0; b.fx = -1; G.foes.push(b); G.boss = b; S.flag.pier = 0; S.flag.met2 = 1; h.regrid(G); h.ev(G, 'boss'); return b; }
+export function toad(G, b, h) {
+  const { DT, hurt, ev } = h, p = G.p; b.flash -= DT; b.tm -= DT; const [ux, uy, d] = h.aim(b, p), ph = b.hp > b.max * .66 ? 1 : b.hp > b.max * .33 ? 2 : 3, q = ph === 3 ? .86 : 1, set = (s, t) => { b.st = s; b.tm = t; b.D = t; }, face = () => { if (Math.abs(ux) > .15) b.fx = Math.sign(ux); };
+  if (ph > b.ph) { b.ph = ph; b.i = 0; b.tele = null; b.z = 0; set('angry', 1.1); ev(G, 'phase2', { ph, x: b.x, y: b.y }); return; }
+  if (p.st === 'down') { b.tele = null; G.tide = null; if (b.st !== 'idle') set('idle', 9); b.z = 0; return; }
+  const next = () => { b.tele = null; b.c = 0; set('walk', ph === 1 ? 1 : ph === 2 ? .8 : .62); };
+  if (G.tide) { const t = G.tide; t.t -= DT; if (t.w > 0) t.w -= DT; else { t.l -= DT; if (t.l <= 0 && t.t > 1) { t.l = 1.25; const y = h.rr(A.y0 + 14, A.y1 - 14); G.logs.push({ x: t.vx > 0 ? A.x0 - 14 : A.x1 + 14, y: h.rnd() < .5 ? clamp(p.y, A.y0 + 10, A.y1 - 10) : y, vx: Math.sign(t.vx) * 84, vy: 0, t: 5.4, r: 8 }); } } if (t.t <= 0) G.tide = null; }
+  switch (b.st) {
+    case 'intro': case 'angry': case 'idle': if (b.tm <= 0) next(); break;
+    case 'walk': face(); if (b.tm <= 0) { const L = PLAN[ph]; b.i = b.i || 0; const k = L[b.i++ % L.length]; b.c = 0; if (k === 'hop') set('hw', .6 * q); else if (k === 'tongue') set('tw', .8 * q); else if (k === 'bub') set('bw', .75); else if (k === 'tide') set('dw', .9); else set('gw', 1); } break;
+    case 'tw': face(); if (b.tm > .3) { b.tx = ux; b.ty = uy; } b.tele = { t: 'l', x: b.x, y: b.y - 4, ux: b.tx, uy: b.ty, len: 158, w: 9, d: b.D, a: 1 - b.tm / b.D }; if (b.tm <= 0) { b.tele = null; b.len = 0; b.got = 0; set('tongue', .2); ev(G, 'tongue', { x: b.x, y: b.y }); } break;
+    case 'tongue': { b.len = 158 * (1 - Math.max(0, b.tm) / .2); const k = (p.x - b.x) * b.tx + (p.y - b.y + 4) * b.ty, o = Math.abs((p.x - b.x) * b.ty - (p.y - b.y + 4) * b.tx); if (!b.got && k > 6 && k < b.len + 5 && o < 13 && hurt(G, 2, b.x, b.y, 'tongue')) { b.got = 1; p.kx = -b.tx * 290; p.ky = -b.ty * 290; } if (b.tm <= 0) { b.c++; if (ph === 3 && b.c < 2) set('tw', .5); else set(b.got ? 'tired' : 'stuck', b.got ? .8 : 1.8); } break; }
+    case 'stuck': case 'dizzy': case 'tired': if (b.tm <= 0) next(); break;
+    case 'hw': face(); if (b.tm <= 0) { set('air', .74); ev(G, 'bigjump', { x: b.x, y: b.y }); } break;
+    case 'air': { const k = 1 - b.tm / .74; if (k < .5) { b.tx = clamp(p.x, A.x0 + 18, A.x1 - 18); b.ty = clamp(p.y, A.y0 + 12, A.y1 - 8); } const e = Math.min(1, DT / Math.max(.02, b.tm) * 1.2); b.x += (b.tx - b.x) * e; b.y += (b.ty - b.y) * e; b.z = Math.sin(Math.min(1, k) * Math.PI) * 62; b.tele = { t: 'c', x: b.tx, y: b.ty, r: 31, d: .74, a: k }; if (b.tm <= 0) { b.z = 0; b.tele = null; b.x = b.tx; b.y = b.ty; ev(G, 'slam', { x: b.x, y: b.y }); if (hypot(p.x - b.x, p.y - b.y) < 34) hurt(G, 4, b.x, b.y, 'hop'); else G.rings.push({ x: b.x, y: b.y, r: 16, v: 92, max: ph === 1 ? 74 : 104, dmg: 1, why: 'ripple' }); b.c++; if (ph > 1 && b.c < 2) set('hw', .42); else set('tired', 1); } break; }
+    case 'bw': face(); if (b.tm <= 0) { set('bub', ph === 3 ? 2 : 1.5); b.sh = 0; b.back = 0; } break;
+    case 'bub': face(); b.sh -= DT; if (b.sh <= 0 && b.tm > .2) { b.sh = .46; const a = Math.atan2(uy, ux) + h.rr(-.35, .35); bubble(G, h, b, Math.cos(a), Math.sin(a), 64, { t: 5 }); } if (b.tm <= 0) set('tired', .5); break;
+    case 'dw': if (b.tm <= 0) { const s = b.x > A.cx ? -1 : 1; G.tide = { vx: 40 * s, vy: 0, t: ph === 3 ? 7.5 : 6.5, w: .7, l: .2 }; ev(G, 'tide', { x: b.x, y: b.y }); next(); } break;
+    case 'gw': if (b.tm <= 0) { set('belly', 2.1); b.sh = 0; } break;
+    case 'belly': b.sh -= DT; if (b.sh <= 0 && b.tm > .5) { b.sh = .78; G.rings.push({ x: b.x, y: b.y, r: 18, v: 104, max: 230, dmg: 1, why: 'belly' }); ev(G, 'croak', { x: b.x, y: b.y }); } if (b.tm <= 0) set('dizzy', 1.8); break;
+  }
+}
+// ---------- 泡泡、木頭、水流：每一步 ----------
+export function water(G, h) {
+  const { DT, hurt, ev } = h, p = G.p;
+  for (const f of M.FLOWS2) if (f.log && hypot((f.r[0] + f.r[2]) / 2 - p.x, (f.r[1] + f.r[3]) / 2 - p.y) < 190 && !(G.S.home.toad)) { f.n = (f.n || 0) - DT; if (f.n <= 0) { f.n = f.log; G.logs.push({ x: f.r[2] + 10, y: h.rr(f.r[1] + 26, f.r[3] - 26), vx: -64, vy: 0, t: (f.r[2] - f.r[0] + 10) / 64, r: 8 }); } }
+  for (const b of G.bubs) { b.t -= DT; if (b.t <= 0) { b.dead = 1; ev(G, 'bubpop', { x: b.x, y: b.y }); continue; }
+    if (b.back) { const o = b.own; if (o.dead) { b.dead = 1; continue; } const d = hypot(o.x - b.x, o.y - o.r * .6 - b.y) || 1; b.vx = (o.x - b.x) / d * 210; b.vy = (o.y - o.r * .6 - b.y) / d * 210; if (d < o.r + 5) { b.dead = 1; ev(G, 'bubpop', { x: b.x, y: b.y, big: 1 }); h.damage(G, o, h.atkOf(G.S.lv) * (o.k === 'toad' ? 2 : 3), b.x, b.y, false); if (o.dead) continue; if (o.k === 'toad') { if (++o.back >= 2 && ['bub', 'tired', 'walk', 'bw'].includes(o.st)) { o.back = 0; o.tele = null; o.st = 'dizzy'; o.tm = 2; ev(G, 'bonk', { x: o.x, y: o.y, big: 1 }); } } else { o.tele = null; o.st = 'stun'; o.tm = 1.4; } } }
+    else { const c = G.tide && G.tide.w <= 0 ? G.tide : M.current(b.x, b.y); if (c) { b.x += c.vx * .6 * DT; b.y += c.vy * .6 * DT; } if (!p.deep && hypot(b.x - p.x, b.y - p.y + 3) < b.r + 4 && hurt(G, 1, b.x - b.vx, b.y - b.vy, 'bub')) { b.dead = 1; ev(G, 'bubpop', { x: b.x, y: b.y }); } }
+    b.x += b.vx * DT; b.y += b.vy * DT; }
+  for (const l of G.logs) { l.t -= DT; l.x += l.vx * DT; l.y += l.vy * DT; if (Math.abs(l.x - p.x) < 9 && Math.abs(l.y - p.y) < 15 && !p.deep && !(p.sink > 0)) hurt(G, 1, l.x - l.vx, l.y, 'log'); }
+  G.bubs = G.bubs.filter(b => !b.dead); G.logs = G.logs.filter(l => l.t > 0);
+}
