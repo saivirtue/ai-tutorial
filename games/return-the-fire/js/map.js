@@ -37,10 +37,10 @@ export const COW = [43 * T, 53.6 * T]; // 睡在往東的路中間
 const fenceCol = (x, y0, y1) => { for (let y = y0; y <= y1; y++) F.push({ x: x * T, y: y * T, l: 0, r: 0, v: +(y > y0) }); };
 fenceRow(13, 39, 38, [[22.6, 25.4]]); fenceRow(13, 35, 18.4, [[22.6, 25.4]]); fenceCol(13.2, 13.9, 17.9); fenceCol(34.8, 4, 17.9); fenceCol(13.2, 4, 9.4);
 for (const [a, b] of [[49, 51], [55, 57]]) fenceCol(COW[0] / T + .4, a, b);
-put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
+for (const [x, y] of [[19.6, 42.6], [20.5, 43.1], [28.6, 42.9], [29.5, 42.4]]) put('pump', x, y, 0, 0); put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
 const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2], FENCES = F;
 export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2];
-export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 60 * T, y: 54.6 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };
+export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HAY = [[18, 14.4], [30.4, 14.8], [29, 10.4]].map(([x, y]) => ({ x: x * T, y: y * T })), DOOR = { x: 24 * T, y: 38 * T }, TUB = [3.8 * T, 28 * T, 12.2 * T, 46 * T], HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 60 * T, y: 54.6 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };
 
 // ---------- 擋路的格子 ----------
 let woods = null;
@@ -56,13 +56,14 @@ export function solids(open) { // open：已經打開的門
 }
 // ---------- 敵人一開始站哪 ----------
 export const FOES = [
-  ['soot', 23, 70], ['soot', 20, 66.6], ['soot', 25, 63.5], ['soot', 33, 64], ['soot', 31, 61], ['weasel', 16, 63.5], ['weasel', 29, 67.5], ['weasel', 21, 59.6], ['weasel', 35, 60],
-  ['soot', 12, 47.4], ['crow', 6, 43], ['crow', 10.4, 37], ['crow', 6, 35], ['soot', 8, 33], ['soot', 10.4, 32],
-  ['pump', 37, 43.8], ['soot', 40.4, 43], ['pump', 41, 37.6, 'mill'], ['pump', 44.6, 38.4, 'mill'], ['scare', 43, 36.6, 'mill'],
-  ['weasel', 18, 34], ['weasel', 17, 28.6], ['soot', 20, 30], ['soot', 22, 28.4], ['weasel', 31, 29], ['scare', 31, 25], ['pump', 34, 33], ['crow', 19, 26], ['weasel', 25, 24], ['weasel', 33, 23], ['scare', 17, 24.6],
-  ['pump', 5.4, 24], ['soot', 5, 17], ['soot', 6.4, 16],
+  ['soot', 22, 71], ['soot', 26.6, 66.6], ['soot', 21, 62], ['weasel', 14, 61], ['weasel', 32, 66.5], ['weasel', 20, 66], ['crow', 30, 59.6], ['soot', 35.4, 62], ['crow', 12, 66],
+  ['weasel', 9, 47.4], ['soot', 6, 43], ['soot', 8.4, 42], ['crow', 9.4, 37.4], ['soot', 5, 33.6],
+  ['soot', 31, 43.4], ['soot', 18.4, 44.4], ['pump', 21.6, 43.4, 'door'], ['pump', 26.8, 43.2, 'door'],
+  ['crow', 41, 43], ['scare', 41, 38.4, 'mill'], ['crow', 44.4, 37.4, 'mill'], ['soot', 43, 36.6, 'mill'], ['soot', 42, 39, 'mill'],
+  ['weasel', 30, 34], ['weasel', 19, 32.6], ['scare', 22, 31], ['crow', 28, 30], ['pump', 18, 28], ['soot', 24, 27.4], ['soot', 26, 28.4], ['weasel', 33, 27], ['weasel', 21, 23.6], ['pump', 32, 23], ['soot', 29, 22.6],
+  ['soot', 5.4, 24], ['weasel', 7.4, 17], ['pump', 6, 12],
   ['lurk', 57, 50, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g, z: x >= 50 ? 1 : 0 })).concat(Y.FOES2);
-export const CHICKS = [{ x: 34.6 * T, y: 66.4 * T }, { x: 6.6 * T, y: 39.4 * T }, { x: 43.8 * T, y: 41.8 * T }];
+export const CHICKS = [{ x: 12.4 * T, y: 68.6 * T }, { x: 64.6 * T, y: 52.2 * T }, { x: 4.9 * T, y: 11.4 * T }];
 // 裝飾用的樹、草、花（沒有碰撞，或在樹林裡）
 export function decor() {
   const D = [];
