@@ -7,7 +7,7 @@ import { patrol, assign, isAuto, canRoam, stateOf, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
 import { createLog, KEEP, ALL } from './log.js';
-const $ = id => document.getElementById(id), VERSION = '0.25';
+const $ = id => document.getElementById(id), VERSION = '0.26';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { const txt = JSON.stringify(v); for (;;) try { return localStorage.setItem(k, txt); } catch { if (!log.room()) return; /* 滿了：先刪最舊的遊玩紀錄，存檔比較重要；真的存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -171,7 +171,7 @@ function why(k, s) {
   const a = k.slice(1), stop = s.busy > 0 ? '還在施工，蓋好才能用' : !s.linked ? '這座斷線了，先把中間的據點接回來' : '';
   if (k === 'B') return !R.midland(s) ? '這座離中央太遠' : me().age < R.BEACON.age ? '火要先燒成白焰' : R.beacon(S, 0) ? '一次只能有一座' : stop || short(R.BEACON) || '現在還不行';
   if (k === 'W') return wallsOf(S, 0).length >= WALL.max ? '最多三道，已經滿了' : stop || short(WALL) || '現在還不行';
-  if (k[0] === 't') return stop || (R.army(S, 0) >= R.cap(S, 0) ? `隊伍滿了（${R.cap(S, 0)} 隊）${R.cap(S, 0) < R.CAP_MAX ? '，多蓋一座兵營' : ''}` : s.queue.length >= 3 ? '一次最多排三隊，等前面的練好' : short(R.unitCost(S, 0, a))) || '現在還不行';
+  if (k[0] === 't') return stop || (R.army(S, 0) >= R.cap(S, 0) ? `隊伍滿了（${R.cap(S, 0)} 隊）${R.cap(S, 0) < R.CAP_MAX ? `，多蓋一座兵營或再連上 ${moreLand()} 座據點` : ''}` : s.queue.length >= 3 ? '一次最多排三隊，等前面的練好' : short(R.unitCost(S, 0, a))) || '現在還不行';
   if (k[0] === 'u') return stop || short(R.UP_COST) || '現在還不行';
   return R.postFull(S, 0, a) ? '這種最多兩座' : short({ wood: k[0] === 'b' ? R.buildCost(S, 0) : 40 }) || '現在還不行';
 }
@@ -196,7 +196,7 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
     else { const n = wallsOf(S, 0).length, ok = canWall(S, 0, s.id); h += opt('W', 'wall', '在前面築牆', `${n}/${WALL.max} 道`, n >= WALL.max ? '最多三道。' : S.fac[1] === 'bone' ? '敵人要繞到背後或拆掉它。火光照不到牆時，骷髏會直接穿過來。' : '敵人要繞到背後，或停下來拆掉它。', WALL, ok && can(WALL)).replace('class="opt', 'style="width:100%;margin-bottom:8px" class="opt'); }
     if (home || s.type === 'barracks' || s.type === 'warcamp') {
       if (s.queue.length) h += `<div class="qrow">練兵中：${s.queue.map((q, i) => ub(q.k, 's') + (i ? '' : `${Math.floor(q.t / R.UNIT[q.k].time * 10) * 10}%`)).join(' ')}</div>`;
-      const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。${R.cap(S, 0) < R.CAP_MAX ? '多蓋一座兵營可以多帶一隊。' : '這已經是最多了。'}</p>`;
+      const full = R.army(S, 0) >= R.cap(S, 0); if (full) h += `<p>隊伍滿了（${R.cap(S, 0)} 隊）。${R.cap(S, 0) < R.CAP_MAX ? `多蓋一座兵營，或再連上 ${moreLand()} 座據點，就能多帶一隊。` : '這已經是最多了。'}</p>`;
       h += '<div class="opts">' + R.TROOPS.map(k => { const u = R.UNIT[k], c = R.unitCost(S, 0, k); return opt('t' + k, k, u.n, '', u.beats ? `<i class="vs">剋${ub(u.beats)}怕${ub(Object.keys(R.UNIT).find(j => R.UNIT[j].beats === k))}</i>` : S.fac[0] === 'bone' ? `除了${R.UNIT.hbone.n}，只有他能滅火` : '只有他能滅火', c, can(c) && !full && s.queue.length < 3 && s.linked && s.busy <= 0); }).join('') + '</div>';
     }
     const U = R.UPGRADE[s.type], C = R.UP_COST; // 升級：只能升一次、二選一
@@ -214,6 +214,7 @@ function sheet() { // 依照點到的地方決定內容；內容沒變就不重�
 // 對手的火燒到哪、選了什麼（要有人看過才知道）、是什麼性格
 const rival = () => { const k = known(S, 0), F = S.side[1], m = MOODS[S.mood]; return `<br>他們的火：<b>${R.AGE[F.age].n}</b>${k.map((o, i) => o ? `，${R.AGE[i + 1].opts[o][0]}（${R.AGE[i + 1].opts[o][1]}）` : '，選了什麼還不知道，有隊伍靠近他們的據點就看得到').join('')}。${m ? `<br><b>${m.n}</b>：${m.d}。${m.tip}。` : ''}<br>`; };
 // 按「全部」去進攻時，燭婆婆留在家：她的本事是守據點，跟著出門就沒用了。要帶她去，直接點她再點地圖
+const moreLand = () => R.LAND_PER - R.land(S, 0) % R.LAND_PER; // 再連上幾座據點，隊伍上限會加 1
 const troops = () => mySq().filter(q => !q.carry && q.k !== 'hkeep'), allTxt = () => S.fac[0] === 'keep' && R.hero(S, 0) ? `${R.UNIT.hkeep.n}留守，其他人` : '全部的人';
 const TRAIN = '<p style="color:var(--bad)">目前沒有隊伍可以派，先練一隊。</p><button class="wide" data-k="train">去大篝火練兵</button>'; // 不能做的時候要說原因，並帶人去下一步
 function capSheet(el) { const c = S.caps.find(c => c.id === open.cap); if (!c) return close(); const mine = c.own === 0, full = R.army(S, 0) >= R.cap(S, 0), poor = !mine && me().ember < R.TALK_COST;
@@ -260,6 +261,7 @@ const quench = q => q.k === 'snuff' || q.k === 'hbone', SOAK = '只有熄火隊�
 function attackTip(ids, s) {
   const Q = mySq().filter(quench), go = ids.map(i => R.squad(S, i)).filter(Boolean), coming = S.sites.some(o => o.own === 0 && o.queue.some(j => j.k === 'snuff'));
   if (!Q.length && !coming) tip('snuff', `${SOAK}，你還沒有。點大篝火練一隊`, R.site(S, 'h')); else if (Q.length && !go.some(quench) && !Q.some(q => q.k === 'snuff' && isAuto(q))) tip('bring', `${SOAK}，這次沒帶到。${Q.map(who).join('、')}要一起派去`, Q[0]);
+  if (go.some(q => q.k === 'snuff') && !S.squads.some(q => q.own === 0 && q.k !== 'snuff' && (ids.includes(q.id) || q.to.site === s.id))) tip('alone', '熄火隊單獨去很快就倒了。帶別隊一起去，他們會幫忙擋', s);
   const n = R.lit(S, 1).filter(x => x.linked).length - 1; if (s.type === 'home' && n > 2) tip('home', `外面還有 ${n} 座據點撐著，大篝火很難滅。先滅外面的`, s);
 }
 // 大燈塔亮著時倒數停住，要說為什麼
@@ -448,7 +450,7 @@ $('pow').onclick = () => { if (!playing || S.over) return; const p = me(), P = R
 let zoomTo = 0, zoomWas = 1.22, atWas = null; $('far').onclick = () => { const f = (zoomTo || V.zoom) > FAR() - .5, A = V.at; pan = null; vel.x = vel.z = 0; if (!f) { zoomWas = V.zoom; atWas = { x: A.x, z: A.z }; A.x = 0; A.z = 4; } else if (atWas && !A.x && A.z === 4) { A.x = atWas.x; A.z = atWas.z; } zoomTo = f ? Math.min(zoomWas, FAR() - .6) : FAR(); };
 // 電腦鍵盤：方向鍵移動、1～8 選隊伍、A 全選、H 回家、空白鍵暫停、Esc 取消
 const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) { e.preventDefault(); return endCine(); } if (!playing || e.metaKey || e.ctrlKey || e.altKey) return; const k = /^Digit\d$/.test(e.code) ? e.code[5] : e.key.toLowerCase(), blocked = ['menu', 'pick', 'end', 'duo'].some(i => $(i).classList.contains('on')); if (blocked) { if (k === 'escape' && $('menu').classList.contains('on')) $('bBack').click(); return; }
-  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if ((k === 'p' || k === 'g') && ui.sel.size) setStance(k === 'p' ? 'patrol' : 'guard'); else if (k === 'n' && ui.sel.size) $('bNear').click(); else if (k === 'e') $('chips').querySelector('.hero')?.click(); else if (k === 'q') { if (!e.repeat) $('pow').click(); } else if (k === 'z') { if (!e.repeat) $('far').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, homeZ() - 6); } else if (+k >= 1 && +k <= 8) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
+  if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if ((k === 'p' || k === 'g') && ui.sel.size) setStance(k === 'p' ? 'patrol' : 'guard'); else if (k === 'n' && ui.sel.size) $('bNear').click(); else if (k === 'e') $('chips').querySelector('.hero')?.click(); else if (k === 'q') { if (!e.repeat) $('pow').click(); } else if (k === 'z') { if (!e.repeat) $('far').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, homeZ() - 6); } else if (+k >= 1 && +k <= 9) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
 $('title').addEventListener('pointerdown', () => sound.init(pref.me));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); const lift = () => { keys.clear(); ptr.clear(); drag = null; hold = false; ui.aim = ui.touch = null; }; addEventListener('blur', lift); // 切走時手指放開的通知可能收不到
 document.addEventListener('visibilitychange', () => { lift(); if (document.hidden) { log.save(); save(); if (playing && !S.over && !duo.on) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', () => { log.save(); save(); }); addEventListener('resize', () => V && resize());

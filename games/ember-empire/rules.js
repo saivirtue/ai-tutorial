@@ -42,12 +42,13 @@ export const up = (s, k) => s.up === k && s.busy <= 0; // 這座有這個升級�
 export const POST_MAX = 2, CRYPT_R = 24, CRYPT_CD = 20, CAMP_R = 9;
 // 大燈塔：由瞭望塔改建，點亮後守住一段時間就贏
 export const BEACON = { n: '大燈塔', wood: 110, iron: 110, ember: 60, age: 2, time: 25, hold: 170 };
+export const SHELTER = 6; // 熄火隊旁邊這麼近有別隊，敵兵就先打別隊
 export const TALK_T = 3, TALK_COST = 12, CAP_T = 28; // 勸降：要站在旁邊幾秒、花多少餘燼、對方會等多久
 export const UNIT = {
   shield: { n: '盾兵', d: '擋得住弩箭，怕巨斧', hp: 170, dps: 8, range: 1.8, speed: 2.5, wood: 10, iron: 35, time: 11, beats: 'bow' },
   bow: { n: '弩手', d: '遠遠射倒巨斧，怕盾兵', hp: 95, dps: 10.5, range: 7, speed: 2.7, wood: 20, iron: 30, time: 11, beats: 'axe' },
   axe: { n: '巨斧', d: '劈開盾兵，怕弩箭', hp: 130, dps: 12, range: 1.9, speed: 2.7, wood: 10, iron: 40, time: 12, beats: 'shield' },
-  snuff: { n: '熄火隊', d: '只有他們能滅掉據點的火；走得慢、很脆弱', hp: 100, dps: 3, range: 3, speed: 2.2, wood: 20, iron: 35, time: 13, quench: 11 },
+  snuff: { n: '熄火隊', d: '只有他們能滅掉據點的火；走得慢、很脆弱，旁邊有別隊就會幫他們擋', hp: 100, dps: 3, range: 3, speed: 2.2, wood: 20, iron: 35, time: 13, quench: 11 },
 };
 // 英雄：每邊一位，開場就在，不占隊伍上限；倒下後過一陣子在大篝火旁回來。專屬招式由他施放，所以他倒下時不能用
 for (const [f, h] of Object.entries({
@@ -147,7 +148,9 @@ export const HIDE = 5, STONE = { dmg: 1.25, range: 2, sight: 13 };
 export const inWoods = p => zone('woods', p), onStones = p => zone('stones', p);
 export const seen = (S, own, e) => { if (inLight(S, own, e)) return true; const deep = e.k && inWoods(e) && S.t - (e.hurt ?? -9) > 2; return S.squads.some(o => o.own === own && o.hp > 0 && dist(o, e) < (deep ? HIDE : onStones(o) ? STONE.sight : 8.5)); };
 export const visible = (S, q) => q.own === 0 || S.over || shining(S, 0) || seen(S, 0, q);
-export const CAP_MAX = 8, cap = (S, own) => Math.min(CAP_MAX, 4 + S.sites.filter(s => s.own === own && s.type === 'barracks' && s.linked).length + (S.sites.some(s => s.own === own && (s.type === 'shrine' || s.type === 'crypt') && s.linked) ? 1 : 0) + (has(S, own, 'heir') ? 2 : 0));
+// 隊伍上限：佔的地盤越大，帶得動的隊伍越多，領先才有兵力可以拿去攻大篝火
+export const CAP_MAX = 12, LAND_PER = 4, land = (S, own) => S.sites.filter(s => s.own === own && s.type !== 'home' && s.fire > 0 && s.linked).length;
+export const cap = (S, own) => Math.min(CAP_MAX, 4 + Math.floor(land(S, own) / LAND_PER) + S.sites.filter(s => s.own === own && s.type === 'barracks' && s.linked).length + (S.sites.some(s => s.own === own && (s.type === 'shrine' || s.type === 'crypt') && s.linked) ? 1 : 0) + (has(S, own, 'heir') ? 2 : 0));
 export const army = (S, own) => S.squads.filter(q => q.own === own && !isHero(q)).length + S.sites.reduce((n, s) => n + (s.own === own ? s.queue.length : 0), 0);
 export const lit = (S, own) => S.sites.filter(s => s.own === own && s.fire > 0);
 export const buildCost = (S, own) => 40 + 8 * (lit(S, own).length - 1 + S.workers.filter(w => w.own === own).length);
@@ -337,7 +340,7 @@ export function step(S, dt) {
     const shoot = s.type === 'home' ? [11, 10] : (s.type === 'tower' || s.type === 'beacon') && s.busy <= 0 ? up(s, 'ballista') ? [18, 14] : [13, 11] : has(S, s.own, 'blaze') ? [7, 7] : null;
     if (shoot && power(S, 1 - s.own, 'bone')) shoot[1] *= 0.6;
     if (shoot && (s.cd -= dt) <= 0) {
-      const t = [...S.squads, ...S.shadows, ...S.workers].filter(e => e.own !== s.own && dist(e, s) < shoot[1]).sort((a, b) => dist(a, s) - dist(b, s))[0];
+      const t = [...S.squads, ...S.shadows, ...S.workers].filter(e => e.own !== s.own && dist(e, s) < shoot[1]).sort((a, b) => (a.k === 'snuff') - (b.k === 'snuff') || dist(a, s) - dist(b, s))[0]; // 前排擋火：射程內有別人就先打別人，最後才打熄火隊
       s.cd = 1; if (t) { hit(S, t, shoot[0]); S.shots.push({ x: s.x, z: s.z, y: 4.5, id: t.id, own: s.own }); }
     }
     if (s.fire <= 0) {
@@ -359,7 +362,7 @@ export function step(S, dt) {
   for (const q of S.squads) {
     if (q.hp <= 0) continue; if (S.walls.length) was.set(q, { ...q }); const U = UNIT[q.k], tr = q.trait; q.act = 'idle'; q.obey -= dt; q.cd -= dt; q.foe = 0; const rg = U.range + (q.k === 'bow' && onStones(q) ? STONE.range : 0);
     const foes = [...S.squads.filter(e => e.own === 1 - q.own && e.hp > 0), ...S.workers.filter(e => e.own === 1 - q.own), ...(S.shadows)];
-    let near = null, nd = 1e9; for (const e of foes) { const d = dist(e, q); if (d < nd && !(d < 20 && (blocked(q, e, d <= rg) || (d > HIDE && e.k && inWoods(e) && !seen(S, q.own, e)) || (S.walls.length && d > rg && parted(S, q, e))))) { nd = d; near = e; } }
+    let near = null, nd = 1e9, nk = 1e9; for (const e of foes) { const d = dist(e, q), k = d + (e.k === 'snuff' ? SHELTER : 0); if (k < nk && !(d < 20 && (blocked(q, e, d <= rg) || (d > HIDE && e.k && inWoods(e) && !seen(S, q.own, e)) || (S.walls.length && d > rg && parted(S, q, e))))) { nd = d; nk = k; near = e; } } // 前排擋火：挑對手時把熄火隊當成遠一點，旁邊有別隊就先打別隊
     const g = goal(S, q), gd = dist(q, g);
     let sp = q.mode === 'go' ? Math.min(q.sp, U.speed) : U.speed; if (q.carry) sp *= 0.75;
     if (S.fac[q.own] === 'bone' && !inLight(S, 0, q) && !inLight(S, 1, q)) sp *= power(S, q.own, 'bone') ? 1.4 : 1.15; // 骷髏在暗處走得快
