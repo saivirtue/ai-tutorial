@@ -7,7 +7,7 @@ import { patrol, assign, isAuto, canRoam, stateOf, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
 import { createLog, KEEP, ALL } from './log.js';
-const $ = id => document.getElementById(id), VERSION = '0.26';
+const $ = id => document.getElementById(id), VERSION = '0.27';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { const txt = JSON.stringify(v); for (;;) try { return localStorage.setItem(k, txt); } catch { if (!log.room()) return; /* 滿了：先刪最舊的遊玩紀錄，存檔比較重要；真的存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示

@@ -1,9 +1,9 @@
 // 戰場上的小插曲：骷髏掉頭、獸人戴鍋子之類的。只有畫面，不碰規則：不改 S、不影響誰贏，連線的兩支裝置各演各的。
 // 一個人身上可能有：lost 頭掉了（指到地上那顆）、toss 拿頭當球拋、wrong 頭裝反了、rise 從土裡爬出來、burn 屁股著火、nap 打瞌睡、hats 頭上疊的東西
 import * as THREE from './vendor/three.bundle.js';
-import { folkMat, item } from './folk.js';
-const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = Math.random, X = V3(1), Y = V3(0, 1), Z = V3(0, 0, 1), MAX = 40, CY = .55; // CY＝頭的中心比脖子高多少
-const STACK = [['pot', 'pail', 'hen'], ['pail', 'hen'], ['pot', 'pail'], ['hen', 'pot']], TALL = { pot: .5, pail: .44, hen: .7 }, BROW = { shield: .72, bow: .86, axe: .88, snuff: .7, work: .7, horc: 1.45 }; // 三次勝利疊三樣；BROW＝鍋子放在頭的多高
+import { propMat, item } from './folk.js';
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = Math.random, X = V3(1), Y = V3(0, 1), Z = V3(0, 0, 1), MAX = 40, CY = .5; // CY＝頭的中心比脖子高多少
+const STACK = [['pot', 'pail', 'hen'], ['pail', 'hen'], ['pot', 'pail'], ['hen', 'pot']], TALL = { pot: .5, pail: .44, hen: .7 }, BROW = { shield: .5, bow: .48, axe: .5, snuff: .5, work: .48, horc: .97 }; // 三次勝利疊三樣；BROW＝鍋子放在頭的多高
 const hats = (q, i) => { const n = Math.min(3, q.kills || 0); return q.k === 'horc' ? n === 3 ? ['hen'] : [] : STACK[i % 4].slice(0, i ? Math.min(n, 2) : n); };
 
 export class Gags {
@@ -11,13 +11,13 @@ export class Gags {
   reset() { this.loose = []; this.risen.clear(); for (const k in this.P) { this.P[k].count = 0; this.P[k].visible = false; } }
   // ---------- 地上和頭上的東西：同一種一次畫完 ----------
   put(k, pos, quat, s, sy = s) {
-    const p = this.P[k] ||= k === 'snot' ? this.v.pool(new THREE.SphereGeometry(1, 10, 8), 12, new THREE.MeshBasicMaterial({ color: 0xc4f0ff, transparent: true, opacity: .6, depthWrite: false })) : this.v.pool(k in TALL ? item(k) : this.v.kinds[k].root.userData.head(), MAX, folkMat());
+    const p = this.P[k] ||= k === 'snot' ? this.v.pool(new THREE.SphereGeometry(1, 10, 8), 12, new THREE.MeshBasicMaterial({ color: 0xc4f0ff, transparent: true, opacity: .6, depthWrite: false })) : this.v.pool(k in TALL ? item(k) : this.v.kinds[k].root.userData.head(), MAX, this.v.kinds[k]?.root.userData.mat || propMat());
     if (p.count < p.instanceMatrix.count) p.setMatrixAt(p.count++, this.m.compose(pos, quat, this.s.set(s, sy, s)));
   }
   begin() { for (const k in this.P) this.P[k].count = 0; }
   bone(c, n) { return (c.bones ||= {})[n] ||= c.root.getObjectByName(n); }
   bald(c, on) { this.bone(c, 'head').scale.setScalar(on ? .001 : 1); }
-  drop(k, x, y, z, s, o = {}) { if (this.loose.length >= MAX) return null; const h = { k, x, y, z, vx: 0, vy: 4, vz: 0, s, r: (o.r || .5) * s, cy: o.cy ?? CY, q: new THREE.Quaternion(), t: 0, life: 3.4, ...o }; this.loose.push(h); return h; }
+  drop(k, x, y, z, s, o = {}) { if (this.loose.length >= MAX) return null; const h = { k, x, y, z, vx: 0, vy: 4, vz: 0, s, r: (o.r || .4) * s, cy: o.cy ?? CY, q: new THREE.Quaternion(), t: 0, life: 3.4, ...o }; this.loose.push(h); return h; }
   popHead(c, kick = 1) { const a = rnd() * 6.28, s = c.K.s, h = this.drop(c.kind, c.x, 1.75 * s, c.z, s, { vx: Math.cos(a) * 3.4 * kick, vz: Math.sin(a) * 3.4 * kick, vy: 5 }); if (h) { h.q.setFromAxisAngle(Y, c.face); this.bald(c, true); } return h; }
   noise(c, n, v, rate) { if (this.v.on(c.x, c.z)) this.sfx(n, v, rate); }
 
@@ -59,8 +59,8 @@ export class Gags {
     if (c.jump > 0) { c.jump -= dt; y += Math.sin(Math.max(0, c.jump) / .4 * Math.PI) * .9; }
     c.root.position.y = y; c.root.rotation.x = tilt;
     if (c.nap > .9 || c.hats?.length) { const b = this.bone(c, 'head'); c.root.updateMatrixWorld(true); b.getWorldQuaternion(this.q);
-      if (c.nap > .9) { const r = (.12 + .16 * (1 + Math.sin(T * 1.7 + i * 2))) * s; b.localToWorld(this.b.set(.1, .3, .62)); this.b.y += r * .3; this.put('snot', this.b, this.q, r); }
-      if (c.hats?.length) { let h = BROW[e.k] || .7; if (c.fall !== undefined) { c.fall += dt / .5; if (c.fall >= 1 && c.clang) { c.clang = false; this.noise(c, 'anvil0', .28, 1.5); } if (c.fall > 1.5) c.fall = undefined; }
+      if (c.nap > .9) { const r = (.12 + .16 * (1 + Math.sin(T * 1.7 + i * 2))) * s; b.localToWorld(this.b.set(.05, .25, .44)); this.b.y += r * .3; this.put('snot', this.b, this.q, r); }
+      if (c.hats?.length) { let h = BROW[e.k] || .5; if (c.fall !== undefined) { c.fall += dt / .5; if (c.fall >= 1 && c.clang) { c.clang = false; this.noise(c, 'anvil0', .28, 1.5); } if (c.fall > 1.5) c.fall = undefined; }
         const sway = Math.sin(T * (c.cur === 'Running_A' ? 13 : 2.2) + c.ph * 6) * (c.cur === 'Running_A' ? .1 : .035), last = c.hats.length - 1; c.hats.forEach((k, n) => { b.localToWorld(this.b.set(0, h, -.04)); this.q2.copy(this.q).multiply(new THREE.Quaternion().setFromAxisAngle(Z, sway * (n + 1))); this.b.x += Math.cos(c.face) * -sway * n * .7; let sy = s;
           if (n === last && c.fall !== undefined) { if (c.fall < 1) this.b.y += (1 - Math.max(0, c.fall) ** 2) * 6; else sy = s * (1 - .45 * Math.sin((c.fall - 1) * 2 * Math.PI)); } if (k === 'hen') this.b.y += Math.max(0, Math.sin(T * 5 + c.ph * 9) - .8) * .5; this.put(k, this.b, this.q2, s, sy); h += TALL[k]; }); } }
   }
