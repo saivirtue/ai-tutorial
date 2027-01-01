@@ -40,7 +40,7 @@ for (const [a, b] of [[49, 51], [55, 57]]) fenceCol(COW[0] / T + .4, a, b);
 for (const [x, y] of [[19.6, 42.6], [20.5, 43.1], [28.6, 42.9], [29.5, 42.4]]) put('pump', x, y, 0, 0); put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
 const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2], FENCES = F;
 export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2];
-export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HAY = [[18, 14.4], [30.4, 14.8], [29, 10.4]].map(([x, y]) => ({ x: x * T, y: y * T })), DOOR = { x: 24 * T, y: 38 * T }, TUB = [3.8 * T, 28 * T, 12.2 * T, 46 * T], HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 60 * T, y: 54.6 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };
+export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HAY = [[18, 14.4], [30.4, 14.8], [29, 10.4]].map(([x, y]) => ({ x: x * T, y: y * T })), DOOR = { x: 24 * T, y: 38 * T }, TUB = [3.8 * T, 28 * T, 12.2 * T, 46 * T], HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 56.8 * T, y: 47.3 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };
 
 // ---------- 擋路的格子 ----------
 let woods = null;
@@ -62,7 +62,7 @@ export const FOES = [
   ['crow', 41, 43], ['scare', 41, 38.4, 'mill'], ['crow', 44.4, 37.4, 'mill'], ['soot', 43, 36.6, 'mill'], ['soot', 42, 39, 'mill'],
   ['weasel', 30, 34], ['weasel', 19, 32.6], ['scare', 22, 31], ['crow', 28, 30], ['pump', 18, 28], ['soot', 24, 27.4], ['soot', 26, 28.4], ['weasel', 33, 27], ['weasel', 21, 23.6], ['pump', 32, 23], ['soot', 29, 22.6],
   ['soot', 5.4, 24], ['weasel', 7.4, 17], ['pump', 6, 12],
-  ['lurk', 57, 50, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g, z: x >= 50 ? 1 : 0 })).concat(Y.FOES2);
+  ['lurk', 56, 53.4, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g, z: x >= 50 ? 1 : 0 })).concat(Y.FOES2);
 export const CHICKS = [{ x: 12.4 * T, y: 68.6 * T }, { x: 64.6 * T, y: 52.2 * T }, { x: 4.9 * T, y: 11.4 * T }];
 // 裝飾用的樹、草、花（沒有碰撞，或在樹林裡）
 export function decor() {

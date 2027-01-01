@@ -28,6 +28,7 @@ export function acts() {
   if (W.fireAt && calm && near(W.fireAt.x, W.fireAt.y, 26)) return [{ label: '把火抱起來', fn: take }];
   if (near(M.ALTAR.x, M.ALTAR.y, 30)) { if (S.hold === 'cock' && !W.fresh) L.push({ label: '把火還回去', fn: () => f.lit ? giveBack(false) : light() }); else if (S.hold && !firstTime() && warm()) L.push({ label: '換成這團火', fn: () => swap('cock') }); else if (warm() && !S.hold) L.push({ label: '借走這團火', fn: () => borrow(false) }); }
   if (calm && !hot) { const c = camp(!near(M.ALTAR.x, M.ALTAR.y, 30)); if (c.length) return [...L, ...c]; }
+  if (near(M.LADDER.x, M.LADDER.y, 20)) return [{ label: '爬上去', fn: () => cellar(0) }]; // 被追的時候也能爬
   if (L.length || hot) return L;
   if (!f.gate && near(24 * T, 38 * T, 26)) return [{ label: '推推看', fn: () => { A.play('bonk'); G.doorSh = .3; D.puff(24 * T, 38 * T, 5, { c: [D.COL.wd], w: 40, v: 20 }); me(f.shove ? '卡死了。' : ['嘿——咻。', '動都不動。']); f.shove = 1; log(S, '推門'); R.noisy(G, 24 * T, 40 * T, 120); } }];
   if (calm && !f.boss && !f.arena && near(24 * T, 18.4 * T, 26) && p.y > 18 * T) return [{ label: '推開門', fn: () => { f.arena = 1; R.regrid(G); A.play('gate'); D.puff(24 * T, 18.4 * T, 14, { w: 40 }); } }];
@@ -35,7 +36,7 @@ export function acts() {
   if (W.tub && near(W.tub.x, W.tub.y, 21)) return [{ label: '敲敲桶子', fn: kid }];
   if (!f.cow && near(M.COW[0] - 14, M.COW[1] - 4, 52)) return [{ label: '推推牠', fn: () => { W.cow.nudge = .4; A.play('click'); log(S, '推牛'); me(f.poked ? '還是推不動。' : ['推不動。', '……肚子倒是一直在叫。']); f.poked = 1; keep(); } }];
   for (const c of G.chicks) if (c.st === 'sleep' && near(c.x, c.y, 18)) return [{ label: '摸摸牠', fn: () => { A.play('peep'); me(['冰冰的。', '縮成一團在發抖。']); } }];
-  if (near(M.HATCH.x, M.HATCH.y, 20)) return [{ label: '下去看看', fn: () => cellar(1) }]; if (near(M.LADDER.x, M.LADDER.y, 20)) return [{ label: '爬上去', fn: () => cellar(0) }]; if (!f.wick && near(60 * T, 34.4 * T, 24)) return [{ label: '撿起來', fn: wick }];
+  if (near(M.HATCH.x, M.HATCH.y, 20)) return [{ label: '下去看看', fn: () => cellar(1) }]; if (!f.wick && near(60 * T, 34.4 * T, 24)) return [{ label: '撿起來', fn: wick }];
   for (const q of M.PROPS) if (q.n === 'sign' && near(q.x, q.y + 4, 20)) return [{ label: '看牌子', fn: () => U.say({ x: q.x, y: q.y, h: 18 }, '', SIGN[q.id], 0) }]; return L;
 }
 const SIGN = { sign0: ['往農場，直直走。', '天黑就看燈。'], sign1: '往渡口。', sign2: '上麥田。門卡住請大聲叫阿磨。', sign3: '風車在上面。' };
@@ -55,7 +56,7 @@ function tub(dt) { const b = W.tub, p = G.p; if (!b) return; const d = hyp(b.x -
 async function kid() { S.flag.pouch = 1; const r = res('kid'); Object.assign(r, { gone: 0, x: W.tub.x, y: W.tub.y }); W.tub = null; D.puff(r.x, r.y, 16, { c: [D.COL.wd, D.COL.dust], vz: 80 }); A.play('pop'); log(S, '找到小米'); r.z = 0; W.lock = 1; await sayR('kid', ['被抓到了！', '你是人喔？我以為又是鼬鼠。這個給你，奶奶烤的。']); S.bread = R.maxBread(S); A.play('take'); U.hint('麵包可以帶*兩個*了'); W.lock = 0; keep(); r.q = [29.7, 52.9]; r.run = 1; }
 async function breakfast() { S.flag.ate = 1; S.meal = 2; G.p.hp = R.maxHp(G); A.play('eat'); log(S, '吃早餐'); keep(); await sayR('granny', ['多吃點，路還遠。']); U.hint('吃飽了，*多一顆心*'); }
 function pet() { const r = res('cock'); A.play('peep'); D.puff(r.x, r.y - 6, 5, { c: [D.COL.wh], v: 20, z: 26, g: 30, t: 1.4 }); const c = S.chicks.filter(Boolean).length; U.say(Object.assign(r, { h: 46 }), '巨雞', c === 3 ? '咕。咕。咕。（三隻，一隻不少）' : `咕。（牠數了數：${c}隻。又往外面看）`, 200); log(S, '摸巨雞'); }
-async function cellar(down) { W.lock = 1; A.play('gate'); await fade(1, .35); if (down) { if (!S.flag.hatch) { S.flag.hatch = 1; log(S, '進地窖'); } Object.assign(G.p, { x: M.LADDER.x, y: M.LADDER.y - 14, fx: 0, fy: -1 }); } else Object.assign(G.p, { x: M.HATCH.x, y: M.HATCH.y + 15, fx: 0, fy: 1 }); for (const c of G.chicks) if (c.st === 'follow') { c.x = G.p.x; c.y = G.p.y; } W.cam = null; W.jump = 1; await wait(.2); W.lock = 0; await fade(0, .4); keep(); if (down && !S.flag.dark) { S.flag.dark = 1; me(S.hold ? '有東西在喘氣。' : '好暗。有很小聲的啾啾聲。'); } }
+async function cellar(down) { W.lock = 1; A.play('gate'); await fade(1, .35); if (down) { if (!S.flag.hatch) { S.flag.hatch = 1; log(S, '進地窖'); } Object.assign(G.p, { x: M.LADDER.x, y: M.LADDER.y + 15, fx: 0, fy: 1 }); } else Object.assign(G.p, { x: M.HATCH.x, y: M.HATCH.y + 15, fx: 0, fy: 1 }); for (const c of G.chicks) if (c.st === 'follow') { c.x = G.p.x; c.y = G.p.y; } W.cam = null; W.jump = 1; await wait(.2); W.lock = 0; await fade(0, .4); keep(); if (down && !S.flag.dark) { S.flag.dark = 1; me(S.hold ? '有東西在喘氣。' : '好暗。有很小聲的啾啾聲。'); } }
 async function wick() { S.flag.wick = 1; A.play('take'); log(S, '撿到燈芯'); keep(); W.got = { t: 1.6, k: 'stub' }; await me(['一小截燈芯。', '摸起來還是溫的。']); }
 
 // ---------- 火 ----------
