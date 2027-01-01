@@ -2,4 +2,4 @@
 - KayKit : Adventurers Character Pack (1.0)，作者 Kay Lousberg (www.kaylousberg.com)，CC0
 - 黑影（m_bluedemon）：Quaternius 的 Ultimate Monsters 系列，CC0
 據點、大篝火、樹、遺跡、火種等建築與地景是這個遊戲自己用程式做的（models.js），沒有外部素材。
-骷髏、獸人、鍋子、水桶和雞也是自己用程式做的（folk.js），借用上面騎士的骨架和動作。
+骷髏和獸人（s_*.glb）是自己用程式雕的（sculpt/，用 Blender 減面和攤貼圖），借用上面騎士的骨架和動作。鍋子、水桶和雞也是自己用程式做的（folk.js）。

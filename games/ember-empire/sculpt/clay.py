@@ -4,6 +4,7 @@ import json, struct, io, numpy as np
 from skimage import measure
 from PIL import Image
 F = np.float32
+RANGE = 4 # 座標存成 -4～4 的整數
 A = lambda *v: np.array(v, F)
 
 def rot(rx=0, ry=0, rz=0):
@@ -118,7 +119,10 @@ def build(out, parts, bones, size=512): # parts：[(名稱, [Lump], lo, hi, 格�
             c = len(t); p, t = decimate(p, t, n)
             if len(t) > c * .97: break
         p = project(L, p, 2); print(name, len(T), '->', len(t), flush=True); AP.append(p); AT.append(t + o); own += [i] * len(t); o += len(p)
-    P, T = np.concatenate(AP), np.concatenate(AT); own = np.array(own); big = P.copy(); hd = np.unique(T[own == 0]); big[hd] = big[hd] * 1.75 + [0, 5, 0]; T, uv = unwrap(big, T); # 臉在貼圖上分到大一點的位置
+    P, T = np.concatenate(AP), np.concatenate(AT); own = np.array(own); big = P.copy(); hd = np.unique(T[own == 0]); big[hd] = big[hd] * 1.75 + [0, 5, 0]
+    for i, q in enumerate(parts):
+        if q[0] in ('off', 'back'): j = np.unique(T[own == i]); big[j] = big[j] * 1.5 + [0, -12 - 6 * i, 0]
+    T, uv = unwrap(big, T); # 臉在貼圖上分到大一點的位置
     S = size; tex = np.zeros((S, S, 3), F); done = np.zeros((S, S), bool); pos = np.zeros((S, S, 3), F); who = np.full((S, S), -1)
     for t, u, w in zip(T, uv, own): # 每個貼圖點對回立體的位置
         q = u * [S, S]; a, b = np.floor(q.min(0) - 1).astype(int).clip(0, S - 1), np.ceil(q.max(0) + 1).astype(int).clip(0, S - 1); X, Y = np.meshgrid(np.arange(a[0], b[0] + 1), np.arange(a[1], b[1] + 1)); v0, v1, v2 = q; den = (v1[0] - v0[0]) * (v2[1] - v0[1]) - (v2[0] - v0[0]) * (v1[1] - v0[1])
@@ -132,14 +136,17 @@ def build(out, parts, bones, size=512): # parts：[(名稱, [Lump], lo, hi, 格�
         acc = np.zeros_like(tex); cnt = np.zeros((S, S)); 
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)): r = np.roll(m, (dy, dx), (0, 1)); acc += np.roll(tex, (dy, dx), (0, 1)) * r[..., None]; cnt += r
         f = ~m & (cnt > 0); tex[f] = acc[f] / cnt[f][:, None]; m = m | f
-    img = Image.fromarray((tex * 255).round().clip(0, 255).astype(np.uint8)); bio = io.BytesIO(); img.save(bio, 'JPEG', quality=92, subsampling=0); jpg = bio.getvalue() # v 由上往下，跟 glTF 一樣
+    img = Image.fromarray((tex * 255).round().clip(0, 255).astype(np.uint8)); bio = io.BytesIO(); img.save(bio, 'JPEG', quality=86); jpg = bio.getvalue() # v 由上往下，跟 glTF 一樣
     prims = []; blob = b''; views = []; acc = []
-    def push(a, ty, ct, tgt=34962):
-        nonlocal blob; b = a.tobytes(); blob += b'\0' * (-len(blob) % 4); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(b), target=tgt)); d = dict(bufferView=len(views) - 1, componentType=ct, count=len(a), type=ty)
-        if ty == 'VEC3': d.update(min=a.min(0).tolist(), max=a.max(0).tolist())
-        if ct == 5121 and ty == 'VEC4' and len(prims_flag): d['normalized'] = prims_flag[0]
+    def pad(a, n=None): n = n or (len(a[0]) + 1); return np.concatenate([a, np.zeros((len(a), n - a.shape[1]), a.dtype)], 1)
+    def push(a, ty, ct, tgt=34962, stride=None, norm=False): # 數字存成小格式，檔案只剩一半
+        nonlocal blob; b = a.tobytes(); blob += b'\0' * (-len(blob) % 4); v = dict(buffer=0, byteOffset=len(blob), byteLength=len(b), target=tgt)
+        if stride: v['byteStride'] = stride
+        views.append(v); d = dict(bufferView=len(views) - 1, componentType=ct, count=len(a), type=ty)
+        if norm: d['normalized'] = True
+        if stride == 8: d.update(min=a[:, :3].min(0).tolist(), max=a[:, :3].max(0).tolist())
         blob += b; acc.append(d); return len(acc) - 1
-    prims_flag = []; meshes = []; total = 0
+    meshes = []; total = 0
     for i, (name, L, *_r) in enumerate(parts):
         t = T[own == i]; u = uv[own == i]; key = np.concatenate([t.reshape(-1, 1), np.round(u.reshape(-1, 2) * 8192)], 1); uq, ix, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi = t.reshape(-1)[ix]; p = P[vi]; n = grad(L, p, .008); ids = np.argmin([l.dist(p) for l in L], 0)
         W = np.zeros((len(p), len(bones)), F); gl = np.zeros(len(p), F)
@@ -147,7 +154,7 @@ def build(out, parts, bones, size=512): # parts：[(名稱, [Lump], lo, hi, 格�
             m = ids == j
             if m.any(): W[m] = l.weights(p[m], bones); gl[m] = l.glow
         o4 = np.argsort(-W, 1)[:, :4]; w4 = np.take_along_axis(W, o4, 1); w4 /= w4.sum(1, keepdims=True); inv = inv.reshape(-1); total += len(t)
-        prims_flag[:] = []; at = dict(POSITION=push(p.astype(F), 'VEC3', 5126), NORMAL=push(n.astype(F), 'VEC3', 5126), TEXCOORD_0=push(u.reshape(-1, 2)[ix].astype(F), 'VEC2', 5126), JOINTS_0=push(o4.astype(np.uint8), 'VEC4', 5121), WEIGHTS_0=push(w4.astype(F), 'VEC4', 5126), _GLOW=push(gl.astype(F), 'SCALAR', 5126)); meshes.append(dict(name=name, primitives=[dict(attributes=at, indices=push(inv.astype(np.uint16), 'SCALAR', 5123, 34963), material=0)]))
+        at = dict(POSITION=push(pad(np.round(p / RANGE * 32767).astype(np.int16)), 'VEC3', 5122, stride=8, norm=True), NORMAL=push(pad(np.round(n * 127).astype(np.int8)), 'VEC3', 5120, stride=4, norm=True), TEXCOORD_0=push(np.round(np.clip(u.reshape(-1, 2)[ix], 0, 1) * 65535).astype(np.uint16), 'VEC2', 5123, norm=True), JOINTS_0=push(o4.astype(np.uint8), 'VEC4', 5121), WEIGHTS_0=push(np.round(w4 * 255).astype(np.uint8), 'VEC4', 5121, norm=True), _GLOW=push(pad(np.round(np.clip(gl / 2, 0, 1) * 255).astype(np.uint8)[:, None], 4), 'SCALAR', 5121, stride=4, norm=True)); meshes.append(dict(name=name, primitives=[dict(attributes=at, indices=push(inv.astype(np.uint16), 'SCALAR', 5123, 34963), material=0)]))
     blob += b'\0' * (-len(blob) % 4); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(jpg))); blob += jpg; blob += b'\0' * (-len(blob) % 4)
-    J = dict(asset=dict(version='2.0', generator='ember-empire clay.py + Blender'), scene=0, scenes=[dict(nodes=list(range(len(meshes))))], nodes=[dict(name=m['name'], mesh=i) for i, m in enumerate(meshes)], meshes=meshes, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))], images=[dict(bufferView=len(views) - 1, mimeType='image/jpeg')], samplers=[dict(magFilter=9729, minFilter=9987)], textures=[dict(source=0, sampler=0)], materials=[dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0))], extras=dict(bones=bones))
+    J = dict(asset=dict(version='2.0', generator='ember-empire clay.py + Blender'), scene=0, scenes=[dict(nodes=list(range(len(meshes))))], nodes=[dict(name=m['name'], mesh=i) for i, m in enumerate(meshes)], meshes=meshes, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blob))], images=[dict(bufferView=len(views) - 1, mimeType='image/jpeg')], samplers=[dict(magFilter=9729, minFilter=9987)], textures=[dict(source=0, sampler=0)], materials=[dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0))], extensionsUsed=['KHR_mesh_quantization'], extensionsRequired=['KHR_mesh_quantization'], extras=dict(bones=bones, range=RANGE))
     j = json.dumps(J).encode(); j += b' ' * (-len(j) % 4); open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(blob), 0x004E4942) + blob); img.save(out.replace('.glb', '.png')); print(out, 'tri', total, 'KB', (28 + len(j) + len(blob)) // 1024, flush=True)
