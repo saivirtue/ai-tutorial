@@ -111,7 +111,7 @@ export function tele(t) { const a = Math.min(1, t.a || 0), R = (t.t === 'l' ? t.
 export const ring = (x, y, r, w, s = 120, sq = .87) => { TE.push({ R: r + 2, A: [x, y, r, w], B: [3, sq, 0, 0], C: [s, s] }); };
 export function begin() {
   N = NT = NC = 0; LI.length = SH.length = TE.length = 0; HD.fill(-1); const v = view; Q = D * v.k; VH = th / D; const sh = v.shake; cx = v.x - v.w / 2 + (Math.random() - .5) * sh; cy = v.y - v.h * .5 + (Math.random() - .5) * sh;
-  const lim = M.zone(v.x) === 2 ? [M.FERRY + 8, MW - 6] : M.zone(v.x) ? [M.CELLAR, M.FERRY - 16] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
+  const lim = M.zone(v.x) === 2 ? [M.FERRY + 8, MW - 6] : M.zone(v.x) ? [M.CELLAR, M.FERRY - 16] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); else cx = (lim[0] + lim[1] - v.w) / 2; cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
 }
 function emit(s) { if (!s.q) { if (s.i) { const x = F.pal[0] + s.i + .5, y = F.pal[1] + .5; quad(sn(s.x), sn(s.y), s.w, s.h, x, y, x, y, s.s / 255, s.c); } return; } const q = s.q, x = (s.r ? st(s.x) : sn(s.x)) - Math.round(s.f ? q[2] - q[4] : q[4]) / D, y = (s.r ? st(s.y - s.z) : sn(s.y - s.z)) - Math.round(q[5]) / D; quad(x, y, q[2] / D, q[3] / D, s.f ? q[0] + q[2] : q[0], q[1], s.f ? q[0] : q[0] + q[2], q[1] + q[3], s.s / 255, s.c); }
 export function end(me) {
