@@ -82,7 +82,7 @@ export function createDuo(G) {
   }
   const lobby = () => L.send({ t: 'room', fac, map });
   const again = now => { if (!now && Date.now() - sent < 3000) return; sent = Date.now(); ready = false; L.send({ t: 'start', g: gid, S: pack(G.S), again: true, pause: G.paused }); if (mineReady) L.send({ t: 'ready' }); if (G.S.over && !ev.some(e => e.t === 'over')) ev.push({ t: 'over', win: G.S.over.win }); }; // 客人斷線或重新整理後，直接接回同一場
-  function begin(S, rest) { R.useMap(S.map); live = true; L.locked = true; ev = []; shots = []; wait = 0; ready = mineReady = D.left = D.waiting = false; since = 0; rested = -1e9; el.classList.remove('on'); G.start(S, rest); keep(); awake(); }
+  function begin(S, rest) { snapAt = snapGap = 0; R.useMap(S.map); live = true; L.locked = true; ev = []; shots = []; wait = 0; ready = mineReady = D.left = D.waiting = false; since = 0; rested = -1e9; el.classList.remove('on'); G.start(S, rest); keep(); awake(); }
   // 每秒報一次自己的狀況。單次的通知掉了也會在這裡補回來，不會有一邊一直等
   const status = () => { if (L?.up) L.send({ t: 'st', g: live ? gid : 0, ready: mineReady, away: document.hidden, ...(D.host ? { pause: G.paused, by: 1 - by } : {}) }); };
   function heard(m) {
@@ -114,8 +114,10 @@ export function createDuo(G) {
   const scene = () => { if (!G.playing) G.demo(D.host ? fac : [fac[1], fac[0]], map); };
 
   // ---------- 同步 ----------
-  function take(m) { // 客人收到新局面：人物從現在畫的位置滑過去，不要用跳的
-    const S = G.S, N = unpack(m.S), old = new Map([...S.squads, ...S.shadows, ...S.workers].map(e => [e.id, e])); delete N.ev; delete N.shots; for (const k of ['squads', 'shadows', 'workers']) for (const e of N[k]) { const o = old.get(e.id); e.tx = e.x; e.tz = e.z; if (o && Math.hypot(o.x - e.x, o.z - e.z) < 6) { e.x = o.x; e.z = o.z; } }
+  let snapAt = 0, snapGap = 0; D.lag = () => { const g = snapGap; snapGap = 0; return `網路來回 ${L?.rtt || 0} 毫秒${D.host ? '' : `，對方消息最久隔 ${(g / 1000).toFixed(2)} 秒`}`; }; // 寫進遊玩紀錄
+  function take(m) { // 客人收到新局面：人物從現在畫的位置滑過去，不要用跳的；下一次消息晚到時，先順著原本的方向走，最多 0.4 秒
+    const at = performance.now(); if (snapAt) snapGap = Math.max(snapGap, at - snapAt); snapAt = at;
+    const S = G.S, N = unpack(m.S), old = new Map([...S.squads, ...S.shadows, ...S.workers].map(e => [e.id, e])); delete N.ev; delete N.shots; for (const k of ['squads', 'shadows', 'workers']) for (const e of N[k]) { const o = old.get(e.id); e.tx = e.x; e.tz = e.z; const gap = N.t - (o?.st ?? N.t); e.st = N.t; if (o && gap > .02 && gap < 1 && Math.hypot(o.lx - e.x, o.lz - e.z) < 6) { e.vx = (e.x - o.lx) / gap; e.vz = (e.z - o.lz) / gap; } else if (o && gap <= .02) { e.vx = o.vx; e.vz = o.vz; } e.lx = e.x; e.lz = e.z; e.age = 0; if (o && Math.hypot(o.x - e.x, o.z - e.z) < 6) { e.x = o.x; e.z = o.z; } }
     const end = S.over; Object.assign(S, N); if (S.over && !end && !m.ev?.some(e => e.t === 'over')) (m.ev ||= []).push({ t: 'over', win: m.S.over.win }); if (Array.isArray(m.ev)) S.ev.push(...flip(m.ev)); if (Array.isArray(m.shots)) S.shots.push(...flip(m.shots));
   }
   D.tap = S => { if (!D.on || !D.host || !live) return; for (const e of S.ev) if (ev.length < 300 || e.t === 'over') ev.push(e); for (const s of S.shots) if (!s.sent) { s.sent = true; if (shots.length < 60) { const { sent, ...o } = s; shots.push(o); } } }; // 畫面用掉事件之前，先留一份給客人
@@ -124,7 +126,7 @@ export function createDuo(G) {
   D.frame = dt => { // 每一格都會叫；回傳 true＝這支不用自己算規則
     if (!D.on || !live) return false; if (!mineReady && !G.cine) { mineReady = true; L.send({ t: 'ready' }); } banner();
     if (D.host) { if ((wait += dt) >= (L.relay ? SEND * 3 : SEND) && !L.busy && L.up) { wait = 0; if (L.send({ t: 'snap', S: pack(G.S), ev, shots }, slim)) { ev = []; shots = []; } } return false; }
-    const S = G.S, k = 1 - Math.exp(-dt * 13); if (!G.paused && !D.hold()) { S.t += dt; for (const L of [S.squads, S.shadows, S.workers]) for (const e of L) if (e.tx !== undefined) { e.x += (e.tx - e.x) * k; e.z += (e.tz - e.z) * k; } } return true;
+    const S = G.S, k = 1 - Math.exp(-dt * 13); if (!G.paused && !D.hold()) { S.t += dt; for (const L of [S.squads, S.shadows, S.workers]) for (const e of L) if (e.tx !== undefined) { if (e.vx !== undefined && e.age < .4) { e.age += dt; e.tx += e.vx * dt; e.tz += e.vz * dt; } e.x += (e.tx - e.x) * k; e.z += (e.tz - e.z) * k; } } return true;
   };
   // 暫停以房主為準，兩邊才不會一邊停一邊跑。剛繼續的十五秒內不能再停，不然亂按的人會讓另一個人整場動不了
   function paused(on, who) { if (G.paused && !on) rested = Date.now(); by = who; G.setPause(on, true); }

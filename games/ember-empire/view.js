@@ -33,6 +33,9 @@ function gear(k) {
 }
 const WALL_T = WALL.time, LX = 2 * (MAX_W + 12), LZ = 2 * (MAX_H + 8); // 光圖大小（1 格＝1 世界單位），放得下最大的地圖
 
+// 地面的細紋：先算好一張可以重複鋪的雜訊圖，畫的時候只要查表，手機比較省力
+function noise(n = 128, c = 16) { const g = Array.from({ length: c * c * 3 }, (_, i) => (Math.sin(i * 127.1 + 3) * 43758.5453 % 1 + 1) % 1), d = new Uint8Array(n * n * 4), e = f => f * f * (3 - 2 * f); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n * c, v = y / n * c, i = u | 0, j = v | 0, a = e(u - i), b = e(v - j), o = (y * n + x) * 4; for (let k = 0; k < 3; k++) { const q = (p, r) => g[((r % c) * c + p % c) * 3 + k]; d[o + k] = 255 * lerp(lerp(q(i, j), q(i + 1, j), a), lerp(q(i, j + 1), q(i + 1, j + 1), a), b); } d[o + 3] = 255; } const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapNearestFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; }
+
 export class View {
   constructor(cv) {
     this.r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
@@ -44,23 +47,27 @@ export class View {
     const sc = this.moon.shadow.camera; sc.left = -MAX_W - 16; sc.right = MAX_W + 16; sc.top = MAX_H + 6; sc.bottom = -MAX_H - 6; sc.near = 1; sc.far = 160; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.002; this.moon.shadow.normalBias = 0.05;
     this.scene.add(this.hemi, this.moon, this.moon.target);
     this.lm = new Float32Array(LX * LZ * 4); this.lb = new Uint8Array(LX * LZ * 4); this.lt = new THREE.DataTexture(this.lb, LX, LZ); this.lt.minFilter = this.lt.magFilter = THREE.LinearFilter; this.lt.needsUpdate = true;
-    this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 } };
+    this.U = { uLM: { value: this.lt }, uT: { value: 0 }, uFl: { value: 1 }, uNo: { value: noise() } };
     this.mat = this.patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), true);
     this.squads = new Map(); this.walls = new Map(); this.sites = {}; this.parts = []; this.shotL = []; this.waves = []; this.dead = []; this.dirt = 0; this.night = 0;
     this.initFx(); this.gags = new Gags(this); this.land();
   }
   // 換地圖：地面、路、樹、地景重做
-  land() { if (this.map === R.MAP) return; this.map = R.MAP; if (this.world) { this.world.removeFromParent(); this.world.traverse(o => { if (o === this.gm) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } this.world = new THREE.Group(); this.scene.add(this.world); this.edges = null; this.ground(); this.scatter(); this.r.shadowMap.needsUpdate = true; }
+  land() { if (this.map === R.MAP) return; this.map = R.MAP; if (this.world) { this.world.removeFromParent(); this.world.traverse(o => { if (o === this.gm) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } this.world = new THREE.Group(); this.scene.add(this.world); this.edges = this.plot = null; this.sig = ''; this.ground(); this.scatter(); this.r.shadowMap.needsUpdate = true; }
   // 讓材質會查光圖：亮度的坡度＝光從哪個方向來，所以火邊的東西有受光面和背光面
   patch(m, glow = false, ground = false) {
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, this.U);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;\n${glow ? 'attribute float aGlow; varying float vGl;' : ''}`)
         .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wq = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwq = instanceMatrix * wq;\n#endif\nvWP = (modelMatrix * wq).xyz;\n${glow ? 'vGl = aGlow;' : ''}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform sampler2D uLM; uniform float uFl, uT; ${glow ? 'varying float vGl;' : ''}
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; uniform sampler2D uLM; uniform float uFl, uT; ${ground ? 'uniform sampler2D uNo;' : ''} ${glow ? 'varying float vGl;' : ''}
         vec4 lmAt(vec2 p){ return texture2D(uLM, (p + vec2(${LX / 2}.0, ${LZ / 2}.0)) / vec2(${LX}.0, ${LZ}.0)); }`)
+        .replace('#include <color_fragment>', ground ? `#include <color_fragment>
+        vec4 gL = lmAt(vWP.xz); { vec3 n = vec3(texture2D(uNo, vWP.xz * .035).r, texture2D(uNo, vWP.xz * .3).gb); float l = smoothstep(.012, .09, gL.a), gr = smoothstep(.42, .6, n.r * .6 + n.g * .4), lum = dot(diffuseColor.rgb, vec3(.33));
+          vec3 wild = mix(vec3(.15,.145,.175), vec3(.12,.155,.145), gr), own = mix(vec3(.52,.38,.23), vec3(.35,.43,.17), gr);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(wild, own, l) * (.55 + lum * 3.2), .72) * (.84 + .32 * n.b); }` : '#include <color_fragment>') // 有火的土地偏暖、長草，荒地偏冷
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        { vec4 L = lmAt(vWP.xz); float gx = lmAt(vWP.xz + vec2(1.2,0.)).a - lmAt(vWP.xz - vec2(1.2,0.)).a, gz = lmAt(vWP.xz + vec2(0.,1.2)).a - lmAt(vWP.xz - vec2(0.,1.2)).a;
+        { vec4 L = ${ground ? 'gL' : 'lmAt(vWP.xz)'}; float gx = (lmAt(vWP.xz + vec2(1.2,0.)).a - L.a) * 2., gz = (lmAt(vWP.xz + vec2(0.,1.2)).a - L.a) * 2.;
           vec3 wn = inverseTransformDirection(normal, viewMatrix), ld = normalize(vec3(gx * 5.0, 0.55, gz * 5.0));
           float nd = 0.3 + 0.85 * max(dot(wn, ld), 0.0);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * L.rgb * nd * 2.7 * uFl;
@@ -108,7 +115,7 @@ export class View {
       fragmentShader: `uniform float uT; varying vec2 u; varying vec4 c; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       void main(){ float t = uT * 1.6 + c.a * 17.; vec2 p = vec2((u.x - .5) * 2., u.y); float w = n(vec2(p.x * 2.4 + c.a * 9., p.y * 2.6 - t * 1.7)) * .65 + n(vec2(p.x * 5., p.y * 5. - t * 2.9)) * .35; p.x += (w - .5) * .75 * p.y;
         float body = (1. - pow(p.y, .8)) * (.55 + .5 * smoothstep(0., .2, p.y)); float d = body - abs(p.x) + (w - .55) * .5 * (.3 + p.y); float a = smoothstep(0., .1, d) * smoothstep(0., .06, p.y), k = smoothstep(.12, .55, d + .2 * (1. - p.y));
-        vec3 col = mix(c.rgb * .85, mix(c.rgb, vec3(1., .95, .8), .75) * 1.5, k); gl_FragColor = vec4(col * a, a); }` }), 90, { iP: 4, iC: 4 });
+        vec3 col = mix(c.rgb * .85, mix(c.rgb, vec3(1., .93, .78), .55) * 1.25, k); gl_FragColor = vec4(col * a, a); }` }), 90, { iP: 4, iC: 4 });
     // 光暈、火星、煙
     this.sp = this.inst(q, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 iP; attribute vec4 iC; varying vec2 u; varying vec4 c; void main(){ u = uv - .5; c = iC; vec4 p = modelViewMatrix * vec4(iP.xyz, 1.); p.xy += position.xy * iP.w; gl_Position = projectionMatrix * p; }`, fragmentShader: `varying vec2 u; varying vec4 c; void main(){ float d = length(u) * 2.; gl_FragColor = vec4(c.rgb * pow(max(0., 1. - d), 1.6) * c.a, 1.); }` }), 700, { iP: 4, iC: 4 });
     // 貼地的圖案：0 影子 1 圈 2 光點線（據點連線）3 實心淡圓
@@ -175,11 +182,11 @@ export class View {
     const T = this.U.uT.value += dt, c1 = this._c ||= new THREE.Color(), M = this._m ||= new THREE.Matrix4(), Q = this._q ||= new THREE.Quaternion(), Y = V(0, 1, 0);
     this.night = lerp(this.night, S.cyc.night ? 1 : 0, 1 - Math.exp(-dt * 1.4)); const N = this.night, du = S.cyc.warned ? .35 : 0;
     this.hemi.intensity = 1.0 - .62 * N - du * .3; this.moon.intensity = 1.35 - 1.0 * N - du * .4; this.bg.setHex(0x15121f).lerp(c1.setHex(0x050409), N); this.scene.fog.color.copy(this.bg); this.U.uFl.value = 1 + Math.sin(T * 7.3) * .025 + Math.sin(T * 12.7) * .02;
-    this.lm.fill(0); this.gags.begin();
+    this.lm.fill(0); this.gags.begin(); this.hf = S.fac;
     // 據點
     for (const s of S.sites) {
-      let v = this.sites[s.id] ||= { key: '', f: 0 }; const key = s.own < 0 ? 'cold' : s.type + (s.up && s.busy <= 0 ? '+' + s.up : '') + s.own; const g = s.own >= 0 ? fire(S, s.own) : 0;
-      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.up && s.busy <= 0 ? s.type + '+' + s.up : s.type, s.own < 0 ? 0 : FI[S.fac[s.own]]), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
+      let v = this.sites[s.id] ||= { key: '', f: 0 }; const grand = s.type === 'home' && s.own >= 0 && S.side[s.own].age ? S.side[s.own].age + (s.own ? 's' : 'n') : '', key = s.own < 0 ? 'cold' : s.type + grand + (s.up && s.busy <= 0 ? '+' + s.up : '') + s.own; const g = s.own >= 0 ? fire(S, s.own) : 0;
+      if (v.key !== key) { v.m?.removeFromParent(); v.m = new THREE.Mesh(model(s.own < 0 ? 'cold' : s.up && s.busy <= 0 ? s.type + '+' + s.up : s.type + grand, s.own < 0 ? 0 : FI[S.fac[s.own]]), this.mat); v.m.position.set(s.x, 0, s.z); v.m.castShadow = true; this.scene.add(v.m); this.r.shadowMap.needsUpdate = true; v.key = key; v.pop = s.own < 0 ? 1 : 0; }
       if (v.pop < 1) { v.pop = Math.min(1, v.pop + dt * 1.6); const k = 1 - (1 - v.pop) ** 3; v.m.scale.set(1, k * (1 + Math.sin(k * 3.14) * .15), 1); if (v.pop === 1) this.r.shadowMap.needsUpdate = true; }
       const mx = s.own >= 0 ? R.fireMax(S, s) : 1; v.f = lerp(v.f, s.own < 0 ? 0 : cl(s.fire / mx, .08, 1), 1 - Math.exp(-dt * 4)); v.r = lerp(v.r || 0, R.radius(S, s), 1 - Math.exp(-dt * 2.5));
       if (s.own < 0) { if (v.f > .02) this.light(s.x, s.z, 3, c1.setHex(0x553322), v.f); continue; }
@@ -200,9 +207,10 @@ export class View {
       const h = w.busy > 0 ? .15 + .85 * (1 - w.busy / WALL_T) : .45 + .55 * w.hp / w.max; if (Math.abs(h - m.h) > .04) { m.h = h; this.r.shadowMap.needsUpdate = true; } m.scale.y = h;
       if ((w.busy > 0 || S.t - w.hurt < 1) && Math.random() < dt * 16) { const p = w.busy > 0 ? w.pts[Math.random() * 7 | 0] : closest(w, S.squads.find(q => S.t - (q.ram ?? -9) < 1.2 && closest(w, q).d < 6) || mid(w)); this.dot(p.x + Math.random() - .5, 1, p.z + Math.random() - .5, (Math.random() - .5) * 3, 2.5, (Math.random() - .5) * 3, .8, .4, 0xb09a80, 7); } }
     for (const [id, m] of this.walls) if (!S.walls.some(w => w.id + w.site + w.own === id)) { m.removeFromParent(); this.walls.delete(id); this.r.shadowMap.needsUpdate = true; }
+    this.town(S); this.warm(S, dt);
     // 據點連線
     for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), kid = a.par === b.id ? a : b.par === a.id ? b : null, both = a.own >= 0 && a.own === b.own && !!kid, /* 只畫真的在供火的那一條，其他路維持淡淡的 */ doom = both && ui.doom?.has(kid.id), L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
-      if (both) { const on = a.linked && b.linked && !doom; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : doom ? .85 + .15 * Math.sin(T * 8) : .5 + .5 * Math.sin(T * 8)]; w = doom ? 1.4 : 1; }
+      if (both) { const on = a.linked && b.linked && !doom; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : doom ? .85 + .15 * Math.sin(T * 8) : .5 + .5 * Math.sin(T * 8)]; w = doom ? 1.4 : on ? .55 : 1; }
       const flip = both && kid === a ? Math.PI : 0; // 光點從供火的那座流過來
       this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
     // 隊伍、點火人、黑影
@@ -213,9 +221,9 @@ export class View {
       v.m.forEach((c, i) => { const row = n === 1 ? [0, 0] : [[-1, .75], [1, .75], [-1, -.85], [1, -.85]][i]; let gx = e.x + row[0] * ca + row[1] * sa, gz = e.z - row[0] * sa + row[1] * ca; if (mel) { gx = lerp(gx, f.x, .28); gz = lerp(gz, f.z, .28); } const away = v.gag && this.gags.steer(e, v, c, i, dt, gx, gz); if (away) [gx, gz] = away;
         const dx = gx - c.x, dz = gz - c.z, d = Math.hypot(dx, dz), sp = Math.min(d * 5, 6.5); if (d > 9) { c.x = gx; c.z = gz; } else if (d > .02) { c.x += dx / d * Math.min(d, sp * dt); c.z += dz / d * Math.min(d, sp * dt); }
         const run = sp > 1.1, want = run && !mel ? Math.atan2(dx, dz) : e.face || 0; let da = want - c.face; da = Math.atan2(Math.sin(da), Math.cos(da)); c.face += da * Math.min(1, dt * 9); c.lock -= dt;
-        c.root.visible = v.vis; if (!v.vis) return; const K = c.K;
+        const seen = this.on(c.x, c.z); c.root.visible = v.vis; if (seen && v.vis ? !c.root.parent : c.root.parent) seen && v.vis ? this.scene.add(c.root) : c.root.removeFromParent(); if (!v.vis) return; const K = c.K;
         if (c.lock <= 0) { if (e.act === 'hit' || e.act === 'work') { this.play(c, K.hit[Math.random() * K.hit.length | 0], true, .95 + Math.random() * .25); } else if (e.act === 'cast') this.play(c, K.cast, true, 1); else this.play(c, run ? 'Running_A' : 'Idle'); } else if (run && !mel && e.act === 'run') c.lock = Math.min(c.lock, .1);
-        c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.face; if (this.on(c.x, c.z)) { this.gags.undo(c); c.mx.update(dt); if (v.gag) this.gags.pose(e, v, c, i, dt); }
+        c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.face; if (seen) { this.gags.undo(c); c.mx.update(dt); if (v.gag) this.gags.pose(e, v, c, i, dt); }
         this.dc.put([c.x, .07, c.z, 1.5], [0, 0, 0, .42], [0, 0, 1.5, 0]); }); };
     for (const q of S.squads) { const n = R.members(q), v = upd(q, q.k + q.fac, n); if (v.gag = q.fac !== 'keep') this.gags.squad(S, q, v, dt, ui.sel.has(q.id)); walk(q, v, n); if (!v.vis) continue; const sel = ui.sel.has(q.id); c1.setHex(RING[S.fac[q.own]]);
       if (R.isHero(q)) this.aura(S, q, v.m[0], T, dt, c1); c1.setHex(RING[S.fac[q.own]]); this.dc.put([q.x, .08, q.z, 4.4], [c1.r, c1.g, c1.b, sel ? .28 : .1], [3, 0, 4.4, 0]); this.dc.put([q.x, .09, q.z, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4], sel ? [1, .97, .85, 1] : [c1.r, c1.g, c1.b, .75], [1, 0, sel ? 4.6 + Math.sin(T * 5) * .2 : 4.4, 0]);
@@ -243,6 +251,25 @@ export class View {
     for (let i = 0; i < this.lm.length; i++) this.lb[i] = Math.min(255, this.lm[i] * 200); this.lt.needsUpdate = true;
     this.camera(dt); this.r.render(this.scene, this.cam);
   }
+  // 建築第一次出現時才拼會頓一下，所以標題和開場時就先一座一座拼好
+  warm(S, dt) {
+    const k = S.fac.join(); if (k !== this.warmed) { this.warmed = k; this.todo = S.fac.flatMap((f, own) => ['home', 'lumber', 'forge', 'barracks', 'tower', R.FACTION[f].post, 'wall', 'wallh', 'home1' + 'ns'[own], 'home2' + 'ns'[own], 'shrine', 'beacon', 'lumber+saw', 'lumber+cellar', 'forge+bellows', 'forge+armory', 'barracks+drill', 'barracks+veteran', 'tower+ballista', 'tower+lens'].map((m, i) => [i, m, FI[f]])).sort((a, b) => a[0] - b[0]); this.wt = 0; }
+    if (this.todo.length && (this.wt += dt) > .15) { this.wt = 0; const [, m, f] = this.todo.shift(); model(m, f); }
+  }
+  // 有人住的地方：每座據點背面蓋小屋，接著火的路鋪石板。位置每張圖只算一次，據點換手時只重新挑要畫哪些
+  plots() {
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = V(0, 1, 0), at = (x, z, ry, s = 1) => M.compose(V(x, 0, z), Q.setFromAxisAngle(Y, ry), V(s, 1, s)).toArray(), huts = {}, ways = [];
+    for (const s of R.SITES) { huts[s.id] = [1, -1].map(f => { const L = []; for (let i = 0; i < 7 && L.length < 3; i++) { const a = f * (1.571 + [0, .7, -.7, 1.15, -1.15, .35, -.35][i] + Math.sin(s.x * 3 + s.z) * .2), r = 5.5 + i % 2 * .8, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r; if (Math.abs(x) > R.W || Math.abs(z) > R.H || this.road(x, z) < 1.9 || this.off(x, z) < 1.3 || this.near(x, z) < 4.8 || L.some(p => Math.hypot(p.x - x, p.z - z) < 2.3)) continue; L.push({ x, z, m: at(x, z, Math.sin(a * 3) * .6) }); } return L.map(p => p.m); }); }
+    for (const [i, j] of R.EDGES) { const a = R.SITES.find(s => s.id === i), b = R.SITES.find(s => s.id === j), L = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, ry = -Math.atan2(dz, dx), W = []; for (let d = 2; d < L - 2; d += .98) for (const o of [-.72, 0, .72]) { const k = Math.sin(d * 37 + o * 91 + a.x), t = d + (o ? .45 : 0), x = a.x + dx * t - dz * o, z = a.z + dz * t + dx * o; if (this.off(x, z) > .6) W.push(...at(x, z, ry + k * .12, .97 + k * .08)); } ways.push({ i, j, m: new Float32Array(W) }); }
+    return { huts, ways };
+  }
+  town(S) {
+    const sig = S.sites.map(s => s.own + (s.par || '-')).join(); if (sig === this.sig) return; this.sig = sig; const P = this.plot ||= this.plots(), hut = this.hut ||= [0, 1, 2].map(i => { const m = this.pool(prop('hut', i), 90); m.castShadow = true; return m; }), slab = this.slab ||= this.pool(prop('slab'), 2400), n = [0, 0, 0]; let k = 0;
+    for (const s of S.sites) if (s.own >= 0 && s.type !== 'home') { const f = FI[S.fac[s.own]]; for (const m of P.huts[s.id][s.own]) if (n[f] < 90) hut[f].instanceMatrix.array.set(m, n[f]++ * 16); }
+    hut.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.needsUpdate = true; });
+    for (const w of P.ways) { const a = R.site(S, w.i), b = R.site(S, w.j); if (a.own < 0 || a.own !== b.own || a.par !== b.id && b.par !== a.id || k + w.m.length > 2400 * 16) continue; slab.instanceMatrix.array.set(w.m, k); k += w.m.length; }
+    slab.count = k / 16; slab.instanceMatrix.needsUpdate = true; this.r.shadowMap.needsUpdate = true;
+  }
   // 英雄身上的效果，讓人一眼看出他在做什麼：守護的光圈、吸過來的火、滿身火星
   aura(S, q, c, T, dt, c1) {
     if (q.k === 'hkeep') { const r = R.WARD_R * 2; this.light(q.x, q.z, 10, c1.setHex(0xffc060), .75); this.dc.put([q.x, .1, q.z, r], [1, .8, .4, .6 + .2 * Math.sin(T * 2.5)], [1, 0, r, 0]); this.dc.put([q.x, .07, q.z, r], [1, .75, .35, .09], [3, 0, r, 0]); this.sp.put([c.x + .3, 4, c.z + .3, 5], [1, .72, .3, .7]);
@@ -256,7 +283,7 @@ export class View {
   resize(w, h) { this.w = w; this.h = h; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, [1, 1.5, 2][this.q])); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 40 : 38; this.cam.updateProjectionMatrix(); }
   proj(x, y, z) { const v = this._p ||= V(); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 }; }
   box(s) { // 據點的房子在畫面上的範圍
-    const m = this.sites[s.id]?.m; if (!m) return null; const g = m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const { min: a, max: b } = g.boundingBox, r = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
+    const m = this.sites[s.id]?.m; if (!m) return null; const g = s.type === 'home' ? model('home', FI[this.hf?.[s.own]] || 0) : m.geometry; if (!g.boundingBox) g.computeBoundingBox(); const { min: a, max: b } = g.boundingBox, r = { l: 1e9, r: -1e9, t: 1e9, b: -1e9 };
     for (const x of [a.x, b.x]) for (const y of [0, b.y]) for (const z of [a.z, b.z]) { const p = this.proj(s.x + x, y, s.z + z); r.l = Math.min(r.l, p.x); r.r = Math.max(r.r, p.x); r.t = Math.min(r.t, p.y); r.b = Math.max(r.b, p.y); } return r;
   }
   on(x, z) { const p = this.proj(x, 1, z); return p.x > -60 && p.x < this.w + 60 && p.y > -60 && p.y < this.h + 80; }
