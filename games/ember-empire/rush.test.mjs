@@ -1,0 +1,15 @@
+// 守住就反攻＋收尾：位子要等、據點少等更久、空檔提示、打大篝火不自己退、舊存檔接得回來
+import assert from 'node:assert/strict'; import * as R from './rules.js'; import { flip, unpack } from './duo.js';
+const mk = () => R.newGame(3, 0, { map: 0, fac: ['keep', 'bone'] }), run = (S, s, each) => { for (let i = 0; i < s * 20; i++) { R.step(S, .05); each?.(); } }, near = (a, b) => assert.ok(Math.abs(a - b) < .2, `${a} ≠ ${b}`);
+const hold = (S, own, ids, par) => { for (const id of ids) Object.assign(R.site(S, id), { own, type: 'lumber', fire: 100, linked: true, busy: 0, par }); }, foes = S => S.squads.filter(q => q.own === 1 && !R.isHero(q));
+{ const S = mk(); S.cyc.next = 1e9; S.squads = S.squads.filter(q => q.own === 1); hold(S, 1, ['A', 'B', 'C'], 'H'); hold(S, 1, ['D', 'E', 'F'], 'A'); assert.ok(R.land(S, 1) >= R.FEW); near(R.refill(S, 1), R.REFILL);
+  const keep = () => { for (const s of S.sites) if (s.own === 1) s.fire = 100; }, full = R.cap(S, 1); S.squads.push({ ...structuredClone(foes(S)[0]), id: S.nid++ });
+  foes(S)[0].hp = 0; run(S, .1, keep); assert.equal(R.cap(S, 1), full - 1); assert.equal(R.capAll(S, 1), full); assert.equal(R.chance(S, 0), null);
+  run(S, 10, keep); foes(S)[0].hp = 0; run(S, .1, keep); const c = R.chance(S, 0); assert.equal(c.n, 2); near(c.left, 20); assert.equal(R.waits(S, 1).length, 2);
+  run(S, 21, keep); assert.equal(R.chance(S, 0), null); run(S, 15, keep); assert.equal(R.cap(S, 1), full - 1); run(S, 10, keep); assert.equal(R.cap(S, 1), full); }
+{ const S = mk(); for (const s of S.sites) if (s.own === 1 && s.type !== 'home') s.own = -1; assert.equal(R.refill(S, 1), R.REFILL + R.SLOW * R.FEW); // 一座都不剩：等最久、大篝火不回血、英雄也慢
+  const H = R.site(S, 'H'); S.squads = S.squads.filter(q => q.own === 1); H.fire = 50; run(S, 8); near(H.fire, 50); hold(S, 1, ['A'], 'H'); run(S, 5); assert.ok(H.fire > 60); R.site(S, 'A').own = -1; R.hero(S, 1).hp = 0; run(S, .1); assert.ok(S.side[1].back > 100); }
+for (const [id, back] of [['H', false], ['A', true]]) { const S = mk(); S.cyc.next = 1e9; hold(S, 1, ['A'], 'H'); const q = S.squads.find(q => q.own === 0 && q.k === 'shield'), e = foes(S)[0], t = R.site(S, id); S.squads = [q, e]; Object.assign(q, { trait: 'careful', x: t.x, z: t.z + 5 }); Object.assign(e, { x: t.x + 1, z: t.z + 7, trait: 'kind' }); R.order(S, 0, [q.id], { site: id }); q.obey = 0; let left = false; run(S, 4, () => { q.hp = q.max * .3; q.obey = 0; t.fire = 100; if (q.rest) left = true; }); assert.equal(left, back, id); }
+{ const S = mk(); hold(S, 0, ['a', 'b'], 'h'); hold(S, 0, ['e'], 'a'); for (const s of S.sites) delete s.par; const T = R.restore(JSON.parse(JSON.stringify(S))); assert.equal(R.site(T, 'a').par, 'h'); assert.ok(R.site(T, 'e').par); } // 0.27 的存檔
+{ const S = mk(); const { ev, shots, idx, seed, uses, ...o } = S, N = unpack(JSON.parse(JSON.stringify(o))); for (const s of S.sites) if (s.own >= 0 && s.type !== 'home') { const k = s.id === s.id.toLowerCase() ? s.id.toUpperCase() : s.id.toLowerCase(), f = s.par === 'h' ? 'H' : 'h'; assert.equal(R.site(N, k).par, f); } assert.equal(flip({ par: 'a' }).par, 'A'); } // 連線的客人看到的火線要跟著換邊
+console.log('守住就反攻、收尾：通過');

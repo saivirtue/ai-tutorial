@@ -30,7 +30,7 @@ export function think(S, own, M, dt) {
     const o = Object.keys(a.opts); R.grow(S, own, o[Math.floor(rand() * o.length)]);
   }
   // 蓋據點
-  const maxPosts = M.style === 'smart' ? [8, 11, 14][hard] : 10;
+  const maxPosts = M.style === 'smart' ? [6, 11, 14][hard] : 10;
   if (mine.length - 1 + S.workers.filter(w => w.own === own).length < maxPosts && p.wood >= R.buildCost(S, own) && S.workers.filter(w => w.own === own).length < 2) {
     const c = S.sites.filter(s => R.canLight(S, own, s) && !S.workers.some(w => w.own === own && w.to === s.id) && !en.some(e => dist(e, s) < 8))
       .map(s => ({ s, v: (s.land === 'ruin' ? (rich ? 15 : 9) : s.land === 'plain' ? 3 : 6) - dist(s, site(S, R.homeId(own))) * 0.16 + R.NEI[s.id].filter(x => site(S, x).own === own).length * (keep ? 3 : 1.5) + rand() * (M.style === 'smart' ? 1.5 : 6) })).sort((x, y) => y.v - x.v)[0];
@@ -77,7 +77,7 @@ export function think(S, own, M, dt) {
   const go = (L, to) => { const I = L.filter(q => to.site ? q.to.site !== to.site : true).map(q => q.id); if (I.length) R.order(S, own, I, to); };
   const pl = M.plan;
   if (pl) {
-    const s = site(S, pl.id), L = sq.filter(q => pl.ids.includes(q.id)), sn = L.some(q => q.k === 'snuff'), dn = en.filter(e => dist(e, s) < 10);
+    const s = site(S, pl.id), L = sq.filter(q => pl.ids.includes(q.id)), sn = true, dn = en.filter(e => dist(e, s) < 10);
     if (s.own !== foe || !sn || L.length < 2 || power(L) < power(dn) * (pl.raid ? 0.85 : 0.55) || (threat && threat.s.type === 'home' && power(threat.e.filter(e => e.k)) > 1.5)) {
       M.plan = null; M.wait = M.t + (s.own !== foe ? (wall ? 45 : 6) : [45, 28, 16][hard] * (orc ? 0.6 : 1) * pace); // 打下來就接著打，打不動就回家休息
       if (s.own === foe) go(L, { site: rally(S, own, mine, his).id });
@@ -93,9 +93,9 @@ export function think(S, own, M, dt) {
   const cp = S.caps.filter(c => (c.own === own || p.ember >= R.TALK_COST) && !en.some(e => dist(e, c) < 9) && !sq.some(q => q.to.cap === c.id)).map(c => ({ c, q: core.filter(q => dist(q, c) < c.t * 2.2).sort((x, y) => dist(x, c) - dist(y, c))[0] })).find(x => x.q);
   if (cp && R.army(S, own) < R.cap(S, own)) { R.order(S, own, [cp.q.id], { cap: cp.c.id }); return; }
   // 進攻：挑「滅掉它，後面斷最多」而且守得最少的那一座；對方升級火變暗時特別想打
-  const fit = free.filter(q => q.hp > q.max * (R.beacon(S, foe) ? 0.4 : 0.65) && !q.to.relic && !q.to.cap), dim = S.side[foe].grow > 8, sn = fit.some(q => q.k === 'snuff'), bc = R.beacon(S, foe);
+  const fit = free.filter(q => q.hp > q.max * (R.beacon(S, foe) ? 0.4 : 0.65) && !q.to.relic && !q.to.cap), dim = S.side[foe].grow > 8, sn = true, bc = R.beacon(S, foe);
   if (!M.plan && !(wall && S.t < 240 && !dim) && sn && fit.length >= (bc ? 2 : dim || sneak ? 3 : [5, 4, 4][hard] - (orc ? 1 : 0) + (wall ? 2 : 0)) && (!bone || sneak || S.cyc.night || M.t > M.wait + 25 || dim || bc) && (M.t > M.wait || dim || bc) && !(S.cyc.warned && own === 0)) {
-    const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [540, 420, 330][hard] : 360) + R.late(S) * .5 : true).map(h => {
+    const reach = his.filter(h => h.type === 'home' ? S.t > (own ? [900, 420, 330][hard] : 360) + R.late(S) * .5 : true).map(h => {
       const g = en.filter(e => dist(e, h) < 12), d = Math.min(...mine.map(m => dist(m, h)));
       return { h, v: R.behind(S, h.id).length * 3 + (h.type === 'home' ? 12 - his.length * 1.2 + S.t / 200 + (S.faded ? 8 : 0) : 2) + (h.type === 'beacon' ? 25 : bc && R.behind(S, h.id).includes(bc.id) ? 18 : 0) - power(g) * (sneak && h.type !== 'home' ? 4 : orc ? 2.6 : 1.6) - d * (orc || sneak ? 0.05 : 0.14) - (h.type === 'tower' ? 2 : 0) + (h.fire < 60 ? 2 : 0) + rand() * (M.style === 'smart' ? 2 : 7), g };
     }).sort((x, y) => y.v - x.v)[0];

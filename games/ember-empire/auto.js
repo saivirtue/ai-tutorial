@@ -92,19 +92,14 @@ function work(S, own, all, foes) {
     if (q.carry || q.mode === 'go' && !t || foes.some(e => dist(e, q) < 8)) { d.t = S.t; continue; }
     const foot = d.site && site(S, d.site); if (foot) { d.site = null; if (foot.own === 1 - own) { strike([q], foot); chat(q, 'next'); continue; } } // 派到敵人的據點腳邊了，就是要打它
     if (t && t.own === 1 - own) { // 正在打這座
-      if (dist(q, t) > BY || all.some(o => quencher(o) && o.to.site === t.id)) { d.t = S.t; continue; }
-      const sn = all.filter(o => o.k === 'snuff' && isAuto(o) && !o.rest && o.hp > o.max * 0.5).sort((a, b) => dist(a, t) - dist(b, t))[0];
-      if (sn) { strike([sn], t); chat(sn, 'bring'); d.t = S.t; continue; }
-      const wait = all.find(o => o.k === 'snuff' && o.guard && !o.duty && dist(o, t) < 30); // 熄火隊被叫去旁邊駐守：不擅自動他，提醒一次就等
-      if (wait) { if (!d.told) { for (const o of all) if (o.duty && o.to.site === t.id) o.duty.told = true; S.ev.push({ t: 'asksnuff', at: S.t, own, id: wait.id }); } d.t = S.t; continue; }
-      if (t.type === 'beacon' || S.sites.some(s => s.own === own && s.queue.some(j => j.k === 'snuff'))) { d.t = S.t; continue; } // 站在大燈塔旁能停住倒數；熄火隊練好就會自己來
-      if (still > WAIT) { for (const o of all) if (o.duty && o.to.site === t.id) off(o, false); S.ev.push({ t: 'nosnuff', at: S.t, own, id: t.id }); } continue;
+      const sn = !all.some(o => quencher(o) && o.to.site === t.id) && dist(q, t) <= BY && all.filter(o => o.k === 'snuff' && isAuto(o) && !o.rest && o.hp > o.max * 0.5).sort((a, b) => dist(a, t) - dist(b, t))[0]; // 在巡邏的熄火隊會自己跟去，滅得比較快
+      if (sn) { strike([sn], t); chat(sn, 'bring'); } d.t = S.t; continue;
     }
     if (q.to.relic || q.to.cap || q.to.wall) { d.t = S.t; continue; }
     if (still <= DONE) continue;
     // 打完了：同一群人一起決定。還有力氣、有人能滅火、不是晚上，就順路打下一座；大篝火留給玩家決定
     const L = all.filter(o => o.duty && !o.carry && o.k !== 'hkeep' && dist(o, q) < 14 && (t ? o.to.site === t.id : o === q)), fit = L.filter(o => !o.rest && o.hp > o.max * 0.5);
-    const s = !S.cyc.night && !S.cyc.warned && (t || by(q)) && fit.some(quencher) && fit.length > 1 && his.filter(s => s.type !== 'home' && dist(s, q) < NEXT_R && sum(fit) > sum(foes.filter(e => dist(e, s) < 12)) * 1.2).map(s => ({ s, v: dist(s, q) - R.behind(S, s.id).length * 2 })).sort((a, b) => a.v - b.v)[0]?.s;
+    const s = !S.cyc.night && !S.cyc.warned && (t || by(q)) && fit.length > 1 && his.filter(s => s.type !== 'home' && dist(s, q) < NEXT_R && sum(fit) > sum(foes.filter(e => dist(e, s) < 12)) * 1.2).map(s => ({ s, v: dist(s, q) - R.behind(S, s.id).length * 2 })).sort((a, b) => a.v - b.v)[0]?.s;
     if (s) { strike(fit, s); S.ev.push({ t: 'next', at: S.t, own, id: s.id }); chat(fit[0], 'next'); if (!fit.includes(q)) off(q); }
     else if (!t && by(q)) { strike([q], by(q)); chat(q, 'next'); } // 牆拆掉了，接著打牆後面那座
     else off(q);
