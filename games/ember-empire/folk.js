@@ -46,7 +46,7 @@ export function sculpted(scene, clone, gltf, fac, patch) {
     for (let i = 0; i < g.index.count; i++) I.push(off + g.index.getX(i)); if (m.name === 'head') head = [off, A.aGlow[0].length, at, I.length]; });
   const g = geom(A, I); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4));
   const mat = patch(new THREE.MeshLambertMaterial({ map })), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.name = 'folk'; src.add(mesh); mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4());
-  src.userData.mat = mat; src.userData.head = () => { const [a, b, i, j] = head, B = {}; for (const k of ['position', 'normal', 'uv', 'aGlow']) { const [d, n] = A[k]; B[k] = [d.slice(a * n, b * n), n]; } return geom(B, I.slice(i, j).map(q => q - a)).applyMatrix4(by.head.matrixWorld.clone().invert()); }; return src; // 掉下來在地上滾的頭
+  Object.defineProperty(src.userData, 'mat', { value: mat, enumerable: false }); src.userData.head = () => { const [a, b, i, j] = head, B = {}; for (const k of ['position', 'normal', 'uv', 'aGlow']) { const [d, n] = A[k]; B[k] = [d.slice(a * n, b * n), n]; } return geom(B, I.slice(i, j).map(q => q - a)).applyMatrix4(by.head.matrixWorld.clone().invert()); }; return src; // 掉下來在地上滾的頭
 }
 // 手上的東西在這些動作裡固定朝同一個方向（up＝東西的 y、side＝東西的 x），從高處才看得清楚；其他動作照原本的
 export function carry(root, clone, clips, names, slot, up, side) {

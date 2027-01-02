@@ -7,7 +7,7 @@ import { patrol, assign, isAuto, canRoam, stateOf, known } from './auto.js';
 import { sound } from './sound.js';
 import { createDuo } from './duo.js';
 import { createLog, KEEP, ALL } from './log.js';
-const $ = id => document.getElementById(id), VERSION = '0.28';
+const $ = id => document.getElementById(id), VERSION = '0.29';
 const KEY = 'ember-empire-save-v1', PREF = 'ember-empire-pref', store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { const txt = JSON.stringify(v); for (;;) try { return localStorage.setItem(k, txt); } catch { if (!log.room()) return; /* 滿了：先刪最舊的遊玩紀錄，存檔比較重要；真的存不了也能玩 */ } }, del(k) { try { localStorage.removeItem(k); } catch { /* 沒差 */ } } };
 const pref = { me: 'keep', foe: 'bone', map: 0, diff: 1, snd: true, q: 2, taught: false, ...store.get(PREF) }, savePref = () => store.set(PREF, pref);
 const I = { // 線條圖示
@@ -38,7 +38,11 @@ const num = id => { if (S.squads.some(q => q.id === id && R.isHero(q))) return '
 const log = createLog({ version: VERSION, ls: () => localStorage, state: () => ({ t: S?.t || 0, sel: S ? [...ui.sel].filter(i => R.squad(S, i)).map(num).sort() : [], cam: { x: V.at.x, z: V.at.z, q: V.zoom } }) }), rec = log.line, did = log.did;
 const sid = s => `${s.id} ${s.own < 0 ? '冷火堆（' + R.LAND[s.land] + '）' : (s.own ? '對方的' : '我的') + place(s)}`, nums = ids => { const H = ids.map(i => R.squad(S, i)).find(q => q && R.isHero(q)), N = ids.filter(i => i !== H?.id).map(num).sort(); return [H && H.name, N.length && N.join(',') + ' 號'].filter(Boolean).join('和'); };
 let sumT = 0; // 每半分鐘記一次兩邊的狀況
-const summary = () => { sumT = S.t; const p = me(); rec(`狀況：木柴 ${Math.floor(p.wood)}、鐵 ${Math.floor(p.iron)}、餘燼 ${Math.floor(p.ember)}；` + [0, 1].map(o => `${o ? '對方' : '我方'} ${R.lit(S, o).length} 座 ${S.squads.filter(q => q.own === o).length} 隊 第 ${S.side[o].age + 1} 階`).join('，')); };
+const summary = () => { sumT = S.t; const p = me(); rec(`狀況：木柴 ${Math.floor(p.wood)}、鐵 ${Math.floor(p.iron)}、餘燼 ${Math.floor(p.ember)}；` + [0, 1].map(o => `${o ? '對方' : '我方'} ${R.lit(S, o).length} 座 ${S.squads.filter(q => q.own === o).length} 隊 第 ${S.side[o].age + 1} 階`).join('，')); smooth(); };
+// 順不順也記下來，玩家說會卡時才分得出是手機畫不動還是網路停頓
+let lag = { n: 0, t: 0, big: 0, max: 0 }, woke = false;
+const stall = raw => { lag.n++; lag.t += raw; if (raw > .1) lag.big++; lag.max = Math.max(lag.max, raw); };
+function smooth() { const L = lag; lag = { n: 0, t: 0, big: 0, max: 0 }; if (L.n < 30) return; rec(`順不順：每秒 ${Math.round(L.n / L.t)} 格，頓 ${L.big} 次，最久 ${L.max.toFixed(2)} 秒，畫質 ${V.q}${duo.on ? `，${duo.lag()}` : ''}`); }
 // 撞到才說的規則：同一句一場只說一次
 const tip = (k, t, at, kind = 'bad') => { if (seen['tip_' + k]) return; seen['tip_' + k] = 1; toast(t, kind, at); rec('提示：' + t); };
 
@@ -458,7 +462,7 @@ function frame(dt) {
   V.all = !!cine || !playing; V.frame(S, still && playing && !cine ? 0 : dt, ui); if (playing) { if (!cine && !outro) overlay(still ? 0 : dt); uiT += dt; if (uiT > .2) { uiT = 0; refresh(); if (S.over) endWait(); const f = S.squads.filter(q => q.act === 'hit' && R.visible(S, q) && V.on(q.x, q.z)); if (f.length && !paused) sound.play(any(['sword0', 'clash0', 'sword1']), .16, 1, .3); if (f.length > 1) fightT = S.t + 5; music(); } }
   for (const m of msgs) { m.old += dt; if (m.on) m.left -= dt; } const was = msgs.length; msgs = msgs.filter(m => m.left > 0 && m.old < 14); if (was !== msgs.length && playing) drawBar();
 }
-function loop(t) { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; if (raw > 1 || raw <= 0) return; frame(Math.min(.1, raw)); // 跑不動就自動降畫質
+function loop(t) { requestAnimationFrame(loop); const raw = (t - lastT) / 1000; lastT = t; if (woke) woke = false; else if (playing && !paused && !cine && raw > 0) stall(raw); if (raw > 1 || raw <= 0) return; frame(Math.min(.1, raw)); // 跑不動就自動降畫質
   if (playing && !paused) { frames++; slow += raw; if (frames >= 150) { if (slow / frames > .036 && V.q > 0) { V.q--; V.resize(W, H); } frames = slow = 0; } } }
 function resize() { W = innerWidth; H = innerHeight; const k = Math.min(devicePixelRatio || 1, 2); ov.width = W * k; ov.height = H * k; V.q = pref.q; V.resize(W, H); }
 
@@ -478,7 +482,7 @@ const keys = new Set(); addEventListener('keydown', e => { if (cine && playing) 
   if (k.startsWith('arrow')) { keys.add(k); e.preventDefault(); } else if (k === ' ') { e.preventDefault(); if (!e.repeat) $('bPause').click(); } else if (k === 'escape') { if (open || ui.sel.size) { close(); unsel(); refresh(); } else $('bMenu').click(); } else if ((k === 'p' || k === 'g') && ui.sel.size) setStance(k === 'p' ? 'patrol' : 'guard'); else if (k === 'n' && ui.sel.size) $('bNear').click(); else if (k === 'e') $('chips').querySelector('.hero')?.click(); else if (k === 'q') { if (!e.repeat) $('pow').click(); } else if (k === 'z') { if (!e.repeat) $('far').click(); } else if (k === 'a') $('chips').querySelector('.all')?.click(); else if (k === 'h') { V.at.set(0, 0, homeZ() - 6); } else if (+k >= 1 && +k <= 9) { const id = [...ui.slot].find(([, i]) => i === +k - 1)?.[0]; ui.shift = e.shiftKey; if (id) $('chips').querySelector(`[data-q="${id}"]`)?.click(); ui.shift = false; } });
 $('title').addEventListener('pointerdown', () => sound.init(pref.me));
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase())); const lift = () => { keys.clear(); ptr.clear(); drag = null; hold = false; ui.aim = ui.touch = null; }; addEventListener('blur', lift); // 切走時手指放開的通知可能收不到
-document.addEventListener('visibilitychange', () => { lift(); if (document.hidden) { log.save(); save(); if (playing && !S.over && !duo.on) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', () => { log.save(); save(); }); addEventListener('resize', () => V && resize());
+document.addEventListener('visibilitychange', () => { lift(); woke = true; if (document.hidden) { log.save(); save(); if (playing && !S.over && !duo.on) setPause(true); } sound.sleep(document.hidden); }); addEventListener('pagehide', () => { log.save(); save(); }); addEventListener('resize', () => V && resize());
 document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
 
 async function copy(txt) { try { await navigator.clipboard.writeText(txt); return true; } catch { const t = document.createElement('textarea'); t.value = txt; document.body.append(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* 回傳 false */ } t.remove(); return ok; } }
