@@ -1,7 +1,7 @@
 // 第一區的地圖：純資料，沒有畫面，規則和背景模擬共用。第二區在 ferrymap.js，接在右邊
-import { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, hash, noise, sdRect, sdSeg, zone } from './mapbase.js'; import * as Y from './ferrymap.js';
-export const FLOWS2 = Y.FLOWS, current = Y.current; export { ALTAR2, EXIT2, IN2, DOCK, ISLE, TICKET, WHEEL, ARENA2, BELLS, JAM, STAKES, BOOM, RAFT, board, land, kind } from './ferrymap.js';
-export { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, hash, noise, zone }; const t = a => a.map(v => v * T);
+import { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, POST, hash, noise, sdRect, sdSeg, zone } from './mapbase.js'; import * as Y from './ferrymap.js'; import * as Z from './postmap.js';
+export const FLOWS2 = Y.FLOWS, current = Y.current; export { ALTAR2, EXIT2, IN2, DOCK, ISLE, TICKET, WHEEL, ARENA2, BELLS, JAM, STAKES, BOOM, RAFT, board, land, kind } from './ferrymap.js'; export { ALTAR3, IN3, EXIT3, ARENA3, SIGS, DOCKS, GATE3, WINCH, OFFICE, HUT, land3, board3, at3 } from './postmap.js';
+export { T, MW, MH, CELL, GW, GH, CELLAR, FERRY, POST, hash, noise, zone }; const t = a => a.map(v => v * T);
 
 // ---------- 走得到的地方（其他都是樹林） ----------
 const OPEN = [[18, 67, 30, 82.5], [8, 54, 40, 72], [10, 42, 40, 60], [36, 50, 47.6, 55], [40, 29, 46, 47], [33, 39, 46, 47], [3, 27, 13, 49], [15, 19, 37, 46], [13, 3, 35, 21.5], [3, 9, 8, 30], [3, 9, 15, 13.5]].map(t);
@@ -38,8 +38,8 @@ const fenceCol = (x, y0, y1) => { for (let y = y0; y <= y1; y++) F.push({ x: x *
 fenceRow(13, 39, 38, [[22.6, 25.4]]); fenceRow(13, 35, 18.4, [[22.6, 25.4]]); fenceCol(13.2, 13.9, 17.9); fenceCol(34.8, 4, 17.9); fenceCol(13.2, 4, 9.4);
 for (const [a, b] of [[49, 51], [55, 57]]) fenceCol(COW[0] / T + .4, a, b);
 for (const [x, y] of [[19.6, 42.6], [20.5, 43.1], [28.6, 42.9], [29.5, 42.4]]) put('pump', x, y, 0, 0); put('crate', 22.6, 45, 13, 8); put('crate', 21.7, 45.3, 13, 8); put('crate', 25.9, 44.9, 13, 8); put('barrel', 27.2, 41.4, 12, 7); put('gate', 24, 38, 62, 5, { id: 'gate' }); put('gate', 24, 18.4, 62, 5, { id: 'arena' });
-const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2], FENCES = F;
-export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2];
+const FARM = [...P]; export const PROPS = [...P, ...Y.PROPS2, ...Z.PROPS3], FENCES = [...F, ...Z.FENCES3];
+export const FIRES = [{ id: 'start', x: 24 * T, y: 75.2 * T, n: '路口的火堆' }, { id: 'village', x: 28.4 * T, y: 51.8 * T, n: '農場的火堆' }, { id: 'mill', x: 39.6 * T, y: 39.5 * T, n: '風車下的火堆' }, { id: 'yard', x: 26.6 * T, y: 20.4 * T, n: '雞舍外的火堆' }, ...Y.FIRES2, ...Z.FIRES3];
 export const ALTAR = { x: 24 * T, y: 49 * T }, ARENA = { x0: 14 * T, y0: 7.8 * T, x1: 34.2 * T, y1: 17.8 * T }, HAY = [[18, 14.4], [30.4, 14.8], [29, 10.4]].map(([x, y]) => ({ x: x * T, y: y * T })), DOOR = { x: 24 * T, y: 38 * T }, TUB = [3.8 * T, 28 * T, 12.2 * T, 46 * T], HATCH = { x: 5.2 * T, y: 32.4 * T }, LADDER = { x: 56.8 * T, y: 47.3 * T }, EXIT = { x: 46.8 * T, y: 52.9 * T };
 
 // ---------- 擋路的格子 ----------
@@ -52,7 +52,7 @@ export function solids(open) { // open：已經打開的門
   for (const f of F) { rect(f.x - (f.l ? 8 : 3), f.y - 4, f.x + (f.r ? 8 : 3), f.y + 1); if (f.v) rect(f.x - 3, f.y - 16, f.x + 3, f.y); }
   if (!open.cow) rect(COW[0] - 22, COW[1] - 32, COW[0] + 20, COW[1] + 12);
   for (const f of FIRES) rect(f.x - 7, f.y - 6, f.x + 7, f.y + 3);
-  if (!open.lane) rect(12 * T, 9 * T, 13.4 * T, 14 * T); return Y.solids2(g, open);
+  if (!open.lane) rect(12 * T, 9 * T, 13.4 * T, 14 * T); return Z.solids3(Y.solids2(g, open), open);
 }
 // ---------- 敵人一開始站哪 ----------
 export const FOES = [
@@ -62,7 +62,7 @@ export const FOES = [
   ['crow', 41, 43], ['scare', 41, 38.4, 'mill'], ['crow', 44.4, 37.4, 'mill'], ['soot', 43, 36.6, 'mill'], ['soot', 42, 39, 'mill'],
   ['weasel', 30, 34], ['weasel', 19, 32.6], ['scare', 22, 31], ['crow', 28, 30], ['pump', 18, 28], ['soot', 24, 27.4], ['soot', 26, 28.4], ['weasel', 33, 27], ['weasel', 21, 23.6], ['pump', 32, 23], ['soot', 29, 22.6],
   ['soot', 5.4, 24], ['weasel', 7.4, 17], ['pump', 6, 12],
-  ['lurk', 56, 53.4, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g, z: x >= 50 ? 1 : 0 })).concat(Y.FOES2);
+  ['lurk', 56, 53.4, 'cellar'], ['lurk', 63, 50, 'cellar'], ['lurk', 60, 53, 'cellar'], ['lurk', 57, 37, 'cellar'], ['lurk', 63, 37, 'cellar'], ['scare', 60, 36, 'cellar']].map(([k, x, y, g]) => ({ k, x: x * T, y: y * T, g, z: x >= 50 ? 1 : 0 })).concat(Y.FOES2, Z.FOES3);
 export const CHICKS = [{ x: 12.4 * T, y: 68.6 * T }, { x: 64.6 * T, y: 52.2 * T }, { x: 4.9 * T, y: 11.4 * T }];
 // 裝飾用的樹、草、花（沒有碰撞，或在樹林裡）
 export function decor() {
@@ -75,7 +75,7 @@ export function decor() {
     const a = x + hash(x, y + 1) * 9, b = y + hash(x + 1, y) * 8; if (edge(a, b) > -4 || road(a, b) < 3 || inField(a, b)) continue; const h = hash(x + 5, y); if (b < 18 * T && b > 7 * T && a > 13 * T && a < 35 * T) { if (h < .05) D.push({ n: 'feather', x: a | 0, y: b | 0, flat: 1 }); continue; }
     if (h < .2) D.push({ n: 'tuft', x: a | 0, y: b | 0 }); else if (h < .28) D.push({ n: 'flower' + (hash(x, y + 9) * 4 | 0), x: a | 0, y: b | 0, fl: 1 });
   }
-  return D.concat(Y.decor2());
+  return D.concat(Y.decor2(), Z.decor3());
 }
 let crop = null;
 export function wheat() {

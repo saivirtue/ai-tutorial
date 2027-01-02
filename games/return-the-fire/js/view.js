@@ -1,5 +1,5 @@
 // 畫面：先把「第幾號色」畫到小張的圖，最後一步才決定每一格是灰色、火光色還是彩色
-import * as M from './map.js'; import { W as AW, H as AH, F, PAL, RAMP, TONES, D } from '../assets/atlas.js'; import { ground, ferryGround } from './ground.js'; import { strips } from './ferryground.js';
+import * as M from './map.js'; import { W as AW, H as AH, F, PAL, RAMP, TONES, D } from '../assets/atlas.js'; import { ground, ferryGround, postGround } from './ground.js'; import { strips } from './ferryground.js'; import { planks } from './postground.js';
 const { T, MW, MH } = M; export const I = (r, t) => RAMP[r] * TONES + t + 1;
 // 第一趟：把圖貼進「色號」畫布。位置可以停在半格上，捲動才不會一跳一跳
 const V1 = `#version 300 es
@@ -63,12 +63,14 @@ const tex = (w, h, f, d, ch = gl.RED) => { const t = gl.createTexture(); gl.bind
 export let atlas = null, floor = null, tall = null; const rgb = [0, 1, 2].map(r => Uint8Array.from({ length: 1024 }, (_, i) => i % 4 === 3 ? 255 : parseInt(PAL[r].substr((i >> 2) * 6 + (i % 4) * 2, 2), 16)));
 export async function init(canvas) {
   cv = canvas; const b = new Uint8Array(await (await fetch(new URL('../assets/atlas.bin' + new URL(import.meta.url).search, import.meta.url))).arrayBuffer()); atlas = new Uint8Array(AW * AH); let o = 0; for (let i = 0; i < b.length; i += 2) { atlas.fill(b[i + 1], o, o + b[i]); o += b[i]; }
-  tall = new Uint8Array(GWt * GHt); floor = ground(tall); setup(); more = ferryGround(floor, GWt, GHt, tall); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { fb = ft = mt = mb = b0 = null; setup(); size(); });
+  tall = new Uint8Array(GWt * GHt); floor = ground(tall); setup(); more = { 2: ferryGround(floor, GWt, GHt, tall), 3: postGround(floor, GWt, GHt, tall) }; cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { fb = ft = mt = mb = b0 = null; setup(); size(); });
 }
-const GWt = MW * D, GHt = MH * D; let more = null;
-// 渡口的地面比較慢，玩家還在農場的時候分小段先畫好；已經在渡口就一次畫完
-export function floorMore(all) { if (!more) return; const t = performance.now(); let d; do d = more.next(); while (!d.done && (all || performance.now() - t < 5)); if (!d.done) return; more = null; const x = M.FERRY * D | 0, w = GWt - x; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, GWt); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); for (const [t, a] of [[gt, floor], [hT, tall]]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, 0, w, GHt, gl.RED, gl.UNSIGNED_BYTE, a); } gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); dn = -1; }
-let dn = -1; export function bridge(down) { const s = strips[+!!down]; if (more || !s || dn === +!!down) return; dn = +!!down; gl.bindTexture(gl.TEXTURE_2D, gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, s.w, s.h, gl.RED, gl.UNSIGNED_BYTE, s.a); }
+const GWt = MW * D, GHt = MH * D; let more = {};
+// 渡口、郵站的地面比較慢，玩家還沒走到的時候分小段先畫好；已經在那裡就一次畫完
+function upload(x0, x1) { const x = x0 * D | 0, w = (x1 * D | 0) - x; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, GWt); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); for (const [t, a] of [[gt, floor], [hT, tall]]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, 0, w, GHt, gl.RED, gl.UNSIGNED_BYTE, a); } gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); dn = -1; pk = ''; }
+export function floorMore(z) { const t = performance.now(); for (const k of z === 3 ? [3, 2] : [2, 3]) { const g = more[k]; if (!g) continue; let d; do d = g.next(); while (!d.done && (k === z || performance.now() - t < 5)); if (!d.done) return; more[k] = null; upload(...(k === 2 ? [M.FERRY, M.POST] : [M.POST, MW])); } }
+let pk = ''; export function plank(made) { const k = `${+!!made.winch}${+!!made.way3}`; if (more[3] || pk === k) return; pk = k; gl.bindTexture(gl.TEXTURE_2D, gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); for (const s of planks) gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, s.w, s.h, gl.RED, gl.UNSIGNED_BYTE, s.a[+!!made[s.k]]); }
+let dn = -1; export function bridge(down) { const s = strips[+!!down]; if (more[2] || !s || dn === +!!down) return; dn = +!!down; gl.bindTexture(gl.TEXTURE_2D, gt); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, s.w, s.h, gl.RED, gl.UNSIGNED_BYTE, s.a); }
 function setup() {
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl2');
   P1 = prog(V1, F1, 'a'); PT = prog(V1, FT, 't'); PG = prog(V1, FG, 'g'); PM = prog(V2, FM, 'm'); P2 = prog(V2, F2, 'z'); PE = prog(V2, FE, 'e'); PB = prog(V2, FB, 'b');
@@ -104,6 +106,8 @@ function lean(c, ux, uy, k, s) { // 把整張圖的剪影放倒在地上，腳�
 function casts() { for (let i = 0; i < NC; i++) { const c = CA[i]; const h = c.q[3] / D; if (c.sun) { lean(c, .86, .5, h < 34 ? 1.25 : .8, 92); continue; } if (c.q[2] > 84) continue; for (let j = 0; j < LI.length; j += 4) { const dx = c.x - LI[j], dy = (c.y - LI[j + 1]) * 1.25, r = LI[j + 2], d = Math.hypot(dx, dy); if (d < 9 || d > r) continue; const m = 1 - d / r; lean(c, dx / d, dy / d, Math.min(1.1, .35 + d / 62) * Math.min(1, 42 / h), 66 + Math.min(1, m * 3) * 34); } } }
 const box = (x, y, w, h, i, c) => { const e = ent(TOP, NT++); e.q = null; e.i = i; e.x = x; e.y = y; e.z = 0; e.w = w; e.h = h; e.c = c; e.s = 0; };
 export const dot = (x, y, i, s = 1, z = 0, c = 0) => { const w = (s + 1) / D; box(x - w / 2, y - z - w / 2, w, w, i, c); };
+// 貼在地上的一條橫線（雲、影子用）
+export const strip = (x, y, w, i) => { if (N >= 8990) return; const e = ent(POOL, N); e.q = null; e.i = i; e.x = x; e.y = y; e.z = 0; e.w = w; e.h = 2 / D; e.c = 0; e.s = 0; e.f = 0; order(y, -60); };
 export const bar = (x, y, w, k) => { const e = 1 / D; box(x - e, y - e, w + 2 * e, 2 + 2 * e, I('ink', 0), 1); box(x, y, w, 2, I('ink', 2), 1); if (k > 0) box(x, y, Math.max(e, w * k), 2, I('fire', 2), 0); };
 const on = (x, y, m = 60) => x > cx - m && x < cx + view.w + m && y > cy - m && y < cy + view.h + m; export const seen = on;
 // 預警：邊緣和填滿的部分分開
@@ -111,7 +115,7 @@ export function tele(t) { const a = Math.min(1, t.a || 0), R = (t.t === 'l' ? t.
 export const ring = (x, y, r, w, s = 120, sq = .87) => { TE.push({ R: r + 2, A: [x, y, r, w], B: [3, sq, 0, 0], C: [s, s] }); };
 export function begin() {
   N = NT = NC = 0; LI.length = SH.length = TE.length = 0; HD.fill(-1); const v = view; Q = D * v.k; VH = th / D; const sh = v.shake; cx = v.x - v.w / 2 + (Math.random() - .5) * sh; cy = v.y - v.h * .5 + (Math.random() - .5) * sh;
-  const lim = M.zone(v.x) === 2 ? [M.FERRY + 8, MW - 6] : M.zone(v.x) ? [M.CELLAR, M.FERRY - 16] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); else cx = (lim[0] + lim[1] - v.w) / 2; cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
+  const lim = M.zone(v.x) === 3 ? [M.POST + 2, MW - 2] : M.zone(v.x) === 2 ? [M.FERRY + 8, M.POST - 6] : M.zone(v.x) ? [M.CELLAR, M.FERRY - 16] : [0, M.CELLAR - 24]; if (v.w < lim[1] - lim[0]) cx = Math.max(lim[0], Math.min(lim[1] - v.w, cx)); else cx = (lim[0] + lim[1] - v.w) / 2; cy = Math.max(0, Math.min(MH - v.h, cy)); cx = sn(cx); cy = sn(cy); v.cx = cx; v.cy = cy;
 }
 function emit(s) { if (!s.q) { if (s.i) { const x = F.pal[0] + s.i + .5, y = F.pal[1] + .5; quad(sn(s.x), sn(s.y), s.w, s.h, x, y, x, y, s.s / 255, s.c); } return; } const q = s.q, x = (s.r ? st(s.x) : sn(s.x)) - Math.round(s.f ? q[2] - q[4] : q[4]) / D, y = (s.r ? st(s.y - s.z) : sn(s.y - s.z)) - Math.round(q[5]) / D; quad(x, y, q[2] / D, q[3] / D, s.f ? q[0] + q[2] : q[0], q[1], s.f ? q[0] : q[0] + q[2], q[1] + q[3], s.s / 255, s.c); }
 export function end(me) {

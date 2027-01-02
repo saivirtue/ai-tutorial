@@ -37,10 +37,12 @@ R = {
  'fire':   '#a3261d #e2541f #ff9a2e #ffd451 #fff7c9',   # 火：永遠是彩色
  'glow':   '#7a2b1c #c4571f #ffb03c #ffe27a #fffbe0',
  'eye':    '#120d16 #120d16 #2a2030 #ffffff #ffffff',
+ 'sky':    '#4a69a6 #6689c0 #93a9d2 #e0c8cc #fff0da',   # 腳下的雲海：暗的時候幾乎看不見，亮了才是早晨
 }
 NAMES = list(R); RAMP = {k: i for i, k in enumerate(NAMES)}; LIT = {'fire', 'glow'}
 hx = lambda h: np.array([int(h[i:i+2], 16) for i in (1, 3, 5)], float)
 lum = lambda c: (c @ [.299, .587, .114])/255
+DIM = {'sky': ('#14161e #1b1d28 #252833 #4a4f5b #828791', '#2a141a #2a141a #47201f #c86c31 #fcc067')}
 GRAY = [hx(c) for c in '#0e0f16 #181a23 #252833 #353945 #4a4f5b #646975 #828791 #a3a7ad #c6c9cb'.split()]
 EMB = [hx(c) for c in '#160d14 #2a141a #47201f #6e3222 #9a4b28 #c86c31 #ea9644 #fcc067 #ffe6a2'.split()]
 def pick(tab, v): return tab[int(np.clip(round(v*(len(tab)-1)), 0, len(tab)-1))]
@@ -51,4 +53,5 @@ def table():
         for t, h in enumerate(row.split()):
             c = hx(h); v = lum(c); i = RAMP[n]*TONES+t+1; g = v**.86*.93+(.05 if n == 'dirt' and t else 0)   # 路比草地亮一點，才看得出往哪走
             T[0, i] = c if n in LIT else pick(GRAY, g); T[1, i] = c if n in LIT else pick(EMB, min(1, v**.85*1.02)); T[2, i] = c
+            if n in DIM: T[0, i], T[1, i] = (hx(DIM[n][k].split()[t]) for k in (0, 1))
     return T
