@@ -39,6 +39,23 @@ export const UPGRADE = {
 };
 export const UP_COST = { wood: 40, iron: 20 }, UP_T = 10, MEND_R = 9;
 export const up = (s, k) => s.up === k && s.busy <= 0; // 這座有這個升級，而且蓋好了
+// ---- 兵種進化：佔住鐵礦、蓋鐵匠鋪，就能讓一種兵進化。一座鐵礦撐一種，鐵礦丟了，最晚進化的那種先變回原樣，搶回來就恢復 ----
+export const EVO_COST = 200, EVO_AGE = 1, EVO = {
+  shield: { tall: { n: '大盾', d: '塔射過來只痛一半' }, spike: { n: '刺盾', d: '靠近打他們的人，自己也會痛' } },
+  bow: { fire: { n: '火箭', d: '站遠一點就能滅火，也滅得更快' }, multi: { n: '連弩', d: '一次射兩隊敵人' } },
+  axe: { ram: { n: '破城槌', d: '拆牆快一倍，滅火也快一倍' }, whirl: { n: '雙刃斧', d: '一斧砍下去，旁邊的敵人也會痛' } },
+};
+const TALL = .5, SPIKE = .3, FIRE_R = 7.5, FIRE_Q = 6, MULTI = .5, RAM_Q = 8, WHIRL = .35, WHIRL_R = 3.5;
+export const isMine = s => s.type === 'forge' && s.land === 'iron';
+export const mines = (S, own) => S.sites.filter(s => s.own === own && isMine(s) && s.linked && s.fire > 0 && (s.busy <= 0 || s.up)).length; // 升級風箱時照樣撐著
+const evoL = (S, own) => S.side[own].evo || [];
+export const evoOf = (S, own, k) => { const L = evoL(S, own), i = L.findIndex(e => e.k === k); return i < 0 ? null : { ...L[i], on: i < mines(S, own) }; }; // on＝鐵礦還撐得住，有效果
+export const canEvolve = (S, own, k) => { const p = S.side[own]; return Object.hasOwn(EVO, k) && !evoL(S, own).some(e => e.k === k) && p.age >= EVO_AGE && p.iron >= EVO_COST && mines(S, own) > evoL(S, own).length; };
+export function evolve(S, own, k, o) { if (!canEvolve(S, own, k) || !Object.hasOwn(EVO[k], o)) return false; const p = S.side[own]; p.iron -= EVO_COST; (p.evo ||= []).push({ k, o }); form(S); say(S, 'evolve', { own, k, o }); return true; }
+// 每一步先算好兩邊現在有效的進化，打架和畫面都看這個。S.form[own] = { shield: 'tall', … }
+function form(S) { const was = S.form; S.form = [0, 1].map(own => Object.fromEntries(evoL(S, own).slice(0, mines(S, own)).map(e => [e.k, e.o]))); return was; }
+export const look = (S, q) => S.form?.[q.own]?.[q.k] || q.k; // 這一隊現在的樣子：原本的兵種，或進化後的代號
+const evo = (S, q, o) => S.form?.[q.own]?.[q.k] === o;
 export const POST_MAX = 2, CRYPT_R = 24, CRYPT_CD = 20, CAMP_R = 9;
 // 大燈塔：由瞭望塔改建，點亮後守住一段時間就贏
 export const BEACON = { n: '大燈塔', wood: 110, iron: 110, ember: 60, age: 2, time: 25, hold: 170 };
@@ -319,6 +336,7 @@ function walk(S, q, g, sp, dt) { // 隊伍走路：遇到對方的牆會繞，�
 const trailing = (S, q, s) => { if (!q.tail || s.own !== 1 - q.own) return false; const L = S.squads.filter(o => q.tail.includes(o.id) && o.own === q.own && o.hp > 0 && !o.rest && o.to.site === s.id); if (!L.length) return false; const d = Math.min(...L.map(o => dist(o, s))); return d > 9 && dist(q, s) < d + 5; };
 export function step(S, dt) {
   if (S.over) return; S.t += dt;
+  const before = form(S); if (before) for (const own of [0, 1]) for (const { k, o } of evoL(S, own)) if (!before[own][k] !== !S.form[own][k]) say(S, 'evoturn', { own, k, o, on: !!S.form[own][k] });
   const c = S.cyc;
   // --- 日夜 ---
   if (!c.night && !c.warned && S.t > c.next - WARN) { c.warned = true; say(S, 'dusk'); }
@@ -361,7 +379,7 @@ export function step(S, dt) {
     if (shoot && power(S, 1 - s.own, 'bone')) shoot[1] *= 0.6;
     if (shoot && (s.cd -= dt) <= 0) {
       const t = [...S.squads, ...S.shadows, ...S.workers].filter(e => e.own !== s.own && dist(e, s) < shoot[1]).sort((a, b) => (a.k === 'snuff') - (b.k === 'snuff') || dist(a, s) - dist(b, s))[0]; // 前排擋火：射程內有別人就先打別人，最後才打熄火隊
-      s.cd = 1; if (t) { hit(S, t, shoot[0]); S.shots.push({ x: s.x, z: s.z, y: 4.5, id: t.id, own: s.own }); }
+      s.cd = 1; if (t) { hit(S, t, shoot[0] * (evo(S, t, 'tall') ? TALL : 1)); S.shots.push({ x: s.x, z: s.z, y: 4.5, id: t.id, own: s.own }); }
     }
     if (s.fire <= 0) {
       dirty = true; const own = s.own, by = 1 - own; say(S, 'out', { own, id: s.id, type: s.type, dark: !!s.dark }); S.side[own].stat.out++; if (S.fac[by] === 'orc' && !s.dark && S.t - s.hurt < 5) { const p = S.side[by]; p.wood += 50; p.iron += 50; p.ember += 10; say(S, 'loot2', { own: by, id: s.id }); } s.dark = false;
@@ -417,7 +435,7 @@ export function step(S, dt) {
       if (nd <= rg) attack(S, q, near); else walk(S, q, near, U.speed * (q.own === 1 || S.pvp ? 1 : 1.05), dt); continue;
     }
     // 一般隊伍到了敵人的據點、旁邊沒有敵人要打，就動手滅火，比熄火隊慢
-    if (!U.quench && q.to.site) { const s = site(S, q.to.site); if (s.own === 1 - q.own && s.fire > 0 && (dist(q, s) < 5.5 || dist(q, s) < 7.5 && q.mode === 'hold') && !(S.walls.length && parted(S, q, s))) { s.fire -= ANY * ward(S, s) * dt * (0.4 + 0.6 * q.hp / q.max); if (S.t - s.hurt > 6) say(S, 'quench', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.act = 'hit'; q.face = Math.atan2(s.x - q.x, s.z - q.z); q.mode = 'hold'; continue; } }
+    if (!U.quench && q.to.site) { const s = site(S, q.to.site); if (s.own === 1 - q.own && s.fire > 0 && (dist(q, s) < (evo(S, q, 'fire') ? FIRE_R : 5.5) || dist(q, s) < 7.5 && q.mode === 'hold') && !(S.walls.length && parted(S, q, s))) { s.fire -= (evo(S, q, 'fire') ? FIRE_Q : evo(S, q, 'ram') ? RAM_Q : ANY) * ward(S, s) * dt * (0.4 + 0.6 * q.hp / q.max); if (S.t - s.hurt > 6) say(S, 'quench', { own: s.own, id: s.id }); s.hurt = S.t; s.dark = false; q.act = 'hit'; q.face = Math.atan2(s.x - q.x, s.z - q.z); q.mode = 'hold'; continue; } }
     if (q.to.wall) { const w = S.walls.find(w => w.id === q.to.wall); if (w && w.own !== q.own && gd < Math.min(U.range, 5)) { hitWall(S, q, w, has(S, q.own, 'temper') ? 1.25 : 1); continue; } }
     if (tr === 'kind' && q.mode === 'hold' && q.obey <= 0) { // 去幫附近被打的隊友
       const f = S.squads.find(o => o.own === q.own && o !== q && S.t - (o.hurt ?? -9) < 1.5 && dist(o, q) < 15 && dist(o, q) > 5 && !(post && dist(o, g) > 9) && !blocked(o, q));
@@ -477,5 +495,9 @@ function attack(S, q, t) {
   const U = UNIT[q.k], p = S.side[q.own]; let d = U.dps * (0.5 + 0.5 * q.hp / q.max) * (has(S, q.own, 'temper') ? 1.25 : 1) * (q.trait === 'hot' ? 1.12 : 1) * (S.fac[q.own] === 'orc' && inLight(S, 1 - q.own, q) ? 1.2 : 1) * (1 + 0.06 * p.age) * (onStones(q) ? STONE.dmg : 1);
   if (t.k) d *= U.beats === t.k ? 1.75 : UNIT[t.k].beats === q.k ? 0.65 : 1;
   if (q.k === 'horc') { for (const o of [...S.squads, ...S.shadows]) if (o !== t && o.own !== q.own && o.hp > 0 && dist(o, t) < 4) hit(S, o, d * 0.35, q); say(S, 'smash', { own: q.own, x: t.x, z: t.z }); }
-  hit(S, t, d, q); if (q.k === 'bow') S.shots.push({ from: q.id, x: q.x, z: q.z, y: 1.3, id: t.id, own: q.own });
+  const shot = o => S.shots.push({ from: q.id, x: q.x, z: q.z, y: 1.3, id: o.id, own: q.own, ...(evo(S, q, 'fire') ? { hot: 1 } : {}) });
+  if (evo(S, q, 'whirl')) for (const o of [...S.squads, ...S.shadows]) if (o !== t && o.own !== q.own && o.hp > 0 && dist(o, t) < WHIRL_R) hit(S, o, d * WHIRL, q);
+  if (evo(S, q, 'multi')) { const o = S.squads.filter(o => o !== t && o.own !== q.own && o.hp > 0 && dist(o, q) < U.range + 1).sort((a, b) => dist(a, q) - dist(b, q))[0]; if (o) { hit(S, o, d * MULTI, q); shot(o); } }
+  if (t.k && q.k !== 'bow' && evo(S, t, 'spike')) hit(S, q, d * SPIKE, t);
+  hit(S, t, d, q); if (q.k === 'bow') shot(t);
 }

@@ -67,5 +67,5 @@ export function nav(S, q, g) {
   while (n.L.length > 1 && R.dist(q, n.L[0]) < (open(q, n.L[1]) ? 1.6 : .4)) n.L.shift();
   const p = n.L[0], w = B.length && parted(S, q, p); if (w && closest(w, q).d < Math.min(R.UNIT[q.k].range, 5)) return { p, w }; return { p };
 }
-export function hitWall(S, q, w, temper) { const c = closest(w, q); q.act = 'hit'; q.foe = 0; q.face = Math.atan2(c.x - q.x, c.z - q.z); if (q.cd > 0) return; q.cd = 1; if (S.t - w.hurt > 6) S.ev.push({ t: 'ram', at: S.t, own: w.own, id: w.site, x: c.x, z: c.z }); w.hurt = S.t; w.hp -= might(q) * temper; q.ram = S.t; if (w.hp <= 0) S.side[q.own].stat.wall = (S.side[q.own].stat.wall || 0) + 1; }
+export function hitWall(S, q, w, temper) { const c = closest(w, q); q.act = 'hit'; q.foe = 0; q.face = Math.atan2(c.x - q.x, c.z - q.z); if (q.cd > 0) return; q.cd = 1; if (S.t - w.hurt > 6) S.ev.push({ t: 'ram', at: S.t, own: w.own, id: w.site, x: c.x, z: c.z }); w.hurt = S.t; w.hp -= might(q) * temper * (S.form?.[q.own]?.[q.k] === 'ram' ? 2 : 1); q.ram = S.t; if (w.hp <= 0) S.side[q.own].stat.wall = (S.side[q.own].stat.wall || 0) + 1; }
 export const detour = (S, q, g) => { const B = stops(S, q.own); return blocked(q, g) || (B.length && parted(S, q, g)) ? route(S, q, g, B).cost - R.dist(q, g) : 0; };
