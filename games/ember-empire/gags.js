@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.bundle.js';
 import { propMat, item } from './folk.js';
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = Math.random, X = V3(1), Y = V3(0, 1), Z = V3(0, 0, 1), MAX = 40, CY = .5; // CY＝頭的中心比脖子高多少
-const STACK = [['pot', 'pail', 'hen'], ['pail', 'hen'], ['pot', 'pail'], ['hen', 'pot']], TALL = { pot: .5, pail: .44, hen: .7 }, BROW = { shield: .5, bow: .48, axe: .5, snuff: .5, work: .48, horc: .97 }; // 三次勝利疊三樣；BROW＝鍋子放在頭的多高
+const STACK = [['pot', 'pail', 'hen'], ['pail', 'hen'], ['pot', 'pail'], ['hen', 'pot']], TALL = { pot: .5, pail: .44, hen: .7 }, BROW = { shield: .5, bow: .48, axe: .5, snuff: .5, work: .48, horc: 1.12 }; // 三次勝利疊三樣；BROW＝鍋子放在頭的多高
 const hats = (q, i) => { const n = Math.min(3, q.kills || 0); return q.k === 'horc' ? n === 3 ? ['hen'] : [] : STACK[i % 4].slice(0, i ? Math.min(n, 2) : n); };
 
 export class Gags {

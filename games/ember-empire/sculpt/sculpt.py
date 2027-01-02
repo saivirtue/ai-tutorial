@@ -1,5 +1,5 @@
 """python sculpt.py orc shield [輸出資料夾]　需要：pip install bpy scikit-image pillow
-族：orc、bone；兵種：shield bow axe snuff work hero。沒寫兵種就全部做。一隻約一分鐘。"""
+族：orc、bone；兵種：shield bow axe snuff work hero。沒寫兵種就全部做。頭目由 boss.py 做，這裡的 hero 只提供武器和旗子。一隻約一分鐘。"""
 import sys, numpy as np
 from clay import *
 BONES = ['hips', 'spine', 'chest', 'head', 'upperarml', 'lowerarml', 'handl', 'upperarmr', 'lowerarmr', 'handr', 'upperlegl', 'lowerlegl', 'footl', 'upperlegr', 'lowerlegr', 'footr', 'hold', 'off']
@@ -251,5 +251,5 @@ def bone(job):
     if job == 'shield': out.append(part('off', shield(False), .0095, 480))
     return out
 if __name__ == '__main__':
-    f = sys.argv[1]; jobs = [sys.argv[2]] if len(sys.argv) > 2 and sys.argv[2] in JOBS else JOBS; out = sys.argv[-1] if '/' in sys.argv[-1] else '../assets'
+    f = sys.argv[1]; jobs = [sys.argv[2]] if len(sys.argv) > 2 and sys.argv[2] in JOBS[:-1] else JOBS[:-1]; out = sys.argv[-1] if '/' in sys.argv[-1] else '../assets'
     for j in jobs: build(f'{out}/s_{j}{f}.glb', {'orc': orc, 'bone': bone}[f](j), BONES)
