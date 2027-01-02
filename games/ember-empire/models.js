@@ -68,6 +68,9 @@ const make = {
     flag(b, P, -2.5, -3.2, 5, .3); flag(b, P, 2.2, -3.4, 5, .1); if (own === 1) bones(b, P, 7, 4.7); if (own === 2) stakes(b, P, 14, 5);
     for (let i = 0; i < 4; i++) b.box(1.5 - i * .1, .22, .5, P.stone, 0, .12 + i * .24, 4.6 - i * .5, 0, 0, 0, { j: .03 }); // 台階
   },
+  // 大篝火燒旺以後長成王城。n＝朝北（自己這邊），s＝朝南（對方那邊）：出兵的那一面留空，房子都蓋在背面
+  home1n(b, P, own) { make.home(b, P, own); city(b, P, own, 1, 1); }, home2n(b, P, own) { make.home(b, P, own); city(b, P, own, 2, 1); },
+  home1s(b, P, own) { make.home(b, P, own); city(b, P, own, 1, -1); }, home2s(b, P, own) { make.home(b, P, own); city(b, P, own, 2, -1); },
   lumber(b, P) { // 伐木場：小木屋、鋸木架、木柴堆
     hearth(b, P);
     for (let i = 0; i < 5; i++) { b.log(.17, 2.7, P, -2.3, .2 + i * .33, -1.7, 0, 0, Math.PI / 2).log(.17, 2.7, P, -2.3, .2 + i * .33, -3.5, 0, 0, Math.PI / 2).log(.17, 1.9, P, -3.6, .36 + i * .33, -2.6, Math.PI / 2).log(.17, 1.9, P, -1, .36 + i * .33, -2.6, Math.PI / 2); }
@@ -211,6 +214,31 @@ const extra = {
     b.cyl(.1, 1.7, 1, 8, P.roof, 0, 9.3, -2.7).cyl(.9, .5, .5, 8, P.metal, 0, 7.5, -2.7); for (const s of [-1, 1]) b.box(.1, 1.7, 1.5, 0xfff0b8, s * 1.05, 8, -2.7, 0, 0, 0, { glow: .9 });
   },
 };
+function roof(b, P, w, h, d, x, y, z, ry) { // 簡單的斜屋頂：兩片板加一根屋脊
+  const a = Math.atan2(h, d / 2), L = Math.hypot(h, d / 2) + .15, M = new THREE.Matrix4().makeRotationY(ry);
+  for (const s of [-1, 1]) { const p = new THREE.Vector3(0, h / 2 + .05, s * d / 4 * 1.05).applyMatrix4(M), e = new THREE.Euler().setFromRotationMatrix(M.clone().multiply(new THREE.Matrix4().makeRotationX(s * a))); b.box(w, .12, L, s > 0 ? P.roof : P.roof2, x + p.x, y + p.y, z + p.z, e.x, e.y, e.z, { j: .03 }); }
+  b.cyl(.08, .08, w * 1.06, 5, P.dark, x, y + h + .08, z, 0, ry, Math.PI / 2);
+}
+function house(b, P, own, x, z, ry, s = 1) { // 小屋
+  const c = Math.cos(ry), n = Math.sin(ry), at = (dx, dz) => [x + dx * c + dz * n, z - dx * n + dz * c];
+  if (own === 2) { b.cyl(.1 * s, 1.15 * s, 1.9 * s, 7, P.light, x, .95 * s, z, 0, ry, 0, { j: .06 }); const [a, d] = at(0, .95 * s); b.box(.5 * s, .8 * s, .12, P.dark, a, .4 * s, d, -.3, ry, 0).cyl(.05, .05, .7, 4, P.wood, x, 2 * s, z); return; }
+  b.box(1.7 * s, 1.05 * s, 1.35 * s, own ? P.stone : P.light, x, .52 * s, z, 0, ry, 0, { j: .03 }); roof(b, P, 2 * s, .95 * s, 1.75 * s, x, 1.02 * s, z, ry);
+  const [a, d] = at(-.35 * s, .7 * s), [e, f] = at(.42 * s, .7 * s); b.box(.38 * s, .7 * s, .08, P.dark, a, .35 * s, d, 0, ry, 0).box(.34 * s, .34 * s, .08, own ? 0x8dffa8 : 0xffc070, e, .6 * s, f, 0, ry, 0, { glow: 1.2 });
+}
+function turret(b, P, own, x, z, h, r, top) { // 城樓
+  if (own === 2) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; b.cyl(.2, .26, h, 5, i % 2 ? P.wood : P.dark, x + Math.cos(a) * r * .7, h / 2, z + Math.sin(a) * r * .7, 0, 0, 0, { j: .05 }).cyl(0, .2, .7, 5, P.trim, x + Math.cos(a) * r * .7, h + .3, z + Math.sin(a) * r * .7); } b.box(r * 2.2, .22, r * 2.2, P.light, x, h * .8, z, 0, .3, 0); b.cyl(0, r * 1.3, 1.5, 6, P.cloth, x, h + 1.3, z, 0, 0, 0, { j: .05 }); }
+  else { b.cyl(r * 1.12, r * 1.3, .7, 8, P.stone2, x, .35, z, 0, 0, 0, { j: .05 }).cyl(r * .88, r, h, 8, P.stone, x, h / 2, z, 0, 0, 0, { j: .05 }).cyl(r * 1.18, r * .95, .45, 8, P.stone2, x, h, z);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + .39; b.box(.34, .45, .3, P.stone, x + Math.cos(a) * r * 1.05, h + .42, z + Math.sin(a) * r * 1.05, 0, -a, 0); }
+    b.cyl(0, r * 1.02, own ? 2.6 : 1.9, 8, top || P.roof, x, h + (own ? 1.5 : 1.2), z, 0, .2, 0, { j: .03 }).box(.26, .5, .1, own ? 0x8dffa8 : 0xffc870, x, h * .66, z + r * .95, 0, 0, 0, { glow: 1.3 }); }
+  b.cyl(.04, .05, 1.5, 4, P.trim, x, h + 2.8, z).box(.95, .5, .05, P.cloth, x + .48, h + 3.2, z, 0, .2, 0, { j: .04 });
+}
+function city(b, P, own, n, f) { // 第二階有城樓和矮牆，第三階城樓更高、旗子更多、多一圈房子。f＝1 背面在南邊、-1 背面在北邊；靠鏡頭的城樓矮一點，才不會擋住火
+  const h = n > 1 ? 4.6 : 3.2; for (const x of [-5, 5]) for (const z of [3.3, -3.3]) turret(b, P, own, x, z, z > 0 ? h * .72 : h, n > 1 ? 1.15 : .95);
+  const wall = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0), m = Math.round(L); for (let i = 0; i < m; i++) { const k = (i + .5) / m, x = x0 + (x1 - x0) * k, z = z0 + (z1 - z0) * k; if (own === 2) b.cyl(.2, .26, 1.7, 5, i % 2 ? P.wood : P.dark, x, .85, z, 0, 0, 0, { j: .05 }).cyl(0, .2, .5, 5, P.light, x, 1.9, z); else b.box(L / m * 1.03, 1.35, .6, i % 2 ? P.stone : P.stone2, x, .67, z, 0, ry, 0, { j: .05 }).box(L / m * .5, .4, .64, P.stone, x, 1.5, z, 0, ry, 0); } };
+  wall(-5, 2.2, -5, -2.2); wall(5, 2.2, 5, -2.2); for (const s of [-1, 1]) wall(4 * s, 3.9 * f, 1.5 * s, 4.9 * f);
+  const H = [[7.2, -.6, .3, .8], [7.6, 3.6, -.5, 1], ...(n > 1 ? [[4, 7, -.2, 1.1], [9.8, 5.2, .2, 1], [6.9, 6.6, .4, .85]] : [])]; for (const [x, z, r, k] of H) for (const s of [-1, 1]) house(b, P, own, x * s, z * f, r * s, k);
+  if (n > 1) for (const x of [-2.9, 2.9]) b.box(.9, 2.6, .08, P.cloth, x, 2.1, -3.9, 0, 0, 0, { j: .03 }).box(.9, .3, .1, P.cloth2, x, 1, -3.88).cyl(.06, .06, 3.8, 5, P.trim, x, 1.9, -3.98);
+}
 const cache = {};
 export function model(kind, own = 0) { const k = kind + own; if (!cache[k]) { const [base, up] = kind.split('+'); seed = 11 + base.length * 97 + base.charCodeAt(0) * 31 + own; const b = new B(); make[base](b, PAL[own], own); if (up) extra[up](b, PAL[own]); cache[k] = b.geo(); } return cache[k]; }
 // 給大量重複擺放的小東西（樹、石頭、草）
@@ -224,6 +252,8 @@ export function prop(kind, i = 0) {
   if (kind === 'relic') { b.cyl(.55, .4, .3, 7, 0xb48a48, 0, .15, 0).cyl(.12, .12, .5, 6, 0xb48a48, 0, .5, 0).cyl(.55, .22, .4, 8, 0xd9b36a, 0, .9, 0).rock(.34, 0xffd890, 0, 1.25, 0, { glow: 1.6, d: 1 }); }
   if (kind === 'ember') { for (let q = 0; q < 5; q++) b.rock(rr(.12, .22), 0xff7a2a, rr(-.35, .35), .14, rr(-.35, .35), { glow: 1.3 }); }
   if (kind === 'white') { b.cyl(.05, .06, 2.4, 5, 0x6a4a30, 0, 1.2, 0).box(.95, .7, .05, 0xf4ecdc, .5, 2, 0, 0, .15, .06, { j: .04 }); }
+  if (kind === 'hut') house(b, PAL[i], i, 0, 0, 0, .95);
+  if (kind === 'slab') b.add(new THREE.PlaneGeometry(.92, .62).rotateX(-Math.PI / 2), 0xe0d0b6, 0, .07, 0, 0, 0, 0, { flat: 1 }); // 石板只畫上面那一面
   if (kind === 'torch') b.cyl(.05, .07, 1.1, 5, 0x6a4a30, 0, .55, 0).cyl(.12, .08, .2, 6, 0x3a2c24, 0, 1.1, 0);
   return cache[k] = b.geo();
 }
