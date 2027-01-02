@@ -6,8 +6,8 @@ import { assign, stance } from './auto.js';
 const $ = id => document.getElementById(id), SEND = .1, REST = 15000, LONG = 15000, KEEP = 'ember-duo', KEEP_T = 15 * 60000, fresh = n => typeof n === 'number' && isFinite(n);
 
 // ---------- 換邊：靠欄位名稱判斷，規則新增的欄位照同樣的命名就會自動換 ----------
-// x、z＝座標；own、home、win＝哪一方；id、to、site、rest、drain、at2、a（指令的參數）＝據點代號（單一字母）；face＝面向
-const flipId = v => typeof v === 'string' && v.length === 1 && v !== 'o' ? (v === v.toLowerCase() ? v.toUpperCase() : v.toLowerCase()) : v, SITE = new Set(['id', 'to', 'site', 'rest', 'drain', 'at2', 'a']), SIDE = new Set(['own', 'home', 'win']), PAIR = new Set(['side', 'fac', 'uses']);
+// x、z＝座標；own、home、win＝哪一方；id、to、site、rest、drain、at2、a（指令的參數）、par（從哪座接火）＝據點代號（單一字母）；face＝面向
+const flipId = v => typeof v === 'string' && v.length === 1 && v !== 'o' ? (v === v.toLowerCase() ? v.toUpperCase() : v.toLowerCase()) : v, SITE = new Set(['id', 'to', 'site', 'rest', 'drain', 'at2', 'a', 'par']), SIDE = new Set(['own', 'home', 'win']), PAIR = new Set(['side', 'fac', 'uses']);
 export function flip(o, key) {
   if (typeof o === 'string') return SITE.has(key) ? flipId(o) : o.replace(/[<>"'&`]/g, ''); // 名字會放進畫面，別人傳來的符號先拿掉
   if (typeof o === 'number') return key === 'x' || key === 'z' ? -o : SIDE.has(key) && (o === 0 || o === 1) ? 1 - o : key === 'face' ? o + Math.PI : o;

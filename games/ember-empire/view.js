@@ -201,9 +201,10 @@ export class View {
       if ((w.busy > 0 || S.t - w.hurt < 1) && Math.random() < dt * 16) { const p = w.busy > 0 ? w.pts[Math.random() * 7 | 0] : closest(w, S.squads.find(q => S.t - (q.ram ?? -9) < 1.2 && closest(w, q).d < 6) || mid(w)); this.dot(p.x + Math.random() - .5, 1, p.z + Math.random() - .5, (Math.random() - .5) * 3, 2.5, (Math.random() - .5) * 3, .8, .4, 0xb09a80, 7); } }
     for (const [id, m] of this.walls) if (!S.walls.some(w => w.id + w.site + w.own === id)) { m.removeFromParent(); this.walls.delete(id); this.r.shadowMap.needsUpdate = true; }
     // 據點連線
-    for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), both = a.own >= 0 && a.own === b.own, L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
-      if (both) { const on = a.linked && b.linked; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : .5 + .5 * Math.sin(T * 8)]; w = .8; }
-      const flip = both && R.dist(a, R.site(S, R.homeId(a.own))) > R.dist(b, R.site(S, R.homeId(a.own))) ? Math.PI : 0; this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
+    for (const e of R.EDGES) { const a = R.site(S, e[0]), b = R.site(S, e[1]), kid = a.par === b.id ? a : b.par === a.id ? b : null, both = a.own >= 0 && a.own === b.own && !!kid, /* 只畫真的在供火的那一條，其他路維持淡淡的 */ doom = both && ui.doom?.has(kid.id), L = R.dist(a, b), an = -Math.atan2(b.z - a.z, b.x - a.x); let col = [.8, .75, .7, .1], w = .5;
+      if (both) { const on = a.linked && b.linked && !doom; c1.setHex(on ? fire(S, a.own) : 0xff3018); col = [c1.r, c1.g, c1.b, on ? .95 : doom ? .85 + .15 * Math.sin(T * 8) : .5 + .5 * Math.sin(T * 8)]; w = doom ? 1.4 : 1; }
+      const flip = both && kid === a ? Math.PI : 0; // 光點從供火的那座流過來
+      this.dc.put([(a.x + b.x) / 2, .1, (a.z + b.z) / 2, L - 3], col, [2, an + flip, w, L / 2.6]); }
     // 隊伍、點火人、黑影
     const live = new Set(), upd = (e, kind, n) => { live.add(e.id); let v = this.squads.get(e.id); if (v && v.kind !== kind) { v.m.forEach(c => this.drop(c)); v = null; } if (!v) { v = { m: [], kind, x: e.x, z: e.z }; this.squads.set(e.id, v); }
       const had = v.m.length > 0, vis = e.own === 2 || this.all || R.visible(S, e); v.vis = vis; while (v.m.length < n) { const c = this.char(kind); c.i = v.m.length; c.x = e.x + (Math.random() - .5) * 2; c.z = e.z + (Math.random() - .5) * 2; c.face = e.face || 0; c.sid = e.id; v.m.push(c); this.gags.joined(c, e, had); } while (v.m.length > n) { const c = v.m.pop(); vis ? this.kill(c) : this.drop(c); } return v; };

@@ -11,7 +11,8 @@ function field(fac, kinds) {
 const send = (S, L, to) => { const ids = L.map(q => q.id); R.order(S, 0, ids, to); assign(S, 0, ids, to); };
 for (const fac of ['keep', 'bone', 'orc']) {
   { const { S, t } = field(fac, ['shield', 'bow', 'snuff']); send(S, S.squads, { site: t.id }); run(S, 90); assert.ok(S.side[1].stat.out >= 2, fac + '：打完一座要接著打下一座'); }
-  { const { S, t } = field(fac, ['shield', 'bow']); let said = 0; send(S, S.squads, { site: t.id }); run(S, 60, () => { said += S.ev.filter(e => e.t === 'nosnuff').length; }); assert.equal(said, 1); assert.ok(S.squads.every(q => !q.duty && R.site(S, q.to.site).own === 0), fac + '：沒有熄火隊就回來，不站著'); }
+  { const { S, t } = field(fac, ['shield', 'bow']); send(S, S.squads, { site: t.id }); run(S, 60); assert.notEqual(t.own, 1, fac + '：沒有熄火隊也滅得掉'); }
+  { const go = kinds => { const { S, t } = field(fac, kinds); send(S, S.squads, { site: t.id }); let k = 0; while (t.own === 1 && k++ < 120) run(S, 1); return k; }; const a = go(['shield', 'shield']), b = go(['shield', 'snuff']); console.log(fac, '滅一座 沒帶/帶熄火隊', a, b); assert.ok(b < a, fac + '：帶熄火隊要比較快'); }
   { const { S, t } = field(fac, ['shield', 'bow', 'snuff']), sn = S.squads[2]; Object.assign(sn, { x: 0, z: R.site(S, 'h').z - 5, to: { site: 'h' } }); send(S, S.squads.slice(0, 2), { site: t.id }); run(S, 80); assert.notEqual(t.own, 1, fac + '：家裡的熄火隊要自己跟上'); }
   { const { S, t } = field(fac, ['shield', 'bow', 'snuff']); send(S, S.squads, { x: t.x, z: t.z + 7 }); run(S, 60); assert.notEqual(t.own, 1, fac + '：點偏到據點旁的空地，也要打那座'); }
   { const { S, t } = field(fac, ['shield', 'axe', 'bow', 'snuff']); for (const q of S.squads.slice(0, 3)) send(S, [q], { site: t.id }); run(S, 5); S.squads[3].z = t.z + 13; send(S, [S.squads[3]], { site: t.id }); run(S, 45); assert.notEqual(t.own, 1, fac + '：晚到的熄火隊不能被隊友擋住'); }
