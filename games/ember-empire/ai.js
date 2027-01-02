@@ -59,6 +59,8 @@ export function think(S, own, M, dt) {
     const hm = site(S, R.homeId(own)), t = mine.filter(s => R.canBeacon(S, own, s)).sort((x, y) => dist(x, hm) - dist(y, hm))[0];
     if (t) R.raiseBeacon(S, own, t.id); else if (p.wood > 190 && !mine.some(s => s.type === 'tower' && R.midland(s))) { const s = mine.filter(s => s.linked && R.midland(s) && s.type !== 'home' && s.busy <= 0).sort((x, y) => dist(x, hm) - dist(y, hm))[0]; if (s) R.convert(S, own, s.id, 'tower'); }
   }
+  // 兵種進化：有鐵礦、鐵也夠，就讓自己最多的那種兵進化
+  if (p.iron >= R.EVO_COST + 40 && sq.length && (p.evo || []).length < (own === 1 && !S.pvp ? [1, 2, 3][S.diff] : 3)) { const n = k => sq.filter(q => q.k === k).length + rand() * .5, k = Object.keys(R.EVO).filter(k => R.canEvolve(S, own, k)).map(k => [k, n(k)]).sort((x, y) => y[1] - x[1])[0]?.[0]; if (k) R.evolve(S, own, k, Object.keys(R.EVO[k])[rand() * 2 | 0]); }
   // 練兵：看到對方什麼就練剋他的；要進攻時保持一隊（後期兩隊）熄火隊
   if (R.army(S, own) < R.cap(S, own) && (mine.length > 2 || S.t > 60)) {
     const at = mine.filter(s => s.linked && ['barracks', 'home', 'warcamp'].includes(s.type) && s.queue.length < 2).sort((x, y) => (y.type === 'barracks') - (x.type === 'barracks') || x.queue.length - y.queue.length)[0];

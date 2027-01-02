@@ -36,16 +36,16 @@ export const item = k => { const L = [], d = { add(...a) { L.push(a); return d; 
 // glb 裡有頭、身體、右手的武器（hold）、左手的盾（off）、背上的旗（back），全部共用一張貼圖。關節移到雕像的位置
 const MOVE = { orc: [['hips', 0, .14, 0], ['head', 0, 0, .06], ...[['l', 1], ['r', -1]].flatMap(([k, s]) => [['upperarm' + k, s * .19, 0, 0], ['upperleg' + k, s * .06, 0, 0], ['lowerleg' + k, 0, -.07, 0], ['foot' + k, 0, -.07, 0]])],
   bone: [['hips', 0, .1, 0], ...[['l', 1], ['r', -1]].flatMap(([k, s]) => [['upperarm' + k, s * .05, 0, 0], ['lowerleg' + k, 0, -.05, 0], ['foot' + k, 0, -.05, 0]])] };
-export function sculpted(scene, clone, gltf, fac, patch) {
+export function sculpted(scene, clone, gltf, fac, patch, skip = {}, old = null) { // skip＝不要的手上裝備（進化後換別的）；old＝沿用原本的材質
   const src = clone(scene), kill = []; let sk; src.traverse(m => { if (m.isSkinnedMesh) sk ||= m.skeleton; }); sk.pose(); src.traverse(m => { if (m.isMesh || /IK|control/.test(m.name)) kill.push(m); }); kill.forEach(m => m.removeFromParent());
   const by = {}; src.updateMatrixWorld(true); src.traverse(b => { if (b.isBone) by[b.name] = b; }); for (const [n, x, y, z] of MOVE[fac]) { const b = by[n], v = b.getWorldPosition(new THREE.Vector3()); v.x += x; v.y += y; v.z += z; b.position.copy(b.parent.worldToLocal(v)); src.updateMatrixWorld(true); }
   const list = Object.values(by), { bones: names, range } = gltf.parser.json.extras, ids = names.map(n => Math.max(0, list.indexOf(by[n]))), A = { position: [[], 3], normal: [[], 3], uv: [[], 2], aGlow: [[], 1], skinWeight: [[], 4] }, J = [], I = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), XYZW = ['getX', 'getY', 'getZ', 'getW']; let map, head;
-  gltf.scene.traverse(m => { if (!m.isMesh) return; map ||= m.material.map; const g = m.geometry, a = g.attributes, off = A.aGlow[0].length, at = I.length, hand = { hold: by.handslotr, off: by.handslotl }[m.name], M = hand?.matrixWorld; if (M) nm.getNormalMatrix(M);
+  gltf.scene.traverse(m => { if (!m.isMesh) return; map ||= m.material.map; if (skip[m.name]) return; const g = m.geometry, a = g.attributes, off = A.aGlow[0].length, at = I.length, hand = { hold: by.handslotr, off: by.handslotl }[m.name], M = hand?.matrixWorld; if (M) nm.getNormalMatrix(M);
     for (let i = 0; i < a.position.count; i++) { v.fromBufferAttribute(a.position, i).multiplyScalar(range); if (M) v.applyMatrix4(M); A.position[0].push(v.x, v.y, v.z); v.fromBufferAttribute(a.normal, i); if (M) v.applyMatrix3(nm); v.normalize(); A.normal[0].push(v.x, v.y, v.z); A.uv[0].push(a.uv.getX(i), a.uv.getY(i)); A.aGlow[0].push(a._glow.getX(i) * 2);
       if (M) { J.push(list.indexOf(hand), 0, 0, 0); A.skinWeight[0].push(1, 0, 0, 0); } else { let t = 0; for (const f of XYZW) t += a.skinWeight[f](i); for (const f of XYZW) { J.push(ids[a.skinIndex[f](i)]); A.skinWeight[0].push(a.skinWeight[f](i) / t); } } }
     for (let i = 0; i < g.index.count; i++) I.push(off + g.index.getX(i)); if (m.name === 'head') head = [off, A.aGlow[0].length, at, I.length]; });
   const g = geom(A, I); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(J, 4));
-  const mat = patch(new THREE.MeshLambertMaterial({ map })), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.name = 'folk'; src.add(mesh); mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4());
+  const mat = old || patch(new THREE.MeshLambertMaterial({ map })), mesh = new THREE.SkinnedMesh(g, mat); mesh.frustumCulled = false; mesh.name = 'folk'; src.add(mesh); mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4());
   src.userData.mat = mat; src.userData.head = () => { const [a, b, i, j] = head, B = {}; for (const k of ['position', 'normal', 'uv', 'aGlow']) { const [d, n] = A[k]; B[k] = [d.slice(a * n, b * n), n]; } return geom(B, I.slice(i, j).map(q => q - a)).applyMatrix4(by.head.matrixWorld.clone().invert()); }; return src; // 掉下來在地上滾的頭
 }
 // 手上的東西在這些動作裡固定朝同一個方向（up＝東西的 y、side＝東西的 x），從高處才看得清楚；其他動作照原本的

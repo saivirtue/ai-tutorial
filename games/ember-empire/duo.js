@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id), SEND = .1, REST = 15000, LONG = 150
 
 // ---------- 換邊：靠欄位名稱判斷，規則新增的欄位照同樣的命名就會自動換 ----------
 // x、z＝座標；own、home、win＝哪一方；id、to、site、rest、drain、at2、a（指令的參數）、par（從哪座接火）＝據點代號（單一字母）；face＝面向
-const flipId = v => typeof v === 'string' && v.length === 1 && v !== 'o' ? (v === v.toLowerCase() ? v.toUpperCase() : v.toLowerCase()) : v, SITE = new Set(['id', 'to', 'site', 'rest', 'drain', 'at2', 'a', 'par']), SIDE = new Set(['own', 'home', 'win']), PAIR = new Set(['side', 'fac', 'uses']);
+const flipId = v => typeof v === 'string' && v.length === 1 && v !== 'o' ? (v === v.toLowerCase() ? v.toUpperCase() : v.toLowerCase()) : v, SITE = new Set(['id', 'to', 'site', 'rest', 'drain', 'at2', 'a', 'par']), SIDE = new Set(['own', 'home', 'win']), PAIR = new Set(['side', 'fac', 'uses', 'form']);
 export function flip(o, key) {
   if (typeof o === 'string') return SITE.has(key) ? flipId(o) : o.replace(/[<>"'&`]/g, ''); // 名字會放進畫面，別人傳來的符號先拿掉
   if (typeof o === 'number') return key === 'x' || key === 'z' ? -o : SIDE.has(key) && (o === 0 || o === 1) ? 1 - o : key === 'face' ? o + Math.PI : o;
@@ -22,6 +22,7 @@ export function unpack(m) { const S = flip(m); S.idx = Object.fromEntries(S.site
 const isSite = v => R.SITES.some(s => s.id === v), isTo = (t, S) => !!t && typeof t === 'object' && (isSite(t.site) || S.relics.some(r => r.id === t.relic) || S.caps.some(c => c.id === t.cap) || S.walls.some(w => w.id === t.wall) || fresh(t.x) && fresh(t.z));
 const CHECK = {
   light: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), convert: ([id, k]) => isSite(id) && Object.hasOwn(R.POST, k), train: ([id, k]) => isSite(id) && R.TROOPS.includes(k), raiseBeacon: ([id]) => isSite(id), upgrade: ([id, k]) => isSite(id) && typeof k === 'string', buildWall: ([id]) => isSite(id),
+  evolve: ([k, o]) => Object.hasOwn(R.EVO, k) && Object.hasOwn(R.EVO[k], o),
   grow: ([k]) => ['long', 'temper', 'blaze', 'heir'].includes(k), usePower: () => true, order: ([ids, to], S) => Array.isArray(ids) && ids.length < 30 && isTo(to, S),
   recall: ([L], S) => Array.isArray(L) && L.length < 30 && L.every(o => o && fresh(o.id) && isTo(o.to, S) && fresh(o.slot) && fresh(o.sp) && o.sp > 0 && o.sp < 4 && fresh(o.obey) && ['go', 'hold'].includes(o.mode) && (o.rest === false || isSite(o.rest)) && (!o.duty || !o.duty.site || isSite(o.duty.site)) && (!o.guard || fresh(o.guard.slot) && (isSite(o.guard.site) || fresh(o.guard.x) && fresh(o.guard.z)))),
   stance: ([ids, v]) => Array.isArray(ids) && ids.length < 30 && ['patrol', 'guard'].includes(v),

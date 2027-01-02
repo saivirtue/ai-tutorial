@@ -18,7 +18,7 @@ export class Gags {
   bone(c, n) { return (c.bones ||= {})[n] ||= c.root.getObjectByName(n); }
   bald(c, on) { this.bone(c, 'head').scale.setScalar(on ? .001 : 1); }
   drop(k, x, y, z, s, o = {}) { if (this.loose.length >= MAX) return null; const h = { k, x, y, z, vx: 0, vy: 4, vz: 0, s, r: (o.r || .4) * s, cy: o.cy ?? CY, q: new THREE.Quaternion(), t: 0, life: 3.4, ...o }; this.loose.push(h); return h; }
-  popHead(c, kick = 1) { const a = rnd() * 6.28, s = c.K.s, h = this.drop(c.kind, c.x, 1.75 * s, c.z, s, { vx: Math.cos(a) * 3.4 * kick, vz: Math.sin(a) * 3.4 * kick, vy: 5 }); if (h) { h.q.setFromAxisAngle(Y, c.face); this.bald(c, true); } return h; }
+  popHead(c, kick = 1) { const a = rnd() * 6.28, s = c.K.s, h = this.drop(c.K.as || c.kind, c.x, 1.75 * s, c.z, s, { vx: Math.cos(a) * 3.4 * kick, vz: Math.sin(a) * 3.4 * kick, vy: 5 }); if (h) { h.q.setFromAxisAngle(Y, c.face); this.bald(c, true); } return h; }
   noise(c, n, v, rate) { if (this.v.on(c.x, c.z)) this.sfx(n, v, rate); }
 
   // ---------- 每隊、每個人 ----------
@@ -48,7 +48,7 @@ export class Gags {
   pose(e, v, c, i, dt) {
     const T = this.v.U.uT.value, K = c.K, s = K.s * .95; let y = 0, tilt = 0; if (!K.fac) return;
     if (c.rise > 0) { c.rise -= dt; y = -2.4 * Math.min(1, Math.max(0, c.rise)); if (rnd() < dt * 14) this.v.dot(c.x + rnd() - .5, .2, c.z + rnd() - .5, 0, 1.6, 0, .7, .4, 0x6a5a48, 5); }
-    if (c.toss) { const o = c.toss; o.t += dt; const k = o.t / .85; if (c.lost || k >= o.n || e.act === 'hit') { if (!c.lost) this.bald(c, false); c.toss = null; } else if (k > 0) { this.bald(c, true); const f = k % 1, up = Math.sin(f * Math.PI) * 1.7; c.root.updateMatrixWorld(true); this.bone(c, 'head').getWorldPosition(this.b); this.q.setFromAxisAngle(Y, c.face).multiply(this.q2.setFromAxisAngle(X, -f * 6.283)); this.a.set(0, CY * s, 0).applyQuaternion(this.q); this.b.y += up + CY * s; this.put(c.kind, this.b.sub(this.a), this.q, s); } }
+    if (c.toss) { const o = c.toss; o.t += dt; const k = o.t / .85; if (c.lost || k >= o.n || e.act === 'hit') { if (!c.lost) this.bald(c, false); c.toss = null; } else if (k > 0) { this.bald(c, true); const f = k % 1, up = Math.sin(f * Math.PI) * 1.7; c.root.updateMatrixWorld(true); this.bone(c, 'head').getWorldPosition(this.b); this.q.setFromAxisAngle(Y, c.face).multiply(this.q2.setFromAxisAngle(X, -f * 6.283)); this.a.set(0, CY * s, 0).applyQuaternion(this.q); this.b.y += up + CY * s; this.put(c.K.as || c.kind, this.b.sub(this.a), this.q, s); } }
     if (c.wrong && !c.lost) { const w = c.wrong; w.t -= dt; if (w.t <= 0) c.wrong = null; else { const k = Math.min(1, w.t / .3) * Math.PI; c.root.updateMatrixWorld(true); this.turn(c, 'head', w.up ? Z : Y, k + (w.t > .3 ? Math.sin(T * 9) * .12 : 0), w.up ? CY * 1.9 * Math.min(1, w.t / .3) : 0); } }
     if (K.fac === 'orc') {
       const doze = v.calm > 8 + i * 3.5 && !(c.burn > 0) && e.k !== 'horc'; if (doze) c.nap = Math.min(1, (c.nap || 0) + dt * 1.6); else if (c.nap > 0) { if (c.nap > .8) { c.jump = .4; const f = c.face; for (let q = 0; q < 6; q++) this.v.dot(c.x + Math.sin(f) * .6, 1.4, c.z + Math.cos(f) * .6, (rnd() - .5) * 3, 1.5, (rnd() - .5) * 3, .4, .2, 0xc4f0ff, 5); } c.nap = 0; } // 嚇醒
